@@ -1038,8 +1038,10 @@ export const MESSAGES = {
   ],
   "fav.lastUsed": ["Son: {when}", "Last: {when}"],
   // Kısaltma: komut kutusunda favoriyi çalıştıran tek sözcük (`lib/aliases.ts`).
+  // "(alias)" bilerek İngilizce: kabuk kullanıcısının tanıdığı terim bu; yalnız
+  // "Kısaltma" yazınca "Kısa ad" alanıyla karıştırılıyordu (BİLDİRİLEN).
   "fav.aliasPlaceholder": [
-    "Kısaltma (isteğe bağlı) — ör. nrb",
+    "Kısaltma (alias) — isteğe bağlı, ör. nrb",
     "Alias (optional) — e.g. nrb",
   ],
   "fav.aliasSpace": [
@@ -1051,7 +1053,7 @@ export const MESSAGES = {
     "The alias “{alias}” is already used for “{command}”.",
   ],
   "fav.aliasTitle": [
-    "Kısaltma: komut kutusuna {alias} yazıp Enter'a basın",
+    "Kısaltma (alias): komut kutusuna {alias} yazıp Enter'a basın",
     "Alias: type {alias} in the command box and press Enter",
   ],
   // Formdaki komut başka bir favoride: kayıt engelli, çıkış yolu yanındaki
