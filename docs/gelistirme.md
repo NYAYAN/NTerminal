@@ -72,6 +72,34 @@ de yalnızca Windows'ta iş görüyor: WiX şablonu CLI'nin Windows derlemesinde
 var, macOS'takinde yok. macOS'ta komut "uygulanamaz" diyor, test de
 atlanıyor.
 
+### Tauri'yi yükseltmek
+
+`tauri build`, her Rust crate'inin npm eşiyle major.minor'ı tutmazsa duruyor:
+`tauri` ↔ `@tauri-apps/api`, `tauri-plugin-dialog` ↔
+`@tauri-apps/plugin-dialog`. Dependabot iki tarafı ayrı PR'larda getirdiği
+için Tauri'nin yalnızca yamalarını getiriyor (`.github/dependabot.yml`'de
+minor ve major yok sayılıyor). Minor geçişi elle yapılıyor, iki taraf aynı
+commit'te. 2.12 → 2.13 için komutlar:
+
+```bash
+cd src-tauri
+cargo update -p tauri -p tauri-build -p tauri-plugin -p tauri-utils -p tauri-plugin-dialog -p tauri-plugin-updater -p tauri-runtime-wry
+cd ..
+npm install @tauri-apps/api@^2.13.0 @tauri-apps/plugin-dialog@^2.9.0
+npm install -D @tauri-apps/cli@^2.13.1
+node scripts/wix-template.mjs
+```
+
+npm sürümleri `cargo update`in seçtiği crate'lerden okunuyor (`Cargo.lock`):
+`@tauri-apps/api` ile CLI `tauri`nin, her eklenti kendi crate'inin
+major.minor'ını alıyor. `tauri-plugin` ve `tauri-utils` dolaylı bağımlılık
+ama listede olmalı. Kilitte eski sürümde kalırlarsa yeni `tauri`yi
+tutmuyorlar; cargo da `tauri`yi hiç yükseltmiyor ve hata vermiyor (2.12 →
+2.13'te ölçüldü). Ardından `npm test` ve `npm run bundle`: paketleme,
+uyuşmayan bir çift kalırsa onu adıyla söylüyor. Yeni crate'ler daha yeni bir
+Rust isteyebilir. O zaman `src-tauri/Cargo.toml`daki `rust-version` ve
+kurulum belgelerindeki Rust satırı da yükseltiliyor.
+
 ### macOS paketinin imzası ve ilk açılış
 
 **Paket Apple kimliğiyle imzalı değil, ad-hoc imzalı.** Tarayıcıdan indirilen

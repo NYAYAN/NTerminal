@@ -2,9 +2,21 @@
 # (Rust) ve iş akışındaki action sürümleri. Haftada bir, Pazartesi; gürültüyü
 # sınırlamak için her ekosistemde en fazla beş açık PR.
 #
-# Tauri paketleri tek grupta: @tauri-apps/api, @tauri-apps/cli ve eklentiler
-# birbirine bağlı sürümleniyor (CLI ile api'nin minor'ı tutmazsa `tauri build`
-# duruyor); ayrı ayrı PR'lar tek başına birleştirilemezdi.
+# Tauri paketleri ekosistem içinde tek grupta: @tauri-apps/api, @tauri-apps/cli
+# ve eklentiler birbirine bağlı sürümleniyor.
+#
+# Tauri'nin yalnızca YAMALARI geliyor; minor ve major geçişleri elle, npm ve
+# Rust tarafı aynı commit'te (docs/gelistirme.md, "Tauri'yi yükseltmek").
+# `tauri build`, her crate ile npm eşinin (tauri ↔ @tauri-apps/api,
+# tauri-plugin-X ↔ @tauri-apps/plugin-X) major.minor'ı tutmazsa duruyor.
+# Dependabot iki ekosistemi ayrı PR'larda getirdiği için minor PR'ları tek
+# başına geçmiyordu (2026-12, 2.13: #38). Çoklu ekosistem grubu
+# (`multi-ecosystem-groups`) bunu çözmüyor: o kipte girdinin `patterns`ine
+# uymayan bağımlılıklar hiç güncellenmiyor (dependabot-core,
+# GroupUpdateAllVersions#perform; dependabot-core#17013). Öteki npm ve cargo
+# güncellemeleri ya dururdu ya da hepsi tek bir PR'a girerdi.
+# Kural güvenlik güncellemelerini durdurmuyor: Dependabot `update-types`
+# kurallarını orada uygulamıyor (IgnoreCondition#ignored_versions).
 version: 2
 updates:
   - package-ecosystem: npm
@@ -20,6 +32,12 @@ updates:
       xterm:
         patterns:
           - "@xterm/*"
+    ignore:
+      # Tauri minor/major: elle, Rust tarafıyla birlikte (yukarıda).
+      - dependency-name: "@tauri-apps/*"
+        update-types:
+          - version-update:semver-minor
+          - version-update:semver-major
   - package-ecosystem: cargo
     directory: /src-tauri
     schedule:
@@ -30,6 +48,12 @@ updates:
       tauri:
         patterns:
           - "tauri*"
+    ignore:
+      # Tauri minor/major: elle, npm tarafıyla birlikte (yukarıda).
+      - dependency-name: "tauri*"
+        update-types:
+          - version-update:semver-minor
+          - version-update:semver-major
   - package-ecosystem: github-actions
     directory: /
     schedule:

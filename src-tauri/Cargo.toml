@@ -46,9 +46,10 @@ tauri-plugin-dialog = "2"
 # Surum siniri yok: tauri, @tauri-apps/api ve CLI birlikte 2.13'e cekildi
 # (2.12'den; eskiden `~2.12`: 2.13 tauri 2.12 istiyordu ve api 2.11 ile
 # uyusmazlik `tauri build`i durduruyordu). Uclunun minor'u birlikte
-# yukselmeli. Dependabot npm ve cargo taraflarini AYRI PR'larda getiriyor
-# (.github/dependabot.yml'deki `tauri` gruplari ekosistem basina); o PR'lar
-# tek baslarina gecmiyor, birlikte uygulanmali.
+# yukselmeli. Dependabot Tauri'nin yalnizca yamalarini getiriyor (minor ve
+# major .github/dependabot.yml'de yok sayiliyor: iki tarafi ayri PR'larda
+# getiriyordu ve o PR'lar tek baslarina gecmiyordu). Minor gecisi elle, npm
+# ve Rust tarafi ayni commit'te: docs/gelistirme.md, "Tauri'yi yukseltmek".
 #
 # native-tls: sertifika isletim sisteminin guven deposundan (Windows'ta
 # Schannel, macOS'ta anahtarlik) - kurumsal TLS vekilinin kok sertifikasi orada.
