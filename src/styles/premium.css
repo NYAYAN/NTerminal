@@ -2105,6 +2105,36 @@
   min-height: 28px;
 }
 
+/* [−] kaydırıcı [+]: kaydırıcı eskisi gibi 15rem, düğmeler onun YANINDA.
+ *
+ * Sağa yaslı, tek kaydırıcının durduğu yerde: `label + div:has(> input)`
+ * kuralı (metin kutusu + düğme satırları için) kabı geriyordu ve kaydırıcılar
+ * sola kayıp açılır menülerle hizasını kaybediyordu — ölçüldü. Sınıf seçicisi
+ * o kuralı özgüllükle eziyor. */
+:root[data-design="premium"] .modal.settings .modal-body > .section > .field > label + .range-stepper {
+  justify-self: end;
+  width: calc(15rem + 2 * 26px + 2 * 8px);
+  max-width: 100%;
+  gap: 8px;
+}
+
+:root[data-design="premium"] .modal.settings .modal-body .range-stepper .range-step {
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  border: 1px solid var(--card-line);
+  border-radius: 8px;
+  background: var(--field-bg);
+  color: var(--text-dim);
+  transition: color 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+
+:root[data-design="premium"] .modal.settings .modal-body .range-stepper .range-step:not(:disabled):hover {
+  border-color: var(--hairline-strong);
+  background: color-mix(in srgb, var(--text) 8%, var(--field-bg));
+  color: var(--text);
+}
+
 /* Arama sonucuna gidilince satır kısa bir süre parlıyor. */
 :root[data-design="premium"] .modal.settings .modal-body :is(.field, .check-row).found {
   border-radius: 8px;

@@ -60,6 +60,7 @@ import {
 } from "./Icons";
 import { HealthPanel } from "./HealthPanel";
 import { NumberField } from "./NumberField";
+import { RangeStepper } from "./RangeStepper";
 import { SettingHint, SettingHints } from "./SettingHint";
 import { SettingUndo } from "./SettingUndo";
 import { ThemePicker } from "./ThemePicker";
@@ -1097,22 +1098,14 @@ export function SettingsDialog() {
                     ayarı değiştiriyor ve kısayolla yapılmış yakınlaştırmayı
                     sıfırlıyor: elle seçilen boyut, görünen boyut. */}
                 <div className="field" data-setting="settings.fontSize">
-                  <label>{t("settings.fontSize", { n: settings.appearance.fontSize })}</label>
-                  <input
-                    type="range"
+                  <RangeStepper
+                    value={settings.appearance.fontSize}
                     min={LIMITS.fontSize.min}
                     max={LIMITS.fontSize.max}
-                    value={settings.appearance.fontSize}
-                    style={rangeFill(
-                      settings.appearance.fontSize,
-                      LIMITS.fontSize.min,
-                      LIMITS.fontSize.max,
-                    )}
-                    onChange={(e) =>
-                      void store().patchAppearance({
-                        fontSize: Number(e.target.value),
-                        fontZoom: 0,
-                      })
+                    label={(n) => t("settings.fontSize", { n })}
+                    fill={(n) => rangeFill(n, LIMITS.fontSize.min, LIMITS.fontSize.max)}
+                    onCommit={(fontSize) =>
+                      void store().patchAppearance({ fontSize, fontZoom: 0 })
                     }
                   />
                   {undoAppearance("fontSize")}
@@ -1126,25 +1119,14 @@ export function SettingsDialog() {
                   )}
                 </div>
                 <div className="field" data-setting="settings.lineHeightLabel">
-                  <label>
-                    {t("settings.lineHeightLabel", {
-                      n: settings.appearance.lineHeight.toFixed(2),
-                    })}
-                  </label>
-                  <input
-                    type="range"
+                  <RangeStepper
+                    value={settings.appearance.lineHeight}
                     min={LIMITS.lineHeight.min}
                     max={LIMITS.lineHeight.max}
                     step={0.05}
-                    value={settings.appearance.lineHeight}
-                    style={rangeFill(
-                      settings.appearance.lineHeight,
-                      LIMITS.lineHeight.min,
-                      LIMITS.lineHeight.max,
-                    )}
-                    onChange={(e) =>
-                      void store().patchAppearance({ lineHeight: Number(e.target.value) })
-                    }
+                    label={(n) => t("settings.lineHeightLabel", { n: n.toFixed(2) })}
+                    fill={(n) => rangeFill(n, LIMITS.lineHeight.min, LIMITS.lineHeight.max)}
+                    onCommit={(lineHeight) => void store().patchAppearance({ lineHeight })}
                   />
                   {undoAppearance("lineHeight")}
                 </div>
@@ -1152,23 +1134,16 @@ export function SettingsDialog() {
                     adımların yarısı hiçbir şey değiştirmiyordu (ölçüm
                     `settingsLimits` LIMITS.letterSpacing yanında). */}
                 <div className="field" data-setting="settings.letterSpacingLabel">
-                  <label>
-                    {t("settings.letterSpacingLabel", { n: settings.appearance.letterSpacing })}
-                  </label>
-                  <input
-                    type="range"
+                  <RangeStepper
+                    value={settings.appearance.letterSpacing}
                     min={LIMITS.letterSpacing.min}
                     max={LIMITS.letterSpacing.max}
                     step={1}
-                    value={settings.appearance.letterSpacing}
-                    style={rangeFill(
-                      settings.appearance.letterSpacing,
-                      LIMITS.letterSpacing.min,
-                      LIMITS.letterSpacing.max,
-                    )}
-                    onChange={(e) =>
-                      void store().patchAppearance({ letterSpacing: Number(e.target.value) })
+                    label={(n) => t("settings.letterSpacingLabel", { n })}
+                    fill={(n) =>
+                      rangeFill(n, LIMITS.letterSpacing.min, LIMITS.letterSpacing.max)
                     }
+                    onCommit={(letterSpacing) => void store().patchAppearance({ letterSpacing })}
                   />
                   {undoAppearance("letterSpacing")}
                 </div>
@@ -1234,20 +1209,17 @@ export function SettingsDialog() {
                   {undoAppearance("uiFontFamily")}
                 </div>
                 <div className="field" data-setting="settings.uiFontSize">
-                  <label>{t("settings.uiFontSize", { n: settings.appearance.uiFontSize })}</label>
-                  <input
-                    type="range"
+                  {/* `deferred`: bu değer ayarlar penceresinin kendisini de
+                      ölçekliyor; sürüklerken uygulanınca denetim imlecin
+                      altından kaçıyordu (gerekçe `RangeStepper`). */}
+                  <RangeStepper
+                    deferred
+                    value={settings.appearance.uiFontSize}
                     min={LIMITS.uiFontSize.min}
                     max={LIMITS.uiFontSize.max}
-                    value={settings.appearance.uiFontSize}
-                    style={rangeFill(
-                      settings.appearance.uiFontSize,
-                      LIMITS.uiFontSize.min,
-                      LIMITS.uiFontSize.max,
-                    )}
-                    onChange={(e) =>
-                      void store().patchAppearance({ uiFontSize: Number(e.target.value) })
-                    }
+                    label={(n) => t("settings.uiFontSize", { n })}
+                    fill={(n) => rangeFill(n, LIMITS.uiFontSize.min, LIMITS.uiFontSize.max)}
+                    onCommit={(uiFontSize) => void store().patchAppearance({ uiFontSize })}
                   />
                   <SettingHint>{t("settings.uiFontHint")}</SettingHint>
                   {undoAppearance("uiFontSize")}

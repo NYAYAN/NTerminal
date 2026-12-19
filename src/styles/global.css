@@ -6927,6 +6927,49 @@ button.pop-group {
   max-width: 280px;
 }
 
+/* [-] kaydirici [+] (`RangeStepper`). Toplam genislik tek kaydiricininkiyle
+   AYNI (280px): sag kenar acilir menulerle hizali kalsin. Kaydirici kalan
+   yeri aliyor; dugmeler sabit kare, yaziya gore buyumuyor - arayuz yazi
+   boyutu degisirken bile tiklanan yerde ayni olcude dursunlar. */
+.modal-body .range-stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 280px;
+}
+
+.modal-body .range-stepper input[type="range"] {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.modal-body .range-stepper .range-step {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-alt);
+  color: var(--text-dim);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.modal-body .range-stepper .range-step:not(:disabled):hover {
+  color: var(--text);
+}
+
+.modal-body .range-stepper .range-step:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 /* Sayi kutusu: en buyuk deger 200000 (alti hane, ~45px) + artir/azalt oku. */
 .modal-body input[type="number"] {
   max-width: 120px;

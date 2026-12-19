@@ -1240,6 +1240,9 @@ export const MESSAGES = {
   "settings.links": ["Bağlantılar", "Links"],
   "settings.closeTabSection": ["Kapatma", "Closing"],
   "settings.fontSize": ["Boyut ({n} px)", "Size ({n} px)"],
+  // Kaydırıcının yanındaki tek adımlık düğmeler (`RangeStepper`).
+  "settings.stepDown": ["Azalt", "Decrease"],
+  "settings.stepUp": ["Artır", "Increase"],
   "settings.lineHeightLabel": ["Satır yüksekliği ({n})", "Line height ({n})"],
   "settings.letterSpacingLabel": ["Harf aralığı ({n})", "Letter spacing ({n})"],
   "settings.scrollbackHint": [
