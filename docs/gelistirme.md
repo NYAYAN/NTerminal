@@ -17,7 +17,7 @@ Kaynaktan derleme, mimari, testler ve yayın süreci. Adım adım derleme için
 | macOS | 11 Big Sur+, yalnızca Apple Silicon paketi (Intel için kaynaktan derleyin) |
 | WebView2 | Yalnızca Windows. 11'de yerleşik; 10'da [Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) |
 | Node.js | 20+ (yalnızca geliştirme) |
-| Rust | 1.82+ (yalnızca geliştirme) |
+| Rust | 1.94+ (yalnızca geliştirme) |
 | Visual Studio | C++ masaüstü geliştirme bileşeni (yalnızca Windows'ta geliştirme) |
 | Xcode Command Line Tools | `xcode-select --install` (yalnızca macOS'ta geliştirme) |
 

@@ -22,7 +22,7 @@ Bilgisayarda olması gerekenler:
 | | |
 |---|---|
 | Node.js | 20+ |
-| Rust | 1.82+ |
+| Rust | 1.94+ |
 | Visual Studio | "C++ ile masaüstü geliştirme" bileşeni |
 | Windows | 10 1809+ / 11 |
 

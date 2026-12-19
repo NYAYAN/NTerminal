@@ -4,7 +4,11 @@ version = "0.4.15"
 description = "N-Terminal - gruplanabilir sekmeli terminal"
 authors = ["Nurullah YAYAN"]
 edition = "2021"
-rust-version = "1.82"
+# Bagimliliklarin en yuksek `rust-version`i (cargo onlari zorunlu tutuyor):
+# tauri-plugin-dialog 2.9 ve tauri-plugin-fs 2.8 1.94 istiyor (2026-12,
+# Tauri 2.13). Kurulum belgelerindeki (KURULUM.md, docs/gelistirme.md) en
+# dusuk Rust surumu bununla ayni.
+rust-version = "1.94"
 
 [lib]
 name = "nterminal_lib"
@@ -39,10 +43,12 @@ tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-dialog = "2"
 # Uygulama icinden guncelleme (indir, imzayi dogrula, kur). Gerekcesi update.rs.
 #
-# Surum siniri yok: tauri, @tauri-apps/api ve CLI birlikte 2.12'ye cekildi
-# (eskiden `~2.12`: 2.13 tauri 2.12 istiyordu ve api 2.11 ile uyusmazlik
-# `tauri build`i durduruyordu). Uclunun minor'u birlikte yukselmeli; bkz.
-# .github/dependabot.yml `tauri` grubu.
+# Surum siniri yok: tauri, @tauri-apps/api ve CLI birlikte 2.13'e cekildi
+# (2.12'den; eskiden `~2.12`: 2.13 tauri 2.12 istiyordu ve api 2.11 ile
+# uyusmazlik `tauri build`i durduruyordu). Uclunun minor'u birlikte
+# yukselmeli. Dependabot npm ve cargo taraflarini AYRI PR'larda getiriyor
+# (.github/dependabot.yml'deki `tauri` gruplari ekosistem basina); o PR'lar
+# tek baslarina gecmiyor, birlikte uygulanmali.
 #
 # native-tls: sertifika isletim sisteminin guven deposundan (Windows'ta
 # Schannel, macOS'ta anahtarlik) - kurumsal TLS vekilinin kok sertifikasi orada.
