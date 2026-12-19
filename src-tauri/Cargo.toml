@@ -5,10 +5,11 @@ description = "N-Terminal - gruplanabilir sekmeli terminal"
 authors = ["Nurullah YAYAN"]
 edition = "2021"
 # Bagimliliklarin en yuksek `rust-version`i (cargo onlari zorunlu tutuyor):
-# tauri-plugin-dialog 2.9 ve tauri-plugin-fs 2.8 1.94 istiyor (2026-12,
-# Tauri 2.13). Kurulum belgelerindeki (KURULUM.md, docs/gelistirme.md) en
-# dusuk Rust surumu bununla ayni.
-rust-version = "1.94"
+# parking_lot 0.13 (lock_api 0.5, parking_lot_core 0.10 ile) 1.95 istiyor
+# (2026-12). Ondan once tauri-plugin-dialog 2.9 ve tauri-plugin-fs 2.8 ile
+# 1.94'tu (Tauri 2.13). Kurulum belgelerindeki (KURULUM.md,
+# docs/gelistirme.md) en dusuk Rust surumu bununla ayni.
+rust-version = "1.95"
 
 [lib]
 name = "nterminal_lib"
