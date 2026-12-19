@@ -1457,6 +1457,19 @@ export class TerminalSession {
   }
 
   /**
+   * Satırda görünür bir karakter yok mu — yalnız boşluk da BOŞ sayılıyor.
+   *
+   * Katman blok rozetlerinin oturacağı satırı bununla sınıyor (bkz.
+   * `TerminalBlocks`): görünen her blok için kare başına tek satır okuması.
+   * `readBlockText` kopyalama için yazıldı, dizi kurup birleştiriyor; tek
+   * satırlık bir evet/hayır sorusu için gereksiz.
+   */
+  isLineBlank(y: number): boolean {
+    const line = this.term.buffer.active.getLine(y);
+    return !line || line.translateToString(true).trim() === "";
+  }
+
+  /**
    * Katmanı yeniden çizdirir — kare başına en fazla bir kez.
    *
    * `onRender` çıktı akarken saniyede onlarca kez tetikleniyor. Her seferinde

@@ -180,6 +180,30 @@ export function TerminalBlocks({ tabId }: { tabId: string }) {
         if (!session.blockHasContent(block)) return null;
         const tone = blockTone(block);
         const on = hovered === block.id;
+        /*
+         * Rozetler YALNIZCA bloğun KENDİ ilk satırına çiziliyor. O satır
+         * görünmüyorsa ya da metinle doluysa hiç çizilmiyorlar: metni örtmek,
+         * rozeti göstermemekten kötü.
+         *
+         * İki yoldan çıktının üstüne biniyorlardı:
+         *
+         * - Blok görünümün üstünden taşınca `blockRect` üst kenarı görünümün
+         *   başına kırpıyor. `top: 0`daki süre rozeti o zaman bu bloğun ilk
+         *   satırına değil, görünen ilk ÇIKTI satırına düşüyordu (ÖLÇÜLEN:
+         *   `1..80` yukarı kaydırılınca "148 ms" rozeti "79" satırında); satır
+         *   uzunsa ucunu örtüyordu.
+         * - Başlık kipinde ilk satır, kabuğun boş bıraktığı satır olmalı.
+         *   BİLDİRİLEN ekran görüntüsünde işaretçi PowerShell'in kırmızı hata
+         *   satırlarına denk geliyordu; dizin rozeti de "72 ms" de metnin
+         *   üstündeydi. İşaretçinin NEDEN kaydığı ölçülemedi (pencere boyutu
+         *   değiştirilerek üretilemedi); bu denetim yalnızca belirtiyi kesiyor.
+         *
+         * Başlık bildirmeyen kabukta (bash, zsh, cmd) ilk satır istemin
+         * kendisi, boş olması beklenmiyor: süre rozeti eskisi gibi orada, sağda.
+         */
+        const ownRow = block.startLine >= view.top;
+        const headerRow = headers && ownRow && session.isLineBlank(block.startLine);
+        const badgeRow = headers ? headerRow : ownRow;
 
         return (
           <div
@@ -201,7 +225,7 @@ export function TerminalBlocks({ tabId }: { tabId: string }) {
                 İçindeki dizin rozeti tarihsel bir kayıt: "bu komut şu dizinde
                 çalıştı". Tıklanmıyor — dizin değiştirmek şimdiki hâlle ilgili
                 ve o iş bağlam şeridinde. */}
-            {headers && block.startLine >= view.top && block.cwd && (
+            {headerRow && block.cwd && (
               <span className="block-head" style={{ height: view.cellHeight }}>
                 <span className="block-cwd" title={block.cwd}>
                   <FolderIcon size={10} />
@@ -210,10 +234,10 @@ export function TerminalBlocks({ tabId }: { tabId: string }) {
               </span>
             )}
 
-            {/* Durum rozeti bloğun ilk satırında; blok görünümün üstünden
-                taşmışsa (uzun çıktı) rozet de yukarıda kalır ve görünmez —
-                istenen bu, rozet komuta ait ve komut yukarıda. */}
-            {!block.running && (
+            {/* Durum rozeti bloğun ilk satırında, sağda; blok görünümün
+                üstünden taşmışsa (uzun çıktı) rozet de yukarıda kalır ve
+                görünmez — rozet komuta ait ve komut yukarıda (`badgeRow`). */}
+            {badgeRow && !block.running && (
               <span className="block-badge" style={{ height: view.cellHeight }}>
                 {block.durationMs !== null && (
                   <span className="block-dur">{formatDuration(block.durationMs)}</span>
