@@ -70,7 +70,10 @@ describe("git mesaj düzenleyicisi", () => {
     await waitFor(() => expect(alan(container).value).toBe("Merge branch 'ozellik'"));
     expect(container.querySelector(".git-edit-title")?.textContent).toBe("Birleştirme mesajı");
     expect(container.querySelector(".git-edit-help")?.textContent).toContain("Please enter a commit message");
-    expect(document.activeElement, "düzenleyici odağı almadı").toBe(alan(container));
+    // Odak, mesaj çizildikten SONRA bir etkide veriliyor (`loaded`). CI'de
+    // (2026-12-19, 0.4.15 koşusu) `waitFor` metni gördüğünde o etki henüz
+    // koşmamıştı; yerelde geçiyordu. Odağı da bekle.
+    await waitFor(() => expect(document.activeElement, "düzenleyici odağı almadı").toBe(alan(container)));
   });
 
   it("Onayla dosyayı yazıyor, sonra git'e devam diyor", async () => {
