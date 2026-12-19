@@ -45,7 +45,14 @@ describe("tepsi menüsü metinleri", () => {
 
   it("macOS'ta tek renkli (template) simge kullanılıyor", () => {
     // Renkli simge menü çubuğunda yanlış duruyor ve koyu/açık temaya uymuyor.
-    expect(TRAY_RS).toMatch(/icon_as_template\(true\)/);
+    expect(TRAY_RS).toMatch(/cfg!\(target_os = "macos"\)\s*\{\s*builder\.icon_templated\(icon\)/);
     expect(TRAY_RS).toMatch(/tray-mac@2x\.png/);
+  });
+
+  it("kullanımdan kalkan template çağrısı yok", () => {
+    // Tauri 2.13 `icon_as_template(true)`yu kullanımdan kaldırdı; CI'ın macOS
+    // derlemesindeki tek uyarı oydu ve satır `#[cfg(target_os = "macos")]`
+    // altında olduğu için Windows'ta hiç görünmüyordu.
+    expect(TRAY_RS).not.toMatch(/\.icon_as_template\(/);
   });
 });

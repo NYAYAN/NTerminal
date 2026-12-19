@@ -160,6 +160,21 @@ Erişilebilirlik, Otomasyon) kod imzası şartına bağlıyor; imza ad-hoc oldu�
 için şart `cdhash`e çivileniyor ve **her yeni sürümde verdiğiniz izinler
 sıfırlanıyor** — uygulama içinden gelen güncellemede de.
 
+**CI imzayı her koşuda denetliyor.** Paketler yüklenmeden önce
+`scripts/macos-verify.mjs` Apple'ın araçlarıyla bakıyor: imza ad-hoc,
+`Identifier` `com.nyayan.nterminal`, kaynaklar mühürlü (yukarıdaki eski
+imzanın tersi), iki mimari, en düşük macOS sürümü Info.plist'le tutarlı,
+güncelleme arşivi ve imzası, DMG. Tutmayan bir şey işi düşürüyor ve yayın
+çıkmıyor. Aynı adım paketin mührü bozulmuş bir kopyasını da deniyor:
+denetim onu yakalamazsa yine düşüyor. Yerelde aynı denetim (evrensel, ad-hoc
+imzalı paket gerekiyor):
+
+```bash
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+NTERMINAL_SIGNING_IDENTITY=- npm run bundle -- --target universal-apple-darwin
+node scripts/macos-verify.mjs
+```
+
 **Tamamen uyarısız çözüm** Apple Developer Program üyeliği (yıllık ücretli),
 *Developer ID Application* sertifikası ve notarization. O zaman son kullanıcı
 yalnızca "internetten indirildi, açılsın mı?" onayını görüp **Aç**'a basıyor —

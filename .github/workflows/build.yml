@@ -208,6 +208,24 @@ jobs:
             npx tauri build ${{ matrix.hedef }}
           fi
 
+      # macOS paketini Apple'ın kendi araçlarıyla doğrula (ayrıntısı
+      # scripts/macos-verify.mjs başında): imza ad-hoc ve kaynaklar mühürlü
+      # (değilse macOS "hasarlı" diyor), iki mimari ve en düşük macOS sürümü
+      # tutarlı, güncelleme arşivi tek köklü ve imzası uygulamanın anahtarıyla
+      # geçerli, DMG sağlam. Bunların hiçbiri derlemeyi düşürmüyor; bozukluk
+      # ancak paketi indiren kullanıcının ekranında görünüyordu. Bir şey
+      # tutmazsa iş burada düşüyor, paketler yüklenmiyor ve yayın çıkmıyor.
+      #
+      # İkinci satır negatif kontrol: paketin bir kopyasında mühürlü bir dosya
+      # bozuluyor ve denetim onu YAKALAMAZSA adım yine düşüyor. Hep "tamam"
+      # diyen bir denetim hiçbir şeyi denetlemiyor; bu satır her koşuda
+      # denetimin gerçek araçlarla düşebildiğini gösteriyor.
+      - name: macOS paketini doğrula
+        if: runner.os == 'macOS'
+        run: |
+          node scripts/macos-verify.mjs src-tauri/target/universal-apple-darwin/release/bundle
+          node scripts/macos-verify.mjs --negatif-kontrol src-tauri/target/universal-apple-darwin/release/bundle
+
       - name: Paketleri yükle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -24,8 +24,8 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 /// macOS menu cubugu icin tek renkli (template) isaret.
 ///
 /// Renkli uygulama simgesi menu cubuginda yanlis duruyor: sistem simgeleri
-/// tek renk ve koyu/acik temaya gore otomatik donuyor. `icon_as_template`
-/// yalnizca siyah + saydam bir goruntuyle dogru calisiyor.
+/// tek renk ve koyu/acik temaya gore otomatik donuyor. `icon_templated`
+/// (bkz. `setup`) yalnizca siyah + saydam bir goruntuyle dogru calisiyor.
 #[cfg(target_os = "macos")]
 const TRAY_ICON: &[u8] = include_bytes!("../icons/tray-mac@2x.png");
 
@@ -82,8 +82,23 @@ pub fn setup(app: &AppHandle, lang: &str) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "tray-quit", label_quit(lang), true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &quit])?;
 
-    let builder = TrayIconBuilder::with_id("nterminal")
-        .icon(Image::from_bytes(TRAY_ICON)?)
+    // macOS'ta simge "template" ciziliyor: sistem yalnizca alfa kanalini alip
+    // menu cubuguna (koyu/acik) gore yeniden renklendiriyor. Diger platformlarda
+    // `icon_templated` duz `icon` ile ayni. Tauri 2.13'ten once bu
+    // `icon_as_template(true)` idi; kullanimdan kalkti ve macOS derlemesindeki
+    // tek uyariydi.
+    //
+    // `#[cfg]` degil `cfg!`: iki dal da her platformda derleniyor, yani macOS
+    // cagrisini Windows derlemesi de denetliyor. `#[cfg]` ile o satir yalnizca
+    // CI'in macOS isinde derleniyordu ve uyarisi da yalnizca orada gorunuyordu.
+    let icon = Image::from_bytes(TRAY_ICON)?;
+    let builder = TrayIconBuilder::with_id("nterminal");
+    let builder = if cfg!(target_os = "macos") {
+        builder.icon_templated(icon)
+    } else {
+        builder.icon(icon)
+    };
+    let builder = builder
         .tooltip("N-Terminal")
         .menu(&menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -102,7 +117,7 @@ pub fn setup(app: &AppHandle, lang: &str) -> tauri::Result<()> {
     // Windows'ta sol tik pencereyi acip kapatiyor (asagidaki olay), menuye sag
     // tikla ulasiliyor - o platformun aliskanligi da bu.
     #[cfg(target_os = "macos")]
-    let builder = builder.icon_as_template(true).show_menu_on_left_click(true);
+    let builder = builder.show_menu_on_left_click(true);
     #[cfg(not(target_os = "macos"))]
     let builder = builder.show_menu_on_left_click(false).on_tray_icon_event(|tray, event| {
         if let TrayIconEvent::Click { button, button_state, .. } = event {
