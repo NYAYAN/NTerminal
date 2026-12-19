@@ -39,6 +39,8 @@
 //! derleniyor: guven deposu yine isletim sisteminin, vekil sunucu ayari da
 //! (`system-proxy`) sistemden okunuyor — bkz. Cargo.toml.
 
+// Yalnizca `in_app_bundle` kullaniyor; o da macOS ve testlerle sinirli.
+#[cfg(any(target_os = "macos", test))]
 use std::path::{Component, Path};
 
 use crate::platform::quiet_command;
@@ -223,6 +225,11 @@ const STALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 /// yenisini koyuyor: `npm start`taki `target/debug/nterminal` icin bu,
 /// `target/debug` klasorunu kaldirip yerine paketin icerigini acmak demek.
 /// Gelistirme kopyasinda dugme bu yuzden hic cikmiyor.
+///
+/// Yalnizca macOS'ta cagriliyor (`bundled`); saf kural her platformda
+/// sinaniyor (update_tests). Kosulsuz derlendiginde Windows paketinin
+/// derlemesi her seferinde "never used" uyarisi veriyordu.
+#[cfg(any(target_os = "macos", test))]
 pub fn in_app_bundle(exe: &Path) -> bool {
     let mut up = exe.components().rev().skip(1);
     let named = |part: Option<Component>, name: &str| {
