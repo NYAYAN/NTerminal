@@ -128,6 +128,11 @@ export interface Appearance {
    */
   railExpanded: boolean;
   /**
+   * Geniş rayın genişliği; sağ kenarından sürükleyerek ayarlanıyor. Dar rayda
+   * kullanılmıyor: o hep karo kadar.
+   */
+  railWidth: number;
+  /**
    * Geniş rayda sekmeler grupların altında mı (ağaç). Açıkken kart sütunu
    * gizleniyor, ağaç aynı sekmeleri gösteriyor (bkz. `GroupRail`,
    * `railTree`). Ayar, çünkü seçim yeniden açılışta da bekleniyor.

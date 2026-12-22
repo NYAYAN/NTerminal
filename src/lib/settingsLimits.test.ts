@@ -50,6 +50,7 @@ function settings(patch: Partial<Settings["appearance"]> = {}, behavior = {}): S
       showShellBadge: false,
       sidebarCollapsed: false,
       railExpanded: false,
+      railWidth: 248,
       railTabs: false,
       collapsedFavoriteFolders: [],
       ...patch,

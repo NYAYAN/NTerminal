@@ -39,9 +39,10 @@
 //! derleniyor: guven deposu yine isletim sisteminin, vekil sunucu ayari da
 //! (`system-proxy`) sistemden okunuyor — bkz. Cargo.toml.
 
-// Yalnizca `in_app_bundle` kullaniyor; o da macOS ve testlerle sinirli.
+// Yalnizca `app_bundle` ve yeniden acan yardimci kullaniyor; onlar da macOS ve
+// testlerle sinirli.
 #[cfg(any(target_os = "macos", test))]
-use std::path::{Component, Path};
+use std::path::Path;
 
 use crate::platform::quiet_command;
 use serde::Serialize;
@@ -214,8 +215,9 @@ const CHECK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
 const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 const STALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// Calisan ikili bir macOS uygulama paketinin icinde mi
-/// (`…/N-Terminal.app/Contents/MacOS/nterminal`)?
+/// Ikilinin icinde durdugu macOS uygulama paketi
+/// (`…/N-Terminal.app/Contents/MacOS/nterminal` -> `…/N-Terminal.app`);
+/// paket degilse `None`.
 ///
 /// ## Neden gerekli
 ///
@@ -226,20 +228,19 @@ const STALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 /// `target/debug` klasorunu kaldirip yerine paketin icerigini acmak demek.
 /// Gelistirme kopyasinda dugme bu yuzden hic cikmiyor.
 ///
-/// Yalnizca macOS'ta cagriliyor (`bundled`); saf kural her platformda
-/// sinaniyor (update_tests). Kosulsuz derlendiginde Windows paketinin
-/// derlemesi her seferinde "never used" uyarisi veriyordu.
+/// Yalnizca macOS'ta cagriliyor (`bundled`, `relaunch_after_exit`); saf kural
+/// her platformda sinaniyor (update_tests). Kosulsuz derlendiginde Windows
+/// paketinin derlemesi her seferinde "never used" uyarisi veriyordu.
 #[cfg(any(target_os = "macos", test))]
-pub fn in_app_bundle(exe: &Path) -> bool {
-    let mut up = exe.components().rev().skip(1);
-    let named = |part: Option<Component>, name: &str| {
-        matches!(part, Some(Component::Normal(n)) if n == name)
-    };
-    let (macos, contents, bundle) = (up.next(), up.next(), up.next());
-    named(macos, "MacOS")
+pub fn app_bundle(exe: &Path) -> Option<&Path> {
+    let macos = exe.parent()?;
+    let contents = macos.parent()?;
+    let bundle = contents.parent()?;
+    let named = |dir: &Path, name: &str| dir.file_name().is_some_and(|n| n == name);
+    let inside = named(macos, "MacOS")
         && named(contents, "Contents")
-        && matches!(bundle, Some(Component::Normal(n))
-            if Path::new(n).extension().is_some_and(|ext| ext == "app"))
+        && bundle.extension().is_some_and(|ext| ext == "app");
+    inside.then_some(bundle)
 }
 
 /// Bu kopya KURULU bir paket mi — kendini guncelleyebilir mi?
@@ -251,7 +252,7 @@ pub fn in_app_bundle(exe: &Path) -> bool {
 fn bundled() -> bool {
     #[cfg(target_os = "macos")]
     {
-        std::env::current_exe().is_ok_and(|exe| in_app_bundle(&exe))
+        std::env::current_exe().is_ok_and(|exe| app_bundle(&exe).is_some())
     }
     #[cfg(windows)]
     {
@@ -358,6 +359,88 @@ pub async fn download<R: Runtime>(
         .await
         .map_err(|e| e.to_string())?;
     Ok((update, bytes))
+}
+
+// ------------------------------------------------------------ yeniden acilis
+
+/// Eski surec KAPANINCA paketi acan kabuk betigi (macOS).
+///
+/// `$1` beklenecek surec, `$2` paket, `$3` acan komut (`/usr/bin/open`).
+///
+/// BILDIRILEN: "guncelle ve yeniden baslat dedigimde eskisini tekrardan
+/// acmiyor, yeni bir terminal acip sag tarafa atiyor." Dock'ta sabit duran
+/// simge sonuk kaliyor, uygulama sagda IKINCI bir simgeyle calisiyordu.
+///
+/// KOK NEDEN: Tauri'nin `restart`i yeni ornegi `open -n` ile eskisi daha
+/// kapanmadan aciyor. Dock'un sabit simgesi o an eski surece bagli; ikinci
+/// surece yeni bir simge aciliyor, eski kapaninca sabit olan sonuyor.
+///
+/// OLCULEN (macOS 27, Dock'un erisilebilirlik agaci 15 ms'de bir okunarak):
+///
+/// - eski surec kapanmadan `open -n`: ikinci simge her seferinde;
+/// - kapandigi anda `open -n`: yine ikinci simge - Dock kapanisi daha islememis;
+/// - kapandiktan sonra bayraksiz `open`: ikinci simge hic yok, ama kapandigi
+///   anda cagrilirsa -600 ("uygulama calismiyor") ile dusebiliyor.
+///
+/// Sira bu yuzden: bekle, kisa bir pay birak, bayraksiz ac, duserse yinele.
+///
+/// `-n` yalnizca AYNI paketten baska bir surec calisiyorsa (ayri veri
+/// klasoruyle acilmis ikinci bir ornek ya da otuz saniyede kapanamayan eski
+/// surec): bayraksiz `open` onu one getirip bizimkini hic acmazdi. Denetim
+/// beklemeden ONCE: beklerken Dock'tan elle acilan ornek de sayilsaydi `-n`,
+/// ayni veri klasorune yazan ikinci bir surec acardi.
+///
+/// Araclar mutlak yolla: `open` ortami yeni surece geciriyor, betikte `PATH`
+/// degistirmek uygulamanin ortamini da degistirirdi.
+#[cfg(target_os = "macos")]
+const RELAUNCH_SCRIPT: &str = r#"
+new=
+/bin/ps -axww -o pid= -o comm= | /usr/bin/grep -F "$2/Contents/MacOS/" \
+  | /usr/bin/grep -qv "^ *$1 " && new=-n
+i=0
+while kill -0 "$1" 2>/dev/null; do
+  i=$((i + 1))
+  [ "$i" -gt 300 ] && new=-n && break
+  /bin/sleep 0.1
+done
+/bin/sleep 0.3
+i=0
+until "$3" $new "$2"; do i=$((i + 1)); [ "$i" -ge 20 ] && exit 1; /bin/sleep 0.25; done
+"#;
+
+/// Bu surec kapaninca kurulan surumu acacak yardimciyi baslatir (macOS).
+///
+/// Cagiran ardindan uygulamayi KAPATMALI; yardimci onu bekliyor. Gerekce
+/// `RELAUNCH_SCRIPT`te.
+#[cfg(target_os = "macos")]
+pub fn relaunch_after_exit() -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let bundle = app_bundle(&exe).ok_or_else(|| "uygulama paketi bulunamadi".to_string())?;
+    spawn_relauncher(std::process::id(), bundle, Path::new("/usr/bin/open"))
+        .map(drop)
+        .map_err(|e| e.to_string())
+}
+
+/// `RELAUNCH_SCRIPT`i kosar. Kendi surec grubunda: uygulama kapanirken gruba
+/// giden bir sinyal yardimciyi da goturmesin.
+#[cfg(target_os = "macos")]
+fn spawn_relauncher(
+    pid: u32,
+    bundle: &Path,
+    open: &Path,
+) -> std::io::Result<std::process::Child> {
+    use std::os::unix::process::CommandExt;
+    use std::process::Stdio;
+    std::process::Command::new("/bin/sh")
+        .args(["-c", RELAUNCH_SCRIPT, "nterminal-relaunch"])
+        .arg(pid.to_string())
+        .arg(bundle)
+        .arg(open)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn()
 }
 
 /// Ilerleme olaylarinin araligi (bayt): paketin yuzde biri, en az 64 KB.

@@ -42,6 +42,8 @@
 
 :root[data-layout="kokpit"] .grail {
   grid-area: rail;
+  /* Genişlik tutamağı (`.grail-resize`) buna göre yerleşiyor. */
+  position: relative;
   width: 60px;
   min-height: 0;
   display: flex;
@@ -281,10 +283,25 @@
    Genişlik GEÇİŞSİZ değişiyor: kayarak açılan bir ray terminali her karede
    yeniden ölçtürür (`fit` → PTY'ye yeni ölçü → kabuk istemi yeniden çizer).
    Adlarda da sekme ağacında da AYNI genişlik: başlıktaki ağaç düğmesi sağa
-   yaslı, genişlik değişseydi basınca imlecin altından kayardı. 248px ağaçtaki
-   sekme adına ve portuna yer bırakıyor. */
+   yaslı, genişlik değişseydi basınca imlecin altından kayardı.
+
+   Genişliğin kendisi JS'ten (`Appearance.railWidth`, varsayılan 248px:
+   ağaçtaki sekme adına ve portuna yer bırakıyor); burada yalnızca sınırlar.
+   `40vw`: geniş pencerede seçilen ray dar pencerede terminali ezmesin. */
 :root[data-layout="kokpit"] .grail.expanded {
-  width: 248px;
+  min-width: 200px;
+  max-width: min(480px, 40vw);
+}
+
+/* Geniş rayın sağ kenarındaki tutamak (kenar çubuğununkiyle aynı ölçü). */
+:root[data-layout="kokpit"] .grail-resize {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 5;
 }
 
 /* Geniş rayın başlığı: "Gruplar" ve sekme ağacının düğmesi — yalnızca simge,
@@ -554,7 +571,8 @@
   border-radius: 8px;
   color: var(--text-dim);
   font-size: 0.9231rem;
-  cursor: default;
+  /* Kartlardaki gibi (`.tab-row`): satır tıklanıyor, imleç de öyle desin. */
+  cursor: pointer;
 }
 
 :root[data-layout="kokpit"] .grail-tab:hover {
@@ -644,8 +662,10 @@
   color: var(--text);
 }
 
+/* Kilit bir düğme değil, öyle de görünmüyor (gerekçe `.tab-row-lock`). */
 :root[data-layout="kokpit"] .grail-tab-lock {
   font-size: 0.6923rem;
+  cursor: default;
 }
 
 /* "Sekme ekle": sekme satırlarıyla karışmasın diye kısa, soluk ve rozetsiz

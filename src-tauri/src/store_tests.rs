@@ -120,6 +120,7 @@ fn eski_ayar_dosyasi_eksik_alanlarla_okunabilir() {
 
     // Yeni alanlar varsayilanla dolmus olmali.
     assert_eq!(settings.appearance.panel_width, 390);
+    assert_eq!(settings.appearance.rail_width, 248);
     assert_eq!(settings.appearance.view_mode, "tabs");
     assert!(settings.appearance.highlight_links);
     assert!(settings.behavior.history_dedupe);
@@ -298,6 +299,7 @@ fn bos_bolumler_varsayilanla_dolar() {
     let settings = load_settings(&paths);
     assert_eq!(settings.appearance.font_size, 14);
     assert_eq!(settings.appearance.panel_width, 390);
+    assert_eq!(settings.appearance.rail_width, 248);
     assert_eq!(settings.appearance.view_mode, "tabs");
     assert!(settings.appearance.highlight_links);
     assert!(settings.behavior.restore_session);

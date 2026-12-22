@@ -36,6 +36,13 @@ type RailEdit = { kind: "rename" | "color" | "renameTab"; id: string; anchor: HT
 /** Rayın kendi ipucu: metni ve dayanağın sağ-orta noktası. */
 type RailTip = { text: string; left: number; top: number } | null;
 
+/**
+ * Geniş rayın inebileceği ve çıkabileceği genişlik (px); `kokpit.css` ile aynı.
+ * Alt sınırda dipteki beş araç hâlâ yan yana, üst sınır kenar çubuğununki.
+ */
+const MIN_WIDTH = 200;
+const MAX_WIDTH = 480;
+
 /** Ağaçta sürüklenen sekmenin bırakılacağı yer: grup ve o gruptaki sıra. */
 type TabDrop = { groupId: string; index: number } | null;
 
@@ -93,6 +100,10 @@ type TabDrop = { groupId: string; index: number } | null;
  * adları karonun yanına yazıyor; durum ayarda (`railExpanded`), yeniden
  * açılışta da öyle. Genişken ipucu yok: ad zaten yazılı.
  *
+ * İSTEK: "grup sekmesini uzatabilmeliyim, sağa sola kaydırmak istiyorum."
+ * Geniş rayın sağ kenarı sürükleniyor (`railWidth`); düzeneği kenar
+ * çubuğununkiyle aynı. Dar rayda tutamak yok: genişliği karo kadar.
+ *
  * ## Sekme ağacı
  *
  * İSTEK: "genişlet dersem o zaman bir buton çıksın, bu buton ile sekmeleri
@@ -128,6 +139,7 @@ export function GroupRail() {
   const defaultProfileId = useStore((s) => s.settings.defaultProfileId);
   const themeId = useStore((s) => s.settings.appearance.theme);
   const expanded = useStore((s) => s.settings.appearance.railExpanded);
+  const width = useStore((s) => s.settings.appearance.railWidth);
   const tree = useStore((s) => railTree(s.settings.appearance));
   const onlyFavorites = useStore((s) => s.settings.behavior.showOnlyFavoriteGroups);
   const keybindings = useStore((s) => s.settings.keybindings);
@@ -146,6 +158,46 @@ export function GroupRail() {
   const [tabDrop, setTabDrop] = useState<TabDrop>(null);
   const [tip, setTip] = useState<RailTip>(null);
   const groupsRef = useRef<HTMLDivElement | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
+  const resize = useRef<{ startX: number; startWidth: number; moved: boolean } | null>(null);
+
+  /*
+   * Genişlik sürükleyerek ayarlanıyor: sürerken DOM'a, bırakınca ayara (her
+   * karede ayara yazmak her karede diske yazmak olurdu).
+   *
+   * Bırakınca ÇİZİLEN genişlik yazılıyor, istenen değil: CSS dar pencerede rayı
+   * daha da kısıyor ve ayarda kalan büyük değer pencere büyüyünce beklenmedik
+   * bir ray açardı. Sürüklemeden basıp bırakmak ise hiçbir şey yazmıyor —
+   * yoksa dar pencerede tutamağa bir tık, seçilmiş genişliği silerdi.
+   */
+  useEffect(() => {
+    const move = (event: MouseEvent) => {
+      const drag = resize.current;
+      const nav = navRef.current;
+      if (!drag || !nav) return;
+      const next = Math.min(
+        MAX_WIDTH,
+        Math.max(MIN_WIDTH, Math.round(drag.startWidth + event.clientX - drag.startX)),
+      );
+      drag.moved = true;
+      nav.style.width = `${next}px`;
+    };
+    const up = () => {
+      const drag = resize.current;
+      const nav = navRef.current;
+      resize.current = null;
+      if (!drag?.moved || !nav) return;
+      const final = drawnWidth(nav) || parseInt(nav.style.width, 10);
+      nav.style.width = `${final}px`;
+      if (final !== width) void useStore.getState().patchAppearance({ railWidth: final });
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+    return () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+  }, [width]);
 
   // Rayda görünen gruplar. Sıralama göstergeleri bu listenin sırasında;
   // depoya giden yer `fullIndex` ile bütün listeye çevriliyor.
@@ -419,7 +471,12 @@ export function GroupRail() {
   );
 
   return (
-    <nav className={expanded ? "grail expanded" : "grail"} aria-label={t("group.heading")}>
+    <nav
+      ref={navRef}
+      className={expanded ? "grail expanded" : "grail"}
+      style={expanded ? { width } : undefined}
+      aria-label={t("group.heading")}
+    >
       {expanded && (
         <div className="grail-head">
           <span className="grail-caption">{t("group.heading")}</span>
@@ -626,6 +683,23 @@ export function GroupRail() {
         </button>
       </div>
 
+      {/* Tutamak SAĞ kenarda: ray solda, genişleyen kenar o. */}
+      {expanded && (
+        <div
+          className="grail-resize"
+          onMouseDown={(e) => {
+            const nav = navRef.current;
+            if (e.button !== 0 || !nav) return;
+            resize.current = {
+              startX: e.clientX,
+              startWidth: drawnWidth(nav) || width,
+              moved: false,
+            };
+            e.preventDefault();
+          }}
+        />
+      )}
+
       {tip && (
         <div className="grail-tip" role="tooltip" style={{ left: tip.left, top: tip.top }}>
           {tip.text}
@@ -661,6 +735,11 @@ export function GroupRail() {
       {menu.state && <ContextMenu state={menu.state} onClose={menu.close} />}
     </nav>
   );
+}
+
+/** Rayın ekrandaki genişliği (px, tam sayı); yerleşim yoksa 0. */
+function drawnWidth(nav: HTMLElement): number {
+  return Math.round(nav.getBoundingClientRect().width);
 }
 
 /**

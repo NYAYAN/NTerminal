@@ -129,13 +129,15 @@ fn ayni_surum_yazimdan_bagimsiz() {
 
 #[test]
 fn uygulama_paketi_icindeki_ikili_taniniyor() {
-    assert!(in_app_bundle(Path::new(
-        "/Applications/N-Terminal.app/Contents/MacOS/nterminal"
-    )));
+    assert_eq!(
+        app_bundle(Path::new("/Applications/N-Terminal.app/Contents/MacOS/nterminal")),
+        Some(Path::new("/Applications/N-Terminal.app"))
+    );
     // Kullanici klasorune surukleyip birakilmis kopya da kurulu bir paket.
-    assert!(in_app_bundle(Path::new(
-        "/Users/ali/Applications/N-Terminal.app/Contents/MacOS/nterminal"
-    )));
+    assert_eq!(
+        app_bundle(Path::new("/Users/ali/Applications/N-Terminal.app/Contents/MacOS/nterminal")),
+        Some(Path::new("/Users/ali/Applications/N-Terminal.app"))
+    );
 }
 
 #[test]
@@ -144,16 +146,15 @@ fn gelistirme_ikilisi_paket_sayilmiyor() {
     // sayiyor ve kurulumda ikilinin KLASORUNU degistiriyor. `npm start`in
     // ikilisi icin bu `target/debug`i silip yerine paketin icerigini acmak
     // olurdu; dugme orada hic cikmamali.
-    assert!(!in_app_bundle(Path::new("/Users/ali/proje/src-tauri/target/debug/nterminal")));
-    assert!(!in_app_bundle(Path::new("/Users/ali/proje/src-tauri/target/release/nterminal")));
+    let paket_degil = |exe: &str| app_bundle(Path::new(exe)).is_none();
+    assert!(paket_degil("/Users/ali/proje/src-tauri/target/debug/nterminal"));
+    assert!(paket_degil("/Users/ali/proje/src-tauri/target/release/nterminal"));
     // Paket gibi gorunen ama `.app` olmayan klasor.
-    assert!(!in_app_bundle(Path::new("/tmp/N-Terminal/Contents/MacOS/nterminal")));
+    assert!(paket_degil("/tmp/N-Terminal/Contents/MacOS/nterminal"));
     // Paketin icinde ama `MacOS` klasorunde olmayan ikili.
-    assert!(!in_app_bundle(Path::new(
-        "/Applications/N-Terminal.app/Contents/Resources/nterminal"
-    )));
-    assert!(!in_app_bundle(Path::new("nterminal")));
-    assert!(!in_app_bundle(Path::new("")));
+    assert!(paket_degil("/Applications/N-Terminal.app/Contents/Resources/nterminal"));
+    assert!(paket_degil("nterminal"));
+    assert!(paket_degil(""));
 }
 
 #[test]
@@ -164,4 +165,161 @@ fn ilerleme_yuzde_bir_adimla() {
     assert_eq!(progress_step(Some(1_000_000)), 64 * 1024);
     // Boyutu bilinmeyen indirme de seyreltiliyor.
     assert_eq!(progress_step(None), 64 * 1024);
+}
+
+/*
+ * Guncellemeden sonra yeniden acilis (macOS).
+ *
+ * BILDIRILEN: guncellemeden sonra Dock'taki sabit simge sonuk kaliyor, uygulama
+ * sagda ikinci bir simgeyle calisiyordu. Yeni surec eskisi KAPANMADAN acilirsa
+ * oluyor (olcum `RELAUNCH_SCRIPT`te). Betigin kendisi kosuyor; yalnizca
+ * `/usr/bin/open`in yerinde cagriyi yazan bir betik var.
+ */
+#[cfg(target_os = "macos")]
+mod yeniden_acilis {
+    use super::super::spawn_relauncher;
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    use std::path::PathBuf;
+    use std::process::{Child, Command};
+    use std::time::{Duration, Instant};
+
+    /// Gecici klasor; icinde ornek paket, sahte `open` ve cagri kaydi.
+    struct Duzenek(PathBuf);
+
+    impl Duzenek {
+        /// `govde`: kayittan sonra kosan ek satirlar (ornegin dusmek icin).
+        fn yeni(govde: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("nterminal-relaunch-{}", uuid::Uuid::new_v4()));
+            let ikililer = dir.join("Ornek Paket.app/Contents/MacOS");
+            std::fs::create_dir_all(&ikililer).unwrap();
+            symlink("/bin/sleep", ikililer.join("ornek")).unwrap();
+            let betik = format!("#!/bin/sh\ncd '{}'\necho \"$*\" >> cagri\n{govde}\n", dir.display());
+            std::fs::write(dir.join("open"), betik).unwrap();
+            std::fs::set_permissions(dir.join("open"), std::fs::Permissions::from_mode(0o755)).unwrap();
+            Self(dir)
+        }
+
+        fn paket(&self) -> PathBuf {
+            self.0.join("Ornek Paket.app")
+        }
+
+        fn cagrilar(&self) -> Vec<String> {
+            std::fs::read_to_string(self.0.join("cagri"))
+                .unwrap_or_default()
+                .lines()
+                .map(str::to_string)
+                .collect()
+        }
+
+        /// Paketin icinden kosan surec: `ps` onu paketin yoluyla gosteriyor.
+        fn surec(&self) -> Child {
+            Command::new(self.paket().join("Contents/MacOS/ornek")).arg("30").spawn().unwrap()
+        }
+
+        fn yardimci(&self, pid: u32) -> Child {
+            spawn_relauncher(pid, &self.paket(), &self.0.join("open")).unwrap()
+        }
+    }
+
+    impl Drop for Duzenek {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// Kapanmis bir surecin kimligi.
+    fn kapanmis() -> u32 {
+        let mut child = Command::new("/usr/bin/true").spawn().unwrap();
+        child.wait().unwrap();
+        child.id()
+    }
+
+    fn bitir(mut child: Child) {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+
+    /// Yardimci eski sureci beklemeye basladi mi (dongusundeki `sleep`ten).
+    fn beklemeye_gecsin(yardimci: &Child) {
+        let son = Instant::now() + Duration::from_secs(15);
+        let bekliyor = || {
+            let pid = yardimci.id().to_string();
+            let out = Command::new("/usr/bin/pgrep").args(["-P", &pid, "sleep"]).output();
+            out.unwrap().status.success()
+        };
+        while !bekliyor() {
+            assert!(Instant::now() < son, "yardimci beklemeye gecmedi");
+        }
+    }
+
+    /// Yardimci basariyla bitti mi; takilirsa sureci oldurup dusuruyor.
+    fn bekle(mut yardimci: Child) -> bool {
+        let son = Instant::now() + Duration::from_secs(15);
+        while Instant::now() < son {
+            if let Some(durum) = yardimci.try_wait().unwrap() {
+                return durum.success();
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        bitir(yardimci);
+        panic!("yardimci bitmedi");
+    }
+
+    #[test]
+    fn eski_surec_kapanmadan_acilmiyor() {
+        let d = Duzenek::yeni("");
+        let eski = d.surec();
+        let yardimci = d.yardimci(eski.id());
+
+        beklemeye_gecsin(&yardimci);
+        std::thread::sleep(Duration::from_millis(900));
+        assert!(d.cagrilar().is_empty(), "eski surec calisirken acildi: Dock'ta ikinci simge");
+
+        bitir(eski);
+        assert!(bekle(yardimci));
+        // Bayraksiz: `-n` Dock'a yeni bir simge actirabiliyor.
+        assert_eq!(d.cagrilar(), [d.paket().display().to_string()]);
+    }
+
+    #[test]
+    fn dusen_acilis_yineleniyor() {
+        // Eski surec yeni kapandiysa `open` -600 ile dusebiliyor (olculdu); tek
+        // denemede kalsaydi uygulama guncellemeden sonra hic geri gelmezdi.
+        let d = Duzenek::yeni("[ \"$(wc -l < cagri)\" -ge 3 ]");
+        assert!(bekle(d.yardimci(kapanmis())));
+        assert_eq!(d.cagrilar().len(), 3);
+    }
+
+    #[test]
+    fn ayni_paketten_baska_surec_varsa_yeni_ornek_aciliyor() {
+        // Bayraksiz `open` calisan ornegi one getirip bizimkini hic acmazdi.
+        let d = Duzenek::yeni("");
+        let (eski, baska) = (d.surec(), d.surec());
+        let yardimci = d.yardimci(eski.id());
+
+        beklemeye_gecsin(&yardimci);
+        bitir(eski);
+        let acildi = bekle(yardimci);
+        bitir(baska);
+        assert!(acildi);
+        assert_eq!(d.cagrilar(), [format!("-n {}", d.paket().display())]);
+    }
+
+    #[test]
+    fn beklerken_elle_acilan_ornege_ikincisi_eklenmiyor() {
+        // Eski surec kapanirken Dock simgesine tiklandi. `-n` ayni veri
+        // klasorune yazan ikinci bir surec acardi; bayraksiz `open` elle
+        // acilani one getiriyor.
+        let d = Duzenek::yeni("");
+        let eski = d.surec();
+        let yardimci = d.yardimci(eski.id());
+
+        beklemeye_gecsin(&yardimci);
+        let elle = d.surec();
+        bitir(eski);
+        let acildi = bekle(yardimci);
+        bitir(elle);
+        assert!(acildi);
+        assert_eq!(d.cagrilar(), [d.paket().display().to_string()]);
+    }
 }

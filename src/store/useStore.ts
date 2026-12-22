@@ -1011,6 +1011,7 @@ export const useStore = create<Store>((set, get) => ({
       showShellBadge: false,
       sidebarCollapsed: false,
       railExpanded: false,
+      railWidth: 248,
       railTabs: false,
       collapsedFavoriteFolders: [],
     },

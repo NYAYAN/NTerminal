@@ -28,6 +28,7 @@ const OLCU_ALANLARI = {
   letterSpacing: "letter_spacing",
   uiFontSize: "ui_font_size",
   sidebarWidth: "sidebar_width",
+  railWidth: "rail_width",
   panelWidth: "panel_width",
   filesWidth: "files_width",
 } as const;

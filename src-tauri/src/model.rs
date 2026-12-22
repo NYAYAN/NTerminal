@@ -185,6 +185,11 @@ pub struct Appearance {
     /// yaziyor. Ayarda, cunku genisletilen ray yeniden acilista da genis
     /// bekleniyor (ISTEK: "grubu genislet daralt da yapabilir miyiz").
     pub rail_expanded: bool,
+    /// Genis rayin genisligi; sag kenarindan surukleyerek ayarlaniyor (ISTEK:
+    /// "grup sekmesini uzatabilmeliyim, saga sola kaydirmak istiyorum"). Dar
+    /// rayda kullanilmiyor: o hep karo kadar. Sinirlari arayuzde
+    /// (`GroupRail`, `kokpit.css`), kenar cubugununki gibi.
+    pub rail_width: u16,
     /// Genis rayda sekmeler gruplarin altinda mi (agac). Acikken kart sutunu
     /// gizleniyor; ayarda, cunku secim yeniden acilista da bekleniyor (ISTEK:
     /// "genislet dersem bir buton ciksin, bu buton ile sekmeleri grupta
@@ -237,6 +242,7 @@ impl Default for Appearance {
             show_shell_badge: false,
             sidebar_collapsed: false,
             rail_expanded: false,
+            rail_width: 248,
             rail_tabs: false,
             collapsed_favorite_folders: Vec::new(),
         }

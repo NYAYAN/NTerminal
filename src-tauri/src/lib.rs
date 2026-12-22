@@ -773,9 +773,8 @@ async fn update_download(
 ///
 /// - Windows: eklenti kurucuyu (NSIS ya da MSI, sessiz) baslatip sureci
 ///   bitiriyor; uygulamayi kurucu yeniden aciyor. Bu cagri basariyla DONMUYOR.
-/// - macOS: paket yerinde degistiriliyor, sonra yeniden baslatma ISTENIYOR.
-///   `request_restart` kapanis olaylarini sirasiyla isletiyor (`restart`
-///   ise ana is parcaciginda onlari atliyor).
+/// - macOS: paket yerinde degistiriliyor, sonra bu surec kapaniyor ve yenisi
+///   ONDAN SONRA aciliyor (bkz. `reopen_after_update`).
 ///
 /// `async` olmak ZORUNDA: macOS'ta paket yonetici izni isterse eklenti parola
 /// istemini ana is parcaciginda acip sonucunu bekliyor. Komut ana is
@@ -795,8 +794,24 @@ async fn update_apply(app: tauri::AppHandle, pending: State<'_, update::Pending>
         }
         return Err(fail(err));
     }
-    app.request_restart();
+    reopen_after_update(&app);
     Ok(())
+}
+
+/// Kurulan surumu acar: macOS'ta once bu surec kapaniyor, sonra yenisi aciliyor.
+///
+/// Tauri'nin kendi yeniden baslatmasi iki sureci ust uste bindiriyor ve Dock'ta
+/// ikinci bir simge aciyordu (olcum ve gerekce `update::RELAUNCH_SCRIPT`).
+/// `exit` kapanis olaylarini `request_restart` gibi sirasiyla isletiyor.
+///
+/// Yardimci baslatilamazsa Tauri'nin yolu: iki simge, hic acilmamaktan iyi.
+fn reopen_after_update(app: &tauri::AppHandle) {
+    #[cfg(target_os = "macos")]
+    match update::relaunch_after_exit() {
+        Ok(()) => return app.exit(0),
+        Err(err) => eprintln!("[nterminal] yeniden acan yardimci baslatilamadi: {err}"),
+    }
+    app.request_restart();
 }
 
 /// Indirme ilerlemesi; `types.ts`teki `UpdateProgress`.

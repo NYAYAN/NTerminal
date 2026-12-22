@@ -742,6 +742,121 @@ describe("rayda favori grup süzgeci", () => {
   });
 });
 
+// --------------------------------------------------------------- genişlik
+
+/**
+ * Geniş rayın sağ kenarı sürüklenebiliyor.
+ *
+ * İSTEK: "grup sekmesini uzatabilmeliyim, sağa sola kaydırmak istiyorum." Ray
+ * 248px'e sabitti; uzun grup ve sekme adları orada kırpılıyordu.
+ */
+describe("geniş rayın genişliği", () => {
+  const nav = (c: HTMLElement) => c.querySelector<HTMLElement>(".grail")!;
+  const handle = (c: HTMLElement) => c.querySelector<HTMLElement>(".grail-resize");
+  const savedWidth = () => state().settings.appearance.railWidth;
+
+  /** Tutamağı `from`dan tutup sırayla `to`lara götürür; bırakmaz. */
+  function drag(c: HTMLElement, from: number, ...to: number[]) {
+    fireEvent.mouseDown(handle(c)!, { clientX: from, button: 0 });
+    for (const clientX of to) fireEvent.mouseMove(window, { clientX });
+  }
+
+  it("ayardaki genişlikte çiziliyor; dar rayda ne genişlik ne tutamak var", () => {
+    seed([group("g1", [tab("a")])], { appearance: { railWidth: 310 } });
+    const { container } = render(<GroupRail />);
+    expect(nav(container).style.width).toBe("310px");
+    expect(handle(container)).not.toBeNull();
+
+    act(() => void state().patchAppearance({ railExpanded: false }));
+    expect(nav(container).style.width, "dar ray geniş kaldı").toBe("");
+    expect(handle(container)).toBeNull();
+  });
+
+  it("sürüklerken ray değişiyor, ayara yalnızca bırakınca yazılıyor", () => {
+    seed([group("g1", [tab("a")])]);
+    const patchAppearance = vi.fn(initial.patchAppearance);
+    useStore.setState({ patchAppearance });
+    const { container } = render(<GroupRail />);
+
+    drag(container, 248, 290, 348);
+    expect(nav(container).style.width).toBe("348px");
+    // `patchAppearance` diske yazıyor: her karede çağrılmamalı.
+    expect(patchAppearance, "sürüklerken yazıldı").not.toHaveBeenCalled();
+
+    act(() => void fireEvent.mouseUp(window));
+    expect(patchAppearance).toHaveBeenCalledExactlyOnceWith({ railWidth: 348 });
+
+    // Bırakınca bitti: sonraki fare hareketi rayı oynatmıyor.
+    fireEvent.mouseMove(window, { clientX: 400 });
+    expect(nav(container).style.width).toBe("348px");
+  });
+
+  it("sola da daralıyor, iki uçta da sınırda duruyor", () => {
+    seed([group("g1", [tab("a")])]);
+    const { container } = render(<GroupRail />);
+
+    drag(container, 248, 230);
+    expect(nav(container).style.width).toBe("230px");
+    fireEvent.mouseMove(window, { clientX: 10 });
+    expect(nav(container).style.width).toBe("200px");
+    fireEvent.mouseMove(window, { clientX: 2000 });
+    act(() => void fireEvent.mouseUp(window));
+    expect(nav(container).style.width).toBe("480px");
+    expect(savedWidth()).toBe(480);
+  });
+
+  it("CSS rayı daha dar çiziyorsa ayara ÇİZİLEN genişlik gidiyor; yalnızca tıklamak bir şey yazmıyor", () => {
+    seed([group("g1", [tab("a")])], { appearance: { railWidth: 420 } });
+    const { container } = render(<GroupRail />);
+    // Dar pencere: ayarda 420 var, `max-width` 304'te tutuyor.
+    nav(container).getBoundingClientRect = () => ({ width: 304 }) as DOMRect;
+
+    drag(container, 304);
+    act(() => void fireEvent.mouseUp(window));
+    expect(savedWidth(), "tık, seçilmiş genişliği sildi").toBe(420);
+
+    // Sürükleme çizilen kenardan başlıyor: 420'den başlasaydı ray ilk 116px'te
+    // hiç kıpırdamazdı.
+    drag(container, 304, 294);
+    expect(nav(container).style.width).toBe("294px");
+    fireEvent.mouseMove(window, { clientX: 460 });
+    act(() => void fireEvent.mouseUp(window));
+    expect(savedWidth()).toBe(304);
+  });
+
+  it("tutamak sağ kenarda; CSS'teki sınırlar koddakilerle aynı", () => {
+    const css = readFileSync(join(process.cwd(), "src/styles/kokpit.css"), "utf8");
+    const rule = (selector: string) =>
+      new RegExp(`\\n:root\\[data-layout="kokpit"\\] ${selector} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+
+    expect(rule("\\.grail-resize")).toMatch(/position:\s*absolute/);
+    expect(rule("\\.grail-resize")).toMatch(/right:\s*-?\d+px/);
+    expect(rule("\\.grail-resize")).toMatch(/cursor:\s*col-resize/);
+    // Tutamak mutlak konumlu: ray konumlandırılmamışsa pencereye tutunurdu.
+    expect(rule("\\.grail")).toMatch(/position:\s*relative/);
+
+    const code = readFileSync(join(process.cwd(), "src/components/GroupRail.tsx"), "utf8");
+    const limit = (name: string) => new RegExp(`const ${name} = (\\d+);`).exec(code)?.[1];
+    const wide = rule("\\.grail\\.expanded");
+    expect(/min-width:\s*(\d+)px/.exec(wide)?.[1]).toBe(limit("MIN_WIDTH"));
+    expect(/max-width:\s*min\((\d+)px/.exec(wide)?.[1]).toBe(limit("MAX_WIDTH"));
+  });
+});
+
+// ----------------------------------------------------------------- imleç
+
+describe("ağaçtaki sekmenin imleci", () => {
+  it("sekme satırı tıklanabilir görünüyor, kilit göstergesi görünmüyor", () => {
+    // İSTEK: "grup altındaki sekmelerin üzerine gelince cursor pointer olsa
+    // daha iyi olur." Kartlar ve şeritteki sekmeler zaten öyle.
+    const css = readFileSync(join(process.cwd(), "src/styles/kokpit.css"), "utf8");
+    const cursorOf = (selector: string) =>
+      new RegExp(`\\] \\.${selector} \\{[^}]*?cursor:\\s*([a-z-]+)`).exec(css)?.[1];
+    expect(cursorOf("grail-tab")).toBe("pointer");
+    expect(cursorOf("grail-tab-lock")).toBe("default");
+  });
+});
+
 // ----------------------------------------------------------------- aralık
 
 describe("ağaçta ilk sekmenin karoya uzaklığı", () => {

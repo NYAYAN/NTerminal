@@ -470,11 +470,12 @@ sekme şeridinin yerinde "grup › sekme" yolu ve terminalin üstüne açılmak 
 yanında sabit duran yan panel. Kenar çubuğu kapatılınca sekme şeridi geri
 gelir. Grup bölmesindeki her grup sağ tıkla yönetilir (ad, renk, favori, yeni
 sekme, sıra, silme) ve sürüklenerek sıralanır; bölmenin altındaki ok düğmesi
-bölmeyi genişletip grup adlarını yazar. Bölme genişken başlığındaki yıldız
-yalnızca favori grupları listeler (bölme daraltılmışken süzgeç açıksa yıldız
-bölmenin en üstünde kalır), ağaç simgesi ise sekmeleri grupların altında
-listeler ve yandaki sekme kartlarını kaldırır: her grup kendi renginde bir
-karta dönüşür, sekmeleri kartın içinde durur ve kendi okuyla açılıp
+bölmeyi genişletip grup adlarını yazar. Geniş bölmenin sağ kenarı sürüklenerek
+200–480 px arasında ayarlanır; genişlik yeniden açılışta korunur. Bölme genişken
+başlığındaki yıldız yalnızca favori grupları listeler (bölme daraltılmışken
+süzgeç açıksa yıldız bölmenin en üstünde kalır), ağaç simgesi ise sekmeleri
+grupların altında listeler ve yandaki sekme kartlarını kaldırır: her grup kendi
+renginde bir karta dönüşür, sekmeleri kartın içinde durur ve kendi okuyla açılıp
 kapanır (açık bıraktığınız gruplar başka gruba geçince de açık kalır), sekmeye
 tıklamak ona geçer, sağ tık sekme menüsünü açar, sekmeler sürüklenerek
 sıralanır ya da başka grubun altına taşınır.
@@ -717,8 +718,9 @@ sürüm notları orada ve iki düğme:
   çalışan bir komut varsa (`ng serve` gibi) onun duracağı da yazıyor. Sekmeler
   yeniden açılışta geri geliyor. Windows'ta kurucu ilerleme çubuğuyla, soru
   sormadan çalışıyor (MSI ile kurulduysa yönetici onayı istenir); macOS'ta paket
-  yerinde değişiyor ve tarayıcıdan indirilmediği için **ilk açılıştaki "Yine de
-  Aç" adımı tekrar etmiyor** — güncellemeye karantina damgası düşmüyor (ölçüldü).
+  yerinde değişiyor, uygulama Dock'taki aynı simgeden geri geliyor ve
+  tarayıcıdan indirilmediği için **ilk açılıştaki "Yine de Aç" adımı tekrar
+  etmiyor** — güncellemeye karantina damgası düşmüyor (ölçüldü).
 - **İndirme sayfasını aç** — elle kurmak için; tarayıcı kendiliğinden
   açılmıyor, dış bağlantı açmak kullanıcının kararı.
 

@@ -498,7 +498,7 @@ sebebi bu.
 - *macOS'ta yalnızca `.app` paketinin içinden.* Eklentinin `bundle_type()`i
   macOS'ta tanımsızı `App` sayıyor ve kurulum ikilinin KLASÖRÜNÜ değiştiriyor:
   `npm start`ın `target/debug/nterminal`inde düğme `target/debug`ı silip
-  yerine paketi açardı. `update::in_app_bundle` bunu engelliyor; Windows'ta
+  yerine paketi açardı. `update::app_bundle` bunu engelliyor; Windows'ta
   kurucunun işlediği tür (NSIS/MSI) şart, kurulumsuz exe güncellenmiyor.
 - *`latest.json`da yalnızca türlü anahtarlar* (`windows-x86_64-nsis`, `-msi`,
   `darwin-aarch64-app`): genel `windows-x86_64` anahtarı türü bilinmeyen
@@ -2173,6 +2173,61 @@ bağlantının metni adresin kendisiydi; iki tür ekranda ayırt edilemiyordu.
 geri alınınca dört testin üçü düşüyor (onay penceresi, ipucu, hata bildirimi);
 dördüncüsü `http` dışı şemaların tıklanamazlığını bağlıyor.
 **Denenmedi:** gerçek pencerede (Tauri).
+
+### 1.38 Güncellemeden sonra Dock'ta ikinci simge
+
+**Bildirilen** (0.4.16, macOS): "güncelle ve yeniden başlat dediğimde eskisini
+tekrardan açmıyor, yeni bir terminal açıp sağ tarafa atıyor." Dock'ta sabit
+duran simge sönük kalıyor, uygulama sağda ikinci bir simgeyle çalışıyor.
+
+**Kök neden.** Tauri'nin yeniden başlatması (`tauri::process::restart`) yeni
+süreci `open -n` ile, eskisi daha KAPANMADAN açıyor. Sabit simge o an eski
+sürece bağlı; ikinci sürece yeni bir simge açılıyor, eski kapanınca sabit olan
+sönüyor. Zamanlamaya bağlı: geliştirme Mac'inde 0.4.13 → 0.4.14 güncellemesi
+sabit simgeye oturmuş.
+
+**Ölçüm** (macOS 27, Dock'un erişilebilirlik ağacı 15 ms'de bir okunarak; sabit
+simge için Dock'ta duran bir sistem uygulaması):
+
+| Açılış | İkinci simge |
+| --- | --- |
+| eski süreç yaşarken `open -n` (Tauri) | 6/6 |
+| kapandığı anda `open -n` | 4/4 |
+| 0,1 / 0,3 / 0,8 sn sonra `open -n` | 0/12 |
+| kapandığı anda bayraksız `open` | 0/4, ama iki çağrı -600 ile düştü |
+| 0,1 / 0,3 sn sonra bayraksız `open` | 0/8 |
+
+**Çözüm** (`update::relaunch_after_exit`). Uygulama kapanmadan önce küçük bir
+kabuk betiği başlatıyor, sonra `app.exit(0)`. Betik eski sürecin kapanmasını
+bekliyor, 0,3 sn pay bırakıyor, bayraksız `open` çağırıyor, düşerse yineliyor.
+`-n` yalnızca aynı paketten başka bir süreç zaten çalışıyorsa: bayraksız `open`
+onu öne getirip bizimkini açmazdı. Yardımcı başlatılamazsa Tauri'nin yolu.
+
+**Yeniden açan ESKİ sürümün kodu.** Düzeltme, bu sürümden SONRAKİ güncellemede
+işe yarıyor; 0.4.16 ve öncesinden geçerken ikinci simge son bir kez çıkabilir.
+Uygulamadan çıkıp sabit simgeden açmak yetiyor.
+
+**Doğrulama.** `update_tests::yeniden_acilis` betiğin kendisini koşuyor
+(yalnızca `open` sahte). Uçtan uca, §1.11'deki yöntemle: düzeltmesiz kopyada iki
+simge, düzeltmelide dört güncellemenin dördünde tek simge ve geri gelen sekmeler.
+Betik sabit simgeyle boşta 6/6, yük altında 5/5 aynı simgeden açtı.
+**Denenmedi:** bildirilen Mac'te.
+
+### 1.39 Grup bölmesinin genişliği
+
+**İSTEK:** "grup sekmesini uzatabilmeliyim, sağa sola kaydırmak istiyorum" ve
+"grup altındaki sekmelerin üzerine gelince cursor pointer olsa daha iyi olur."
+Geniş bölme 248 px'e sabitti, uzun grup ve sekme adları kırpılıyordu.
+
+Sağ kenar sürükleniyor (`railWidth`, 200–480 px; dar pencerede en çok `40vw`).
+Düzenek öteki sütunlarınkiyle aynı: sürerken DOM'a, bırakınca ayara. Ayara
+ÇİZİLEN genişlik gidiyor (`FilePanel`deki gibi), sürükleme de çizilen kenardan
+başlıyor; tutamağa yalnızca tıklamak bir şey yazmıyor, yoksa dar pencerede bir
+tık seçilmiş genişliği silerdi. Dar bölmede tutamak yok: genişliği karo kadar.
+
+**Doğrulama.** `railTree.test.tsx` › "geniş rayın genişliği". Düzenekte
+(Chromium) gerçek fareyle: 1280 ve 760 px pencerede sürükleme, iki sınır, tık.
+**Denenmedi:** gerçek pencerede (Tauri) ve Windows'ta.
 
 ## 2. Açık işler
 
