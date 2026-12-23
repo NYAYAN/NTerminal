@@ -505,6 +505,44 @@ mod oturum {
         (pid, rx)
     }
 
+    /// Etkilesimli (is denetimi olan) bash baslatip istemini bekler.
+    ///
+    /// Kullanicinin HOME'u ve gecmis dosyasiyla acilmiyor: etkilesimli bash
+    /// cikarken gecmisi yaziyor.
+    fn istemli_bash(
+        manager: &PtyManager,
+        id: &str,
+        ev: &std::path::Path,
+        ortam: &[(&str, &std::ffi::OsStr)],
+    ) {
+        std::fs::create_dir_all(ev).unwrap();
+        let (tx, rx) = mpsc::channel();
+        let mut cmd = CommandBuilder::new("/bin/bash");
+        cmd.args(["--norc", "--noprofile", "-i"]);
+        cmd.env("HOME", ev);
+        cmd.env("HISTFILE", ev.join(".hist"));
+        cmd.env("PS1", "ISTEM> ");
+        for (ad, deger) in ortam {
+            cmd.env(ad, deger);
+        }
+        let size = PtySize { rows: 24, cols: 80, pixel_width: 0, pixel_height: 0 };
+        manager.launch(id, cmd, size, Kanal(tx)).expect("kabuk baslatilamadi");
+        assert!(veri_bekle(&rx, "ISTEM> ", Duration::from_secs(10)), "istem gelmedi");
+    }
+
+    /// On plandaki program bu ada donusene ya da sure dolana kadar bekler; son
+    /// gorulen hali verir. Kabugun catali ilk anda kendi adini tasiyor.
+    fn program_bekle(manager: &PtyManager, id: &str, ad: &str, timeout: Duration) -> Foreground {
+        let deadline = Instant::now() + timeout;
+        loop {
+            let son = manager.foreground(id).unwrap();
+            if son.program.as_deref() == Some(ad) || Instant::now() >= deadline {
+                return son;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
     /// Cikis olayina ya da sureye kadar gelen her seyi toplar: birlesik veri
     /// ve (geldiyse) cikis kodu.
     fn topla(rx: &mpsc::Receiver<Olay>, timeout: Duration) -> (Vec<u8>, Option<Option<u32>>) {
@@ -733,21 +771,9 @@ mod oturum {
         // dugmeleri diyor. Ad terminalin on plan grubundan (tcgetpgrp)
         // geliyor; is denetimi olan etkilesimli kabuk komutu kendi grubuna
         // koyuyor - gercek uygulamadaki kabuklar gibi.
-        //
-        // Kabuk kullanicinin HOME'u ve gecmis dosyasiyla acilmiyor: etkilesimli
-        // bash cikarken gecmisi yaziyor.
         let ev = std::env::temp_dir().join(format!("nterminal-onplan-{}", std::process::id()));
-        std::fs::create_dir_all(&ev).unwrap();
         let manager = PtyManager::default();
-        let (tx, rx) = mpsc::channel();
-        let mut cmd = CommandBuilder::new("/bin/bash");
-        cmd.args(["--norc", "--noprofile", "-i"]);
-        cmd.env("HOME", &ev);
-        cmd.env("HISTFILE", ev.join(".hist"));
-        cmd.env("PS1", "ISTEM> ");
-        let size = PtySize { rows: 24, cols: 80, pixel_width: 0, pixel_height: 0 };
-        manager.launch("onplan", cmd, size, Kanal(tx)).expect("kabuk baslatilamadi");
-        assert!(veri_bekle(&rx, "ISTEM> ", Duration::from_secs(10)), "istem gelmedi");
+        istemli_bash(&manager, "onplan", &ev, &[]);
 
         // Istemde on planda kabugun kendisi var: program yok, readline
         // tuslari tek tek okuyor.
@@ -756,18 +782,53 @@ mod oturum {
         assert_eq!(istem.reads_keys, Some(true), "istemde kip: {istem:?}");
 
         manager.write("onplan", b"sleep 30\r").unwrap();
-        let basla = Instant::now();
-        let mut son = manager.foreground("onplan").unwrap();
-        while son.program.as_deref() != Some("sleep") && basla.elapsed() < Duration::from_secs(5) {
-            std::thread::sleep(Duration::from_millis(50));
-            son = manager.foreground("onplan").unwrap();
-        }
+        let son = program_bekle(&manager, "onplan", "sleep", Duration::from_secs(5));
         assert_eq!(son.program.as_deref(), Some("sleep"), "on plandaki program: {son:?}");
         // `sleep` girdi okumuyor: terminal kabugun biraktigi satir kipinde.
         assert_eq!(son.reads_keys, Some(false));
         assert_eq!(son.echo, Some(true));
 
         manager.kill("onplan");
+        let _ = std::fs::remove_dir_all(&ev);
+    }
+
+    #[cfg(target_os = "macos")]
+    const BEKLEYEN: &str = "NTERMINAL_TEST_BEKLEYEN";
+
+    /// Ayri surecte kosan "claude": on planda duruyor, baska bir sey yapmiyor.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "alt surec: `surum_adli_programin_yazilan_adi_gorunuyor` kendini bu adla calistiriyor"]
+    fn yardimci_bekleyen() {
+        if std::env::var_os(BEKLEYEN).is_some() {
+            std::thread::sleep(Duration::from_secs(30));
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn surum_adli_programin_yazilan_adi_gorunuyor() {
+        // BILDIRILEN HATA: tus cubugunda "claude" yerine "2.1.291" yaziyordu.
+        // Claude Code `~/.local/bin/claude` -> `.../versions/2.1.291` diye
+        // kuruluyor ve macOS surecin adi olarak calisan DOSYANINKINI veriyor
+        // (Linux cagrilan adi). Ayni duzen bu test ikilisinin kopyasiyla
+        // kuruluyor; PATH yalnizca gecici klasor, makinedeki gercek `claude`
+        // calisamaz.
+        let ev = std::env::temp_dir().join(format!("nterminal-surum-{}", std::process::id()));
+        std::fs::create_dir_all(&ev).unwrap();
+        let dosya = ev.join("2.1.291");
+        std::fs::copy(std::env::current_exe().unwrap(), &dosya).unwrap();
+        std::os::unix::fs::symlink(&dosya, ev.join("claude")).unwrap();
+
+        let manager = PtyManager::default();
+        istemli_bash(&manager, "surum", &ev, &[("PATH", ev.as_os_str()), (BEKLEYEN, "1".as_ref())]);
+        manager
+            .write("surum", b"claude --ignored --exact pty::tests::oturum::yardimci_bekleyen\r")
+            .unwrap();
+        let son = program_bekle(&manager, "surum", "claude", Duration::from_secs(10));
+        assert_eq!(son.program.as_deref(), Some("claude"), "cubuktaki ad: {son:?}");
+
+        manager.kill("surum");
         let _ = std::fs::remove_dir_all(&ev);
     }
 

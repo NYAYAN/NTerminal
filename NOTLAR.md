@@ -2038,6 +2038,11 @@ Yan kararlar:
   Ad okunamazsa çalışan komutun son halkasından (`commandProgram`); o zaman
   düğme yalnızca komut programı doğrudan çalıştırıyorsa (`vim x`), `git` gibi
   bir başlatıcıda değil.
+- **Ad bir sürüm numarasıysa yazılan ad gösteriliyor** (`procs::shown_name`).
+  macOS süreç adı olarak çalışan DOSYANINKİNİ veriyor. Claude Code sürüm adlı bir
+  dosyaya bağ olarak kuruluyor (`~/.local/bin/claude` → `…/versions/2.1.291`) ve
+  çubukta "claude" yerine "2.1.291" yazıyordu (bildirilen, 2026-12-23). Linux
+  çağrılan adı veriyor; Windows'ta denenmedi.
 - **Tam ekranda düz Ctrl+harf programın** (`programOwnsKey`, Windows/Linux).
   Uygulamanın kısayolları yakalama aşamasında xterm'den önce çalışıyordu:
   vim açıkken Ctrl+W sekmeyi kapatıyor, Ctrl+R geçmiş aramasını açıyordu.
@@ -2050,7 +2055,9 @@ Yan kararlar:
 (`commandProgram`), `CommandInput.test.tsx` › "tam ekran programın tuş çubuğu",
 `stopRunning.test.ts`, Rust: `pty_tests.rs` › `on_plandaki_program_ve_kip_okunuyor`
 (etkileşimli bash, HOME/HISTFILE geçici: istemde program yok, `sleep 30` →
-"sleep", kanonik + yankı), `proc_stat_satiri_ayrisiyor`, `winproc_tests.rs`.
+"sleep", kanonik + yankı), `surum_adli_programin_yazilan_adi_gorunuyor` (yalnızca
+macOS; test ikilisinin `2.1.291` adlı kopyası `claude` bağıyla çalışıyor),
+`proc_stat_satiri_ayrisiyor`, `winproc_tests.rs`.
 
 ### 1.35 Git mesajları kutuda: vim hiç açılmıyor
 

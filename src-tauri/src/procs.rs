@@ -54,6 +54,34 @@ pub fn args(_pid: u32) -> Vec<String> {
     Vec::new()
 }
 
+/// Surecin KULLANICININ bildigi adi.
+///
+/// macOS sembolik bagi cozup calisan DOSYANIN adini veriyor. Claude Code'un
+/// dosyasi surumuyle adlandirilmis (`~/.local/bin/claude` ->
+/// `.../claude/versions/2.1.291`): tus cubugunda "claude" yerine "2.1.291"
+/// yaziyordu. Surum numarasi bir program adi degil; o zaman yazilan ad.
+#[cfg(unix)]
+pub fn shown_name(proc: &Proc) -> String {
+    if !is_version(&proc.name) {
+        return proc.name.clone();
+    }
+    typed_name(&args(proc.pid)).unwrap_or_else(|| proc.name.clone())
+}
+
+/// Komut satirindaki program, yolsuz; o da bir surumse `None`.
+#[cfg(any(unix, test))]
+fn typed_name(args: &[String]) -> Option<String> {
+    let name = args.first()?.rsplit('/').next()?;
+    (!name.is_empty() && !is_version(name)).then(|| name.to_string())
+}
+
+/// "2.1.291", "2.1.291-beta.1"; "7z" ve "2to3-3.9" degil.
+#[cfg(any(unix, test))]
+fn is_version(name: &str) -> bool {
+    let number = name.split(['-', '+']).next().unwrap_or(name);
+    number.contains('.') && number.chars().all(|c| c.is_ascii_digit() || c == '.')
+}
+
 /// Surecin calisma klasoru. Windows'ta okunmuyor: `None`.
 #[cfg(unix)]
 pub fn cwd(pid: u32) -> Option<std::path::PathBuf> {

@@ -818,7 +818,7 @@ fn foreground_group(_master: &dyn MasterPty) -> Option<u32> {
 #[cfg(unix)]
 fn foreground_program(group: Option<u32>, shell: Option<u32>) -> Option<String> {
     let youngest = procs::in_group(group?).pop()?;
-    (Some(youngest.pid) != shell).then_some(youngest.name)
+    (Some(youngest.pid) != shell).then(|| procs::shown_name(&youngest))
 }
 
 /// Windows'ta grup yok: kabugun surec agacinin en derin torunu.

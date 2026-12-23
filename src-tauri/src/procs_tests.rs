@@ -63,3 +63,24 @@ fn calisan_surec_okunuyor() {
     // Olmayan pid listeye girmiyor.
     assert!(lookup(&[u32::MAX - 1]).is_empty());
 }
+
+#[test]
+fn surum_numarasi_program_adi_degil() {
+    // Olculdu: tus cubugunda "claude" yerine "2.1.291" yaziyordu.
+    for name in ["2.1.291", "2.1.291-beta.1", "10.0+build.5"] {
+        assert!(is_version(name), "{name}");
+    }
+    for name in ["7z", "2to3-3.9", "vim", "python3.13", "claude", ""] {
+        assert!(!is_version(name), "{name}");
+    }
+}
+
+#[test]
+fn surum_adli_surecin_yazilan_adi() {
+    let args = |first: &str| vec![first.to_string(), "--resume".to_string()];
+    assert_eq!(typed_name(&args("claude")).as_deref(), Some("claude"));
+    assert_eq!(typed_name(&args("/Users/x/.local/bin/claude")).as_deref(), Some("claude"));
+    // Dosyanin kendisi calistirilmis: yazilan ad da surum, uydurulmuyor.
+    assert_eq!(typed_name(&args("/x/claude/versions/2.1.291")), None);
+    assert_eq!(typed_name(&[]), None);
+}
