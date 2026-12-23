@@ -2244,7 +2244,11 @@ son çalıştırılan 5 session … grup oluşturup sessionları gruplarda
 toplayabilmeliyim … isimlerini de değiştirebilmeliyim … bir sekmede claude
 açarsam o zaman bunlar gözükmeli, gemini kullanırsam gemini, codex ise codex …
 sessionlar karışmamalı." Sonradan: "Session'ı uygulamada açmak için ufak bir icon
-koy ve sağ tıklayınca da seçenek gelsin."
+koy ve sağ tıklayınca da seçenek gelsin." 0.4.18'den sonra: "bu sessions listesini
+küçültebilmeliyim, aynı sekmeleri sağa sola sürüklediğimiz gibi. Sessionlar kapalı
+gelsin, kişi isterse açsın … kopyalamaya basınca `/resume <kimlik>` bu şekilde
+kopyalasın, ben ona göre tek terminalde ilerlemek istiyorum … son 1 aylık
+session'larımı getiriyor sadece."
 
 **Kaynak araçların kendi kayıtları** (`agents.rs`), yalnızca okunuyor. Adlar,
 session grupları ve bağlar N-Terminal'in dosyasında (`agent-sessions.json`,
@@ -2286,6 +2290,21 @@ terminalin oturumu.
   oturumun 21'i, bu projede 41'in 5'i). Güncel kimlik uygulamanın kaydından
   bulunuyor (`claude_app_id`). Aynı kayıtta `/clear`den önceki BAŞKA konuşmalar da
   var; aynı konuşma ilk mesajının `uuid`inden tanınıyor.
+- **Kapalı başlıyor**, tercih `open` alanında. 0.4.18'in `collapsed` alanı bilerek
+  okunmuyor: oradaki `false`u kişi değil uygulama yazdı.
+- **Yükseklik.** `null` = sekmelerden kalan yer; sürüklenince çizilen yükseklik
+  yazılıyor. Alt sınır 120 px iki yerde: `MIN_HEIGHT` ve CSS (test bağlıyor).
+- **Kopyalanan metin** çalışan aracın içine: `/resume <kimlik>` (`copyCommands`).
+  Claude Code, Codex ve Qwen kimliği alıyor. Gemini (0.74.1) ile Grok yok sayıp
+  seçim ekranını açıyor, onlarda kabuk komutu.
+- **Kopyaladıktan sonra odak terminalde** (`focusWorkArea`). WebKit düğmeye
+  basınca odağı satıra veriyor; ⌘V odaktan bağımsız terminale gittiği için sıradaki
+  Enter satıra düşüp oturumu yeni sekmede açardı. Menü de kapanırken odağı satıra
+  geri veriyor, o yüzden taşıma ertelenmiş (`setTimeout`).
+- **"Son 1 ay" bizim sınırımız değil.** Taramada tarih süzgeci yok; geliştirme
+  Mac'inde 682 kaydın 519'u 30 günden eski. Claude Code terminalde açılan oturumu
+  30 gün kullanılmayınca siliyor (`cleanupPeriodDays`), Gemini de
+  (`general.sessionRetention.maxAge`). Araçların ayarına dokunmuyoruz.
 - **Dosyanın tamamı okunmuyor:** klasör ve ilk istem başta, başlık ve son zaman
   sonda. 681 kaydın iki ucu 0,3 sn; sonraki taramada yalnızca değişen dosya.
 
@@ -2293,12 +2312,17 @@ terminalin oturumu.
 sanılıyordu. Çift tıkın ilki sekme açıp bölümü aşağı itiyor, ikincisi alttan gelen
 başka bir oturumu açıyordu (`detail < 2`).
 
+**Ağaç görünümünde yer paylaşımı.** `global.css`teki `.grail-groups:has(+ .agents)`
+kuralı Kokpit'in kendi `.grail-groups { flex: 1 }` kuralına yeniliyordu: üç sekmelik
+ağaç yerin yarısını tutuyordu (331 px, içeriği 246). Kurallar `kokpit.css`te.
+
 **Doğrulama.** `agents_tests.rs`, `procs_tests.rs`, `agents.test.ts`,
 `agentMeta.test.ts`, `agentSessions.test.ts`, `useAgents.test.ts`,
 `agentSessions.test.tsx`. Uçtan uca, macOS'ta gerçek pencerede: ayrı veri ve ana
 klasörle, aynı biçimde kayıt yazan sahte `claude`, `codex` ve `gemini` (takma ad,
 `/clear`, sürdürme, iki proje, dışarıda açık oturum, yeniden açılış).
-Sürükle-bırak ekran dışı WKWebView'de. Uygulamada aç: Claude 19.56994'ün bağlantıya
+Sürükle-bırak ekran dışı WKWebView'de; boyutlandırma ve kopyalama da orada, gerçek
+fare olaylarıyla. Uygulamada aç: Claude 19.56994'ün bağlantıya
 ne yaptığı paketinden okundu, kimlik çevirisi gerçek kayıtlarda sayıldı.
 **Denenmedi:** gerçek Codex, Gemini, Grok ve Qwen kurulumu (biçimler kaynak
 kodlarından); Codex uygulamasını açmak; Windows ve Linux'ta uygulama.

@@ -448,11 +448,11 @@ describe("oturumu açmak", () => {
 describe("kullanıcının düzeni", () => {
   it("okunmadan önce yazılmıyor, okununca olduğu gibi geliyor", async () => {
     h.meta = { names: { "claude:x": "Ad" } };
-    useAgents.getState().changeMeta((m) => ({ ...m, collapsed: true }));
+    useAgents.getState().changeMeta((m) => ({ ...m, open: true }));
     expect(h.metaSave).not.toHaveBeenCalled();
     await basla();
     expect(meta().names).toEqual({ "claude:x": "Ad" });
-    useAgents.getState().changeMeta((m) => ({ ...m, collapsed: true }));
+    useAgents.getState().changeMeta((m) => ({ ...m, open: true }));
     expect(h.metaSave).toHaveBeenCalledTimes(1);
     // Değişmeyen belge yazılmıyor.
     useAgents.getState().changeMeta((m) => m);

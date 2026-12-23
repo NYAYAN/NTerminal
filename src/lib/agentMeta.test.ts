@@ -88,8 +88,20 @@ describe("diskten okunan belge", () => {
     let meta = addSessionGroup(emptyMeta(), "g1", grup("s1"));
     meta = putInGroup(renameSession(meta, KEY, "ad"), KEY, "s1");
     meta = setTool(linkSession(meta, KEY, "g1", 5), "g1", "gemini");
-    meta = { ...meta, collapsed: true, showApp: true };
+    meta = { ...meta, open: true, height: 260, showApp: true };
     expect(sanitizeMeta(JSON.parse(JSON.stringify(meta)))).toEqual(meta);
+  });
+
+  it("bölüm kapalı başlıyor; 0.4.18'in kendiliğinden yazdığı 'açık' seçim sayılmıyor", () => {
+    // İSTEK: "Sessionlar kapalı gelsin, kişi isterse açsın." O sürümde bölüm
+    // açık başlıyordu ve dosyaya `collapsed: false`u kişi değil uygulama yazdı.
+    expect(emptyMeta().open).toBe(false);
+    expect(sanitizeMeta({ collapsed: false }).open).toBe(false);
+    expect(sanitizeMeta({ open: true }).open).toBe(true);
+  });
+
+  it("anlamsız yükseklik seçilmemiş sayılıyor", () => {
+    for (const height of [0, -40, null]) expect(sanitizeMeta({ height }).height).toBe(null);
   });
 
   it("dosya yok ya da bozuk alanlar: kalanı kurtarılıyor", () => {
@@ -101,7 +113,8 @@ describe("diskten okunan belge", () => {
         groups: { g1: [{ id: "s1", name: "Bir" }, { id: 2 }, null], g2: "x" },
         members: { a: "s1", b: null },
         tools: { g1: "codex", g2: "bilinmeyen", g3: "toString" },
-        collapsed: "evet",
+        open: "evet",
+        height: "260",
       }),
     ).toEqual({
       ...emptyMeta(),

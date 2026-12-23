@@ -9,7 +9,7 @@ import {
   updateSessionGroup,
   type SessionGroup,
 } from "../lib/agentMeta";
-import { AGENT_TOOLS, agentKey, resumeCommand, type AgentKey } from "../lib/agents";
+import { AGENT_TOOLS, agentKey, copyCommands, type AgentKey } from "../lib/agents";
 import {
   groupProjects,
   isHiddenAppSession,
@@ -30,10 +30,14 @@ import { useAgents } from "../store/useAgents";
 import { newId, useStore } from "../store/useStore";
 import type { AgentSession, AgentTool, Group } from "../types";
 import { ContextMenu, useContextMenu, type MenuEntry } from "./ContextMenu";
-import { ChevronIcon, ClaudeIcon, OpenAppIcon, PencilIcon, PlusIcon } from "./Icons";
+import { focusWorkArea } from "./focusWorkArea";
+import { ChevronIcon, ClaudeIcon, CopyIcon, OpenAppIcon, PencilIcon, PlusIcon } from "./Icons";
 
 /** Uzun listede bir seferde çizilen satır; Codex kayıtlarını hiç silmiyor. */
 const LIST_STEP = 100;
+
+/** Başlık, araçlar ve iki satır. Daha kısası için bölüm kapatılıyor. */
+const MIN_HEIGHT = 120;
 
 /**
  * "Sessions": etkin grubun projesindeki AI oturumları, sekmelerin altında.
@@ -124,7 +128,7 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
     const group = { id: newId("sgr"), name: t("group.newName", { n: sessionGroups.length + 1 }) };
     changeMeta((m) => {
       const next = addSessionGroup(m, groupId, { ...group, collapsed: false });
-      return { ...(member ? putInGroup(next, member, group.id) : next), collapsed: false };
+      return { ...(member ? putInGroup(next, member, group.id) : next), open: true };
     });
     setEditing(group.id);
   };
@@ -139,10 +143,21 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
     if (ok) changeMeta((m) => removeSessionGroup(m, group.id));
   };
 
-  const copy = (text: string) =>
-    void navigator.clipboard
-      .writeText(text)
-      .catch(() => useStore.getState().toast(t("common.clipboardFailed"), "err"));
+  const copy = (command: string) => {
+    const { toast } = useStore.getState();
+    void navigator.clipboard.writeText(command).then(
+      () => toast(t("agents.copied", { command }), "ok"),
+      () => toast(t("common.clipboardFailed"), "err"),
+    );
+    // Odak satırda kalsaydı yapıştırdıktan sonraki Enter terminale değil satıra
+    // gider, session'ı yeni bir sekmede açardı. Menü kapanırken odağı satıra
+    // geri veriyor; bu yüzden ondan SONRA.
+    window.setTimeout(focusWorkArea);
+  };
+
+  /** Kopyalanacak komutun adı: kimliksiz hâli (`/resume`, `claude --resume`). */
+  const copyLabel = (command: string) =>
+    t("agents.copyCommand", { command: command.slice(0, command.lastIndexOf(" ")) });
 
   // ------------------------------------------------------------------ menüler
 
@@ -175,7 +190,6 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
   const sessionMenu = (session: AgentSession, rowId: RowId): MenuEntry[] => {
     const key = agentKey(session);
     const member = sessionGroups.find((group) => group.id === meta.members[key]);
-    const command = resumeCommand(session);
     return [
       {
         kind: "item",
@@ -226,9 +240,11 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
         ],
       },
       { kind: "separator" },
-      ...(command
-        ? [{ kind: "item" as const, label: t("common.copyCommand"), run: () => copy(command) }]
-        : []),
+      ...copyCommands(session).map((command) => ({
+        kind: "item" as const,
+        label: copyLabel(command),
+        run: () => copy(command),
+      })),
       {
         kind: "item",
         label: t("common.revealFolder"),
@@ -266,6 +282,7 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
   const row = (session: AgentSession, section: string, at: number) => {
     const key = agentKey(session);
     const rowId = `${section}/${key}`;
+    const [command] = copyCommands(session);
     return (
       <SessionRow
         key={rowId}
@@ -279,6 +296,7 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
         editing={editing === rowId}
         onOpen={() => void open(session, groupId)}
         onOpenApp={apps.includes(session.tool) ? () => void openInApp(session) : null}
+        copy={command ? { label: copyLabel(command), run: () => copy(command) } : null}
         onEdit={() => setEditing(rowId)}
         onRename={(name) => {
           setEditing(null);
@@ -296,20 +314,29 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
     </button>
   );
 
+  const height = meta.open ? meta.height : null;
+
   return (
     <section
-      className={meta.collapsed ? "agents collapsed" : "agents"}
+      className={`agents${meta.open ? "" : " collapsed"}${height ? " sized" : ""}`}
+      style={height ? { height } : undefined}
       aria-label={t("agents.heading")}
       onContextMenu={(e) => menu.open(e, sectionMenu())}
     >
+      {meta.open && (
+        <div
+          className="agents-resize"
+          onMouseDown={(e) => startResize(e, (next) => changeMeta((m) => ({ ...m, height: next })))}
+        />
+      )}
       <header className="agents-head">
         <button
           type="button"
           className="agents-toggle"
-          aria-expanded={!meta.collapsed}
-          onClick={() => changeMeta((m) => ({ ...m, collapsed: !m.collapsed }))}
+          aria-expanded={meta.open}
+          onClick={() => changeMeta((m) => ({ ...m, open: !m.open }))}
         >
-          <ChevronIcon open={!meta.collapsed} size={12} />
+          <ChevronIcon open={meta.open} size={12} />
           <span className="agents-title">{t("agents.heading")}</span>
           {showGroup && <span className="agents-project">{groupName}</span>}
         </button>
@@ -333,7 +360,7 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
         </button>
       </header>
 
-      {!meta.collapsed && tools.length > 0 && (
+      {meta.open && tools.length > 0 && (
         <div className="agents-tools" role="group" aria-label={t("agents.toolsLabel")}>
           {tools.map((item) => (
             <button
@@ -351,7 +378,7 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
         </div>
       )}
 
-      {!meta.collapsed && (
+      {meta.open && (
         <div className="agents-scroll" onDragEnd={endDrag}>
           {recent.length > 0 && (
             <div className="agents-part">
@@ -464,6 +491,39 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
   );
 }
 
+/**
+ * Bölümün üst kenarını sürüklemek.
+ *
+ * İSTEK: "bu sessions listesini küçültebilmeliyim, aynı sekmeleri sağa sola
+ * sürüklediğimiz gibi." Kurallar geniş grup bölmesininkiler (`GroupRail`):
+ * sürerken DOM'a, bırakınca belgeye yazılıyor; yazılan ÇİZİLEN yükseklik (üst
+ * sınırı CSS koyuyor); sürüklemeden basmak bir şey yazmıyor.
+ */
+function startResize(event: React.MouseEvent<HTMLElement>, save: (height: number) => void) {
+  const section = event.currentTarget.parentElement;
+  if (event.button !== 0 || !section) return;
+  event.preventDefault();
+  const drawn = () => Math.round(section.getBoundingClientRect().height);
+  const bottom = event.clientY + drawn();
+  let moved = false;
+
+  const move = (e: MouseEvent) => {
+    moved = true;
+    section.classList.add("sized");
+    section.style.height = `${Math.max(MIN_HEIGHT, Math.round(bottom - e.clientY))}px`;
+  };
+  const up = () => {
+    window.removeEventListener("mousemove", move);
+    window.removeEventListener("mouseup", up);
+    if (!moved) return;
+    const height = drawn() || parseInt(section.style.height, 10);
+    section.style.height = `${height}px`;
+    save(height);
+  };
+  window.addEventListener("mousemove", move);
+  window.addEventListener("mouseup", up);
+}
+
 /** "3 dk önce" yazıları bölüm boşta dururken de ilerlesin. */
 function useMinuteTick() {
   const [, tick] = useState(0);
@@ -491,6 +551,7 @@ function SessionRow({
   editing,
   onOpen,
   onOpenApp,
+  copy,
   onEdit,
   onRename,
   onMenu,
@@ -509,6 +570,8 @@ function SessionRow({
   onOpen: () => void;
   /** Aracın masaüstü uygulaması kurulu değilse null. */
   onOpenApp: (() => void) | null;
+  /** Sürdürme komutunu kopyalama; kimliği güvenli değilse null. */
+  copy: { label: string; run: () => void } | null;
   onEdit: () => void;
   onRename: (name: string | null) => void;
   onMenu: (event: React.MouseEvent) => void;
@@ -584,6 +647,20 @@ function SessionRow({
                   }}
                 >
                   <OpenAppIcon size={12} />
+                </button>
+              )}
+              {copy && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  title={copy.label}
+                  aria-label={copy.label}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    copy.run();
+                  }}
+                >
+                  <CopyIcon size={12} />
                 </button>
               )}
               <button

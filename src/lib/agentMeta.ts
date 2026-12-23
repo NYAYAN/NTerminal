@@ -19,8 +19,15 @@ export interface AgentMeta {
   members: Record<AgentKey, string>;
   /** N-Terminal grubunda en son kullanılan araç: bölüm onun listesini gösteriyor. */
   tools: Record<string, AgentTool>;
-  /** Bölüm katlanmış mı. */
-  collapsed: boolean;
+  /**
+   * Bölüm açık mı. İSTEK: "Sessionlar kapalı gelsin, kişi isterse açsın."
+   *
+   * 0.4.18'in `collapsed` alanı okunmuyor: o sürümde bölüm açık başlıyordu ve
+   * dosyadaki `false` kişinin seçimi değildi.
+   */
+  open: boolean;
+  /** Sürüklenerek seçilmiş yükseklik (px); null: sekmelerden kalan yerin tamamı. */
+  height: number | null;
   /** Masaüstü uygulamasının ve IDE'nin oturumları da gösterilsin mi. */
   showApp: boolean;
 }
@@ -44,7 +51,8 @@ export function emptyMeta(): AgentMeta {
     groups: {},
     members: {},
     tools: {},
-    collapsed: false,
+    open: false,
+    height: null,
     showApp: false,
   };
 }
@@ -76,7 +84,8 @@ export function sanitizeMeta(raw: unknown): AgentMeta {
           .map((g) => ({ id: String(g.id), name: String(g.name), collapsed: g.collapsed === true }))
       : null,
   );
-  meta.collapsed = raw.collapsed === true;
+  meta.open = raw.open === true;
+  meta.height = typeof raw.height === "number" && raw.height > 0 ? raw.height : null;
   meta.showApp = raw.showApp === true;
   return meta;
 }

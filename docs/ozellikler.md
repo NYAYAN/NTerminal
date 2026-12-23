@@ -66,13 +66,17 @@ takma adla (`alias c=claude`) başlatılan Claude tanınmıyor.
 
 **Sessions.** Sekmelerin altında, kenar çubuğunun en altında etkin grubun AI
 sessionları listelenir (sekmeler grup bölmesinde ağaç olarak duruyorsa ağacın
-altında). Bölüm sekmede çalışan aracı izler: `claude` yazınca Claude'un, `codex`
+altında). Bölüm kapalı gelir, altta tek satırdır; başlığına tıklayınca açılır ve
+tercih saklanır. Sekmede çalışan aracı izler: `claude` yazınca Claude'un, `codex`
 yazınca Codex'in, `gemini` yazınca Gemini'nin sessionları gelir; `grok` ve `qwen`
 de tanınıyor. Aynı projede birden çok araç kullanılmışsa başlığın altındaki
 adlardan ötekine geçilir. Takma adla (`alias c=claude`), bir betikle ya da `npx`
 ile açılan araç da tanınır; yalnızca Windows'ta takma adla açılan Gemini ve Qwen
 tanınmıyor. Bu araçlardan hiçbiri kullanılmamış bir bilgisayarda bölüm görünmez.
 
+- **Yükseklik.** Açık bölüm üst kenarından sürüklenerek büyütülüp küçültülür. Bölüm
+  de sekmeler de 120 pikselin altına inmez. Hiç sürüklenmediyse sekmelerden kalan
+  yeri doldurur.
 - **Projeler karışmaz.** Grup yalnızca kendi projesinin sessionlarını gösterir.
   Bir sekmede çalıştırılan session o sekmenin grubuna bağlanır; ötekiler git
   deposuna göre dağılır (`git worktree` ile açılanlar ana depoya sayılır). Aynı
@@ -85,6 +89,11 @@ tanınmıyor. Bu araçlardan hiçbiri kullanılmamış bir bilgisayarda bölüm 
   o sekmeye geçer. Yeşil nokta "bir sekmede açık", yeşil halka "başka bir
   terminalde ya da uygulamada açık" demek. İkincisinde önce sorulur: iki yerde
   birden sürdürülen sessionın mesajları birbirine karışıyor.
+- **Aynı sekmede sürdürmek.** Satırın üzerine gelince çıkan kopyala simgesi
+  `/resume <kimlik>` metnini panoya koyar. Çalışan Claude'a, Codex'e ya da Qwen'e
+  yapıştırıp Enter'a basınca session orada sürer, yeni sekme açılmaz; kabukta
+  çalışan `claude --resume <kimlik>` sağ tık menüsünde. Gemini ile Grok'un
+  `/resume`u kimlik almıyor, onlarda simge de kabuk komutunu kopyalar.
 - **Uygulamada açmak.** Satırın üzerine gelince çıkan ok simgesi ya da sağ tık →
   *Claude uygulamasında aç* sessionı aracın masaüstü uygulamasında açar. Uygulamada
   zaten varsa o öne gelir, yoksa uygulamanın listesine eklenir. Session bir sekmede
@@ -95,6 +104,11 @@ tanınmıyor. Bu araçlardan hiçbiri kullanılmamış bir bilgisayarda bölüm 
 - **Gruplar.** Başlıktaki artı yeni bir session grubu açar. Sessionlar sürüklenerek
   ya da sağ tık → *Gruba taşı* ile taşınır; grubu silmek içindeki sessionları
   silmez. Her projenin session grupları kendine ait.
+- **Eski sessionlar.** N-Terminal'in tarih sınırı yok, diskte ne varsa listelenir.
+  Claude Code ile Gemini ise 30 gündür kullanılmayan sessionı kendileri siliyor.
+  Süreyi uzatmak için Claude'da `~/.claude/settings.json` içine
+  `"cleanupPeriodDays": 3650` yazılır; Gemini'de karşılığı
+  `general.sessionRetention.maxAge` (ör. `"365d"`). Silinmiş session geri gelmez.
 - **Masaüstü ve IDE.** Claude ile Codex'in masaüstü uygulamaları ve IDE eklentileri
   de aynı klasöre yazıyor. Onların sessionları varsayılan olarak gizli; sayısı
   listenin altında yazıyor, *Göster* ile (ya da başlıktaki ⋯ menüsünden) açılıyor.

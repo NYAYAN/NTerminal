@@ -948,6 +948,25 @@
 
 /* --------------------------------------------------------------- sessions */
 
+/* Geniş rayda sekme ağacıyla bölümün yer paylaşımı; gerekçesi `global.css`te
+   (`.sidebar-scroll`). Burada, çünkü orada `.grail-groups`un kendi `flex: 1`i
+   eziyordu. ÖLÇÜLEN: üç sekmelik ağaç, içeriği kısa olduğu hâlde yerin yarısını
+   tutuyordu. */
+:root[data-layout="kokpit"] .grail-groups:has(+ .agents) {
+  flex: 0 1 auto;
+  max-height: 55%;
+}
+
+:root[data-layout="kokpit"] .grail-groups:has(+ .agents.collapsed) {
+  flex: 1;
+  max-height: none;
+}
+
+:root[data-layout="kokpit"] .grail-groups:has(+ .agents.sized) {
+  flex: 1 0 120px;
+  max-height: none;
+}
+
 /* Kenarlar sekme kartlarıyla (ve geniş rayda grup kartlarıyla) aynı hizada. */
 :root[data-layout="kokpit"] .agents {
   border-top-color: var(--hairline);

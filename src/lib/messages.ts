@@ -949,6 +949,8 @@ export const MESSAGES = {
     "{tool} uygulaması açılamadı. Kurulu olduğundan emin olun.",
     "Could not open the {tool} app. Make sure it is installed.",
   ],
+  "agents.copyCommand": ["“{command}” komutunu kopyala", "Copy the “{command}” command"],
+  "agents.copied": ["Kopyalandı: {command}", "Copied: {command}"],
   "agents.rename": ["Adı değiştir", "Rename"],
   "agents.namePlaceholder": ["Session adı", "Session name"],
   "agents.showApp": [

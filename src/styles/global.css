@@ -2481,20 +2481,30 @@ button.hit-head:hover {
  *
  * Sekmeler içerikleri kadar yer alıyor, en çok yarıdan biraz fazla: çok sekmede
  * bölüm ekranın dışına itilmesin. Bölümün başlığı sekmelerin bittiği yerde
- * duruyor, "Daha fazla" listeyi uzatınca yerinden oynamıyor. */
-.sidebar-scroll:has(+ .agents),
-.grail-groups:has(+ .agents) {
+ * duruyor, "Daha fazla" listeyi uzatınca yerinden oynamıyor.
+ *
+ * Yüksekliği sürüklenerek seçilmişse (`sized`) kalan yer sekmelerin. Yer
+ * yetmezse bölüm kısalıyor, sekmeler `120px`in altına inmiyor; seçilen
+ * yükseklik pencere büyüyünce geri geliyor.
+ *
+ * Grup bölmesinin (`.grail-groups`) aynı üç kuralı `kokpit.css`te. */
+.sidebar-scroll:has(+ .agents) {
   flex: 0 1 auto;
   max-height: 55%;
 }
 
-.sidebar-scroll:has(+ .agents.collapsed),
-.grail-groups:has(+ .agents.collapsed) {
+.sidebar-scroll:has(+ .agents.collapsed) {
   flex: 1;
   max-height: none;
 }
 
+.sidebar-scroll:has(+ .agents.sized) {
+  flex: 1 0 120px;
+  max-height: none;
+}
+
 .agents {
+  position: relative;
   flex: 1 1 0;
   min-height: 0;
   width: 100%;
@@ -2505,6 +2515,22 @@ button.hit-head:hover {
 
 .agents.collapsed {
   flex: none;
+}
+
+.agents.sized {
+  flex: 0 1 auto;
+  min-height: 120px;
+}
+
+/* Üst kenardaki tutamak: kenar çubuğununkinin (`.sidebar-resize`) yatayı. */
+.agents-resize {
+  position: absolute;
+  top: -3px;
+  left: 0;
+  width: 100%;
+  height: 6px;
+  cursor: row-resize;
+  z-index: 5;
 }
 
 .agents-head,

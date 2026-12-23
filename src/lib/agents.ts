@@ -26,6 +26,11 @@ interface ToolSpec {
   /** Kimliksiz sürdüren bayraklar. */
   continues: string[];
   resume: (id: string) => string;
+  /**
+   * Aracın içindeki `/resume` kimlik alıyor mu. Gemini ve Grok yazılanı yok
+   * sayıp seçim ekranını açıyor (ikisinin de kaynağında `_args`).
+   */
+  slashResume: boolean;
 }
 
 export const AGENT_TOOLS: Record<AgentTool, ToolSpec> = {
@@ -40,6 +45,7 @@ export const AGENT_TOOLS: Record<AgentTool, ToolSpec> = {
     oneShot: ["-p", "--print"],
     continues: ["-c", "--continue"],
     resume: (id) => `claude --resume ${id}`,
+    slashResume: true,
   },
   codex: {
     name: "Codex",
@@ -53,6 +59,7 @@ export const AGENT_TOOLS: Record<AgentTool, ToolSpec> = {
     oneShot: [],
     continues: [],
     resume: (id) => `codex resume ${id}`,
+    slashResume: true,
   },
   gemini: {
     name: "Gemini",
@@ -63,6 +70,7 @@ export const AGENT_TOOLS: Record<AgentTool, ToolSpec> = {
     oneShot: ["-p", "--prompt"],
     continues: [],
     resume: (id) => `gemini --resume ${id}`,
+    slashResume: false,
   },
   grok: {
     name: "Grok",
@@ -76,6 +84,7 @@ export const AGENT_TOOLS: Record<AgentTool, ToolSpec> = {
     oneShot: ["-p"],
     continues: ["-c", "--continue"],
     resume: (id) => `grok --resume ${id}`,
+    slashResume: false,
   },
   qwen: {
     name: "Qwen",
@@ -86,6 +95,7 @@ export const AGENT_TOOLS: Record<AgentTool, ToolSpec> = {
     oneShot: ["-p", "--prompt"],
     continues: ["-c", "--continue"],
     resume: (id) => `qwen --resume ${id}`,
+    slashResume: true,
   },
 };
 
@@ -114,6 +124,19 @@ export function isSafeAgentId(id: string): boolean {
 /** Oturumu sürdüren komut; kimlik güvenli değilse null. */
 export function resumeCommand(session: Pick<AgentSession, "tool" | "id">): string | null {
   return isSafeAgentId(session.id) ? AGENT_TOOLS[session.tool].resume(session.id) : null;
+}
+
+/**
+ * Kopyalanabilen sürdürme komutları; ilki satırdaki düğmenin.
+ *
+ * İSTEK: "kopyalamaya basınca /resume <kimlik> bu şekilde kopyalasın, ben ona
+ * göre tek terminalde ilerlemek istiyorum." O metin çalışan aracın içine
+ * yapıştırılıyor. `/resume`u kimlik almayan araçta yalnızca kabuk komutu var.
+ */
+export function copyCommands(session: Pick<AgentSession, "tool" | "id">): string[] {
+  const shell = resumeCommand(session);
+  if (!shell) return [];
+  return AGENT_TOOLS[session.tool].slashResume ? [`/resume ${session.id}`, shell] : [shell];
 }
 
 /** Komut satırının açtığı araç. */

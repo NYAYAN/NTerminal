@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { commandAgent, isSafeAgentId, resumeCommand } from "./agents";
+import { commandAgent, copyCommands, isSafeAgentId, resumeCommand } from "./agents";
 
 /**
  * Hangi araç çalışıyor?
@@ -124,11 +124,24 @@ describe("sürdürme komutu", () => {
     }
   });
 
+  it("kopyalanan: çalışan aracın içine `/resume <kimlik>`, yanında kabuk komutu", () => {
+    // İSTEK: "kopyalamaya basınca /resume <kimlik> bu şekilde kopyalasın."
+    for (const name of ["claude", "codex", "qwen"] as const) {
+      const session = { tool: name, id: ID };
+      expect(copyCommands(session)).toEqual([`/resume ${ID}`, resumeCommand(session)]);
+    }
+    // Bu ikisinin `/resume`u kimliği yok sayıp seçim ekranını açıyor.
+    for (const name of ["gemini", "grok"] as const) {
+      expect(copyCommands({ tool: name, id: ID })).toEqual([`${name} --resume ${ID}`]);
+    }
+  });
+
   it("kabuğa zararlı bir şey yazılmıyor", () => {
     // Kimlik araçların dosyalarından geliyor; komut bir KABUKTA koşuyor.
     for (const id of ["a;rm -rf ~", "$(id)", "a b", "`id`", "-p", "../x", "", "a\nb", "a|b"]) {
       expect(isSafeAgentId(id), JSON.stringify(id)).toBe(false);
       expect(resumeCommand({ tool: "claude", id })).toBe(null);
+      expect(copyCommands({ tool: "claude", id })).toEqual([]);
     }
     expect(isSafeAgentId("a".repeat(129))).toBe(false);
   });

@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { emptyMeta, type AgentMeta } from "../lib/agentMeta";
 import { setLanguage } from "../lib/i18n";
 import { useAgents } from "../store/useAgents";
-import { useStore } from "../store/useStore";
+import { sessions as terminals, useStore } from "../store/useStore";
 import type { AgentSession, AgentTool, Group, TabState } from "../types";
 import { AgentSessions } from "./AgentSessions";
 import { GroupRail } from "./GroupRail";
@@ -85,9 +88,10 @@ function many(n: number): AgentSession[] {
   );
 }
 
+/** Bölüm açık; kapalı başlaması kendi testinde. */
 function seed(sessions: AgentSession[], meta: Partial<AgentMeta> = {}) {
   useAgents.setState({
-    meta: { ...emptyMeta(), ...meta },
+    meta: { ...emptyMeta(), open: true, ...meta },
     runs: {},
     scan: {
       revision: "1",
@@ -556,11 +560,208 @@ describe("uygulamada aç", () => {
   });
 });
 
-it("bölüm başlığından kapanıyor ve kapalı kalıyor", () => {
-  seed(many(3));
-  render(<AgentSessions showGroup={false} />);
-  fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
-  expect(document.querySelector(".agents.collapsed")).not.toBe(null);
-  expect(names(document)).toEqual([]);
-  expect(meta().collapsed).toBe(true);
+/**
+ * İSTEK: "buraya bir buton koyalım, bana yazıyı kopyalasın sadece yeterli …
+ * /resume <kimlik> bu şekilde kopyalasın, ben ona göre tek terminalde ilerlemek
+ * istiyorum."
+ */
+describe("sürdürme komutunu kopyalamak", () => {
+  const RESUME = "“/resume” komutunu kopyala";
+  const once = useAgents.getState().open;
+  const open = vi.fn(async () => {});
+  const writeText = vi.fn(async (_text: string) => {});
+  const toast = () => useStore.getState().ui.toast;
+  let terminal: HTMLTextAreaElement;
+
+  beforeEach(() => {
+    open.mockClear();
+    writeText.mockClear();
+    useAgents.setState({ open });
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    terminal = document.body.appendChild(document.createElement("textarea"));
+    terminals.set("app-1", { focus: () => terminal.focus() } as never);
+  });
+  afterEach(() => {
+    useAgents.setState({ open: once });
+    terminals.delete("app-1");
+    terminal.remove();
+  });
+
+  /** Panonun cevabı ve ertelenen odak. */
+  const settle = () => act(async () => void (await new Promise((done) => setTimeout(done))));
+  const rowS2 = () => rowOf(part("Tüm sessionlar"), "Başlık s2");
+
+  it("satırdaki düğme: yeni sekme açılmıyor, sıradaki Enter terminalin", async () => {
+    seed(many(2));
+    render(<AgentSessions showGroup={false} />);
+    // WebKit'te düğmeye basmak odağı satıra veriyor; orada kalsaydı
+    // yapıştırdıktan sonraki Enter session'ı yeni sekmede açardı.
+    act(() => rowS2().focus());
+    fireEvent.click(within(rowS2()).getByRole("button", { name: RESUME }));
+    await settle();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith("/resume s2");
+    expect(toast()).toEqual({ text: "Kopyalandı: /resume s2", tone: "ok" });
+    expect(open).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(terminal);
+  });
+
+  it("sağ tık menüsünde iki komut da var; menü odağı satıra bırakmıyor", async () => {
+    seed(many(2));
+    render(<AgentSessions showGroup={false} />);
+    for (const [label, text] of [
+      [RESUME, "/resume s2"],
+      ["“claude --resume” komutunu kopyala", "claude --resume s2"],
+    ]) {
+      act(() => rowS2().focus());
+      fireEvent.contextMenu(rowS2());
+      fireEvent.click(menuItem(label));
+      await settle();
+      expect(writeText).toHaveBeenLastCalledWith(text);
+      // Menü kapanırken odağı açıldığı satıra veriyor; terminal ondan sonra alıyor.
+      expect(document.activeElement).toBe(terminal);
+    }
+  });
+
+  it("`/resume`u kimlik almayan araçta kabuk komutu, menüde de bir kez", () => {
+    seed([session("g1", { tool: "gemini" })]);
+    render(<AgentSessions showGroup={false} />);
+    const row = rowOf(part("Tüm sessionlar"), "Başlık g1");
+    expect(within(row).queryByRole("button", { name: RESUME })).toBe(null);
+    fireEvent.click(within(row).getByRole("button", { name: "“gemini --resume” komutunu kopyala" }));
+    expect(writeText).toHaveBeenCalledExactlyOnceWith("gemini --resume g1");
+    fireEvent.contextMenu(row);
+    expect(screen.getAllByRole("menuitem", { name: /komutunu kopyala/ })).toHaveLength(1);
+  });
+
+  it("pano reddederse söyleniyor", async () => {
+    writeText.mockRejectedValueOnce(new Error("izin yok"));
+    seed(many(2));
+    render(<AgentSessions showGroup={false} />);
+    fireEvent.click(within(rowS2()).getByRole("button", { name: RESUME }));
+    await settle();
+    expect(toast()).toEqual({ text: "Panoya kopyalanamadı", tone: "err" });
+  });
+});
+
+/** İSTEK: "Sessionlar kapalı gelsin, kişi isterse açsın." */
+describe("açık ve kapalı", () => {
+  it("kapalı başlıyor; başlıktan açılıyor, seçim saklanıyor", () => {
+    seed(many(3), { open: emptyMeta().open });
+    render(<AgentSessions showGroup={false} />);
+    const baslik = () => screen.getByRole("button", { name: "Sessions" });
+    expect(document.querySelector(".agents.collapsed")).not.toBe(null);
+    expect(baslik().getAttribute("aria-expanded")).toBe("false");
+    expect(names(document)).toEqual([]);
+
+    fireEvent.click(baslik());
+    expect(document.querySelector(".agents.collapsed")).toBe(null);
+    expect(names(part("Tüm sessionlar"))).toHaveLength(3);
+    expect(meta().open).toBe(true);
+    fireEvent.click(baslik());
+    expect(names(document)).toEqual([]);
+    expect(meta().open).toBe(false);
+  });
+
+  it("kapalıyken açılan session grubu bölümü de açıyor", () => {
+    seed(many(1), { open: false });
+    render(<AgentSessions showGroup={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Yeni session grubu" }));
+    expect(document.activeElement).toBe(renameBox());
+    expect(meta().open).toBe(true);
+  });
+});
+
+/**
+ * İSTEK: "bu sessions listesini küçültebilmeliyim, aynı sekmeleri sağa sola
+ * sürüklediğimiz gibi."
+ */
+describe("yükseklik", () => {
+  const section = () => document.querySelector<HTMLElement>(".agents")!;
+  const handle = () => document.querySelector<HTMLElement>(".agents-resize");
+
+  /** jsdom yerleşim hesaplamıyor: `auto` stilsiz yükseklik, `room` CSS'in bıraktığı yer. */
+  function layout(auto: number, room = Infinity) {
+    const el = section();
+    el.getBoundingClientRect = () =>
+      ({ height: Math.min(room, parseInt(el.style.height, 10) || auto) }) as DOMRect;
+  }
+  /** Tutamağı `from`dan tutup sırayla `to`lara götürür; bırakmaz. */
+  function drag(from: number, ...to: number[]) {
+    fireEvent.mouseDown(handle()!, { clientY: from, button: 0 });
+    for (const clientY of to) fireEvent.mouseMove(window, { clientY });
+  }
+  const drop = () => act(() => void fireEvent.mouseUp(window));
+
+  it("üst kenar aşağı sürüklenince küçülüyor; yalnızca bırakınca yazılıyor", () => {
+    seed(many(3));
+    render(<AgentSessions showGroup={false} />);
+    // Seçilmemişken yükseklik yok: sekmelerden kalan yer.
+    expect(section().className).toBe("agents");
+    expect(section().style.height).toBe("");
+    layout(400);
+    drag(300, 350, 440);
+    expect(section().style.height).toBe("260px");
+    expect(meta().height, "sürüklerken yazıldı").toBe(null);
+    drop();
+    expect(meta().height).toBe(260);
+    expect(section().className).toBe("agents sized");
+    fireEvent.mouseMove(window, { clientY: 100 });
+    expect(section().style.height, "bırakınca bitmedi").toBe("260px");
+  });
+
+  it("alt sınırda duruyor, yer yetmeyince ÇİZİLEN yazılıyor, tık bir şey yazmıyor", () => {
+    seed(many(3), { height: 300 });
+    render(<AgentSessions showGroup={false} />);
+    expect(section().style.height).toBe("300px");
+    layout(300, 280);
+    drag(300);
+    drop();
+    expect(meta().height, "tık, seçilmiş yüksekliği sildi").toBe(300);
+    drag(300, 900);
+    drop();
+    expect(meta().height).toBe(120);
+    drag(480, -600);
+    drop();
+    expect(meta().height).toBe(280);
+    expect(section().style.height).toBe("280px");
+  });
+
+  it("kapalıyken tutamak da yükseklik de yok; açılınca seçilen dönüyor", () => {
+    seed(many(3), { open: false, height: 240 });
+    render(<AgentSessions showGroup={false} />);
+    expect(handle()).toBe(null);
+    expect(section().style.height).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
+    expect(section().style.height).toBe("240px");
+  });
+
+  it("CSS'teki sınırlar koddakiyle aynı ve grup bölmesinde de geçerli", () => {
+    const read = (path: string) => readFileSync(join(process.cwd(), path), "utf8");
+    const rule = (css: string, selector: string) => {
+      const at = css.indexOf(`\n${selector} {`);
+      return at < 0 ? "" : css.slice(at, css.indexOf("}", at));
+    };
+    const min = /const MIN_HEIGHT = (\d+);/.exec(read("src/components/AgentSessions.tsx"))![1];
+    const css = read("src/styles/global.css");
+    expect(rule(css, ".agents.sized")).toContain(`min-height: ${min}px`);
+    expect(rule(css, ".agents-resize")).toMatch(/position: absolute;[^]*cursor: row-resize/);
+    // Tutamak mutlak konumlu: bölüm konumlandırılmamışsa sütuna tutunurdu.
+    expect(rule(css, ".agents")).toContain("position: relative");
+
+    // Sekmelere yer kalıyor. Grup bölmesinin kuralları `kokpit.css`te olmalı:
+    // `global.css`tekileri `.grail-groups`un kendi `flex: 1`i eziyordu, kısa
+    // sekme ağacı bile yerin yarısını tutuyordu.
+    const rail = (state: string) =>
+      rule(
+        read("src/styles/kokpit.css"),
+        `:root[data-layout="kokpit"] .grail-groups:has(+ .agents${state})`,
+      );
+    const side = (state: string) => rule(css, `.sidebar-scroll:has(+ .agents${state})`);
+    for (const list of [side, rail]) {
+      expect(list("")).toContain("flex: 0 1 auto");
+      expect(list(".collapsed")).toContain("flex: 1;");
+      expect(list(".sized")).toContain(`flex: 1 0 ${min}px`);
+    }
+    expect(css).not.toContain(".grail-groups:has(");
+  });
 });

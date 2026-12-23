@@ -7,6 +7,7 @@ import { ContentSearch, FileSearch } from "./FileSearch";
 import { FileTree, useActiveCwd } from "./FileTree";
 import { FileViewer } from "./FileViewer";
 import { ImageViewer } from "./ImageViewer";
+import { focusWorkArea } from "./focusWorkArea";
 import { CollapseAllIcon, ExpandAllIcon, SearchIcon } from "./Icons";
 import { flagForKey, SearchToggles, toggleFlag } from "./SearchToggles";
 
@@ -24,20 +25,6 @@ const MAX_WIDTH = 600;
 
 /** Aramada ok tuşlarıyla gezilen satırlar: ad sonuçları, dosya başlıkları, eşleşmeler. */
 const SONUC = ".file-result, .hit-head, .hit-line";
-
-/**
- * Panel kapanırken odak çalışılan yere dönüyor: uygulamanın komut kutusu
- * açıksa oraya, değilse terminale. Sökülen bir düğmede kalan odak `body`ye
- * düşüyor ve yazılan hiçbir yere gitmiyordu.
- */
-function focusWorkArea() {
-  const box = document.querySelector<HTMLTextAreaElement>(".command-input textarea");
-  if (box && !box.disabled) {
-    box.focus();
-    return;
-  }
-  useStore.getState().activeSession()?.focus();
-}
 
 /**
  * Dosya paneli — terminalin ÜSTÜNDE, sol kenarında açılan katman.
