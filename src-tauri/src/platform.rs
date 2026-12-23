@@ -41,7 +41,8 @@ impl Platform {
 /// dizesi bile yeter. Her iki platformda da url tek bir argüman olarak
 /// veriliyor.
 ///
-/// Şema denetimi çağıran tarafta (`lib.rs`): yalnızca http/https.
+/// Şema denetimi çağıran tarafta (`lib.rs`): http/https ya da kimliği denetlenmiş
+/// bir session bağlantısı (`agents::app_link`).
 pub fn open_url(url: &str) -> std::io::Result<()> {
     #[cfg(windows)]
     {
@@ -63,6 +64,37 @@ pub fn open_url(url: &str) -> std::io::Result<()> {
         std::process::Command::new("xdg-open").arg(url).spawn()?;
     }
     Ok(())
+}
+
+/// Bu şemayla (`claude`, `codex`) başlayan bağlantıları açan bir uygulama kurulu
+/// mu. `open_url` bunu söyleyemiyor: süreç başlıyor, uygulama yoksa bir şey
+/// olmuyor.
+pub fn opens_links(scheme: &str) -> bool {
+    #[cfg(windows)]
+    {
+        // HKCR kullanıcının ve makinenin kayıtlarını birlikte gösteriyor. Mağaza
+        // paketi de (Claude'un Windows kurulumu) bu anahtarı yazıyor; altındaki
+        // `shell\open\command`ı yazmıyor, o aranmasın.
+        quiet_command("reg")
+            .args(["query", &format!("HKCR\\{scheme}")])
+            .output()
+            .is_ok_and(|out| out.status.success())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::NSWorkspace;
+        use objc2_foundation::{NSString, NSURL};
+        NSURL::URLWithString(&NSString::from_str(&format!("{scheme}://x")))
+            .and_then(|url| NSWorkspace::sharedWorkspace().URLForApplicationToOpenURL(&url))
+            .is_some()
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-mime")
+            .args(["query", "default", &format!("x-scheme-handler/{scheme}")])
+            .output()
+            .is_ok_and(|out| !out.stdout.trim_ascii().is_empty())
+    }
 }
 
 /// Verilen klasörü sistemin dosya yöneticisinde açar.
@@ -151,6 +183,14 @@ mod tests {
         assert_eq!(json, "\"macos\"");
         let json = serde_json::to_string(&Platform::Windows).unwrap();
         assert_eq!(json, "\"windows\"");
+    }
+
+    #[test]
+    fn baglantiyi_acan_uygulama_bulunuyor() {
+        // Tarayıcı her Windows ve macOS'ta var; Linux'ta (CI) olmayabilir.
+        #[cfg(any(windows, target_os = "macos"))]
+        assert!(opens_links("https"));
+        assert!(!opens_links("nterminal-boyle-bir-sema-yok"));
     }
 
     #[test]

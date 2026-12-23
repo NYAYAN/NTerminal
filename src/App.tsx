@@ -34,6 +34,7 @@ import { matchCombo, prettyCombo } from "./lib/keys";
 import { isMac } from "./lib/platform";
 import { DELETE_SUGGESTION_KEY } from "./lib/suggest";
 import { applyWindowTheme } from "./lib/windowTheme";
+import { startAgents } from "./store/useAgents";
 import { UPDATE_CHECK_INTERVAL_MS, flushAllState, useStore } from "./store/useStore";
 
 export function App() {
@@ -113,6 +114,12 @@ export function App() {
     if (ready) return;
     void bootstrap();
   }, [ready, bootstrap]);
+
+  // "Sessions" bölümünün izlemesi bileşende değil burada: kenar çubuğu kapalıyken
+  // çalıştırılan bir oturum da grubuna bağlanmalı.
+  useEffect(() => {
+    if (ready && !bootError) return startAgents();
+  }, [ready, bootError]);
 
   // Menü çubuğu / bildirim alanı simgesinin menüsü de arayüz dilini izlesin.
   //

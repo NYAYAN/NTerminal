@@ -946,6 +946,29 @@
   color: var(--accent);
 }
 
+/* --------------------------------------------------------------- sessions */
+
+/* Kenarlar sekme kartlarıyla (ve geniş rayda grup kartlarıyla) aynı hizada. */
+:root[data-layout="kokpit"] .agents {
+  border-top-color: var(--hairline);
+}
+
+:root[data-layout="kokpit"] .agents-head {
+  padding: 7px 10px 5px;
+}
+
+:root[data-layout="kokpit"] .agents-tools {
+  padding: 0 14px 6px;
+}
+
+:root[data-layout="kokpit"] .agents-scroll {
+  padding: 0 10px 12px;
+}
+
+:root[data-layout="kokpit"] .agent-row {
+  border-radius: 8px;
+}
+
 /* ----------------------------------------------------------- durum çubuğu
  *
  * Sağdaki düğmeler (⋯, Geçmiş, Favoriler; varsa güncelleme rozeti ve yolu

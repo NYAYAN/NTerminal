@@ -7,6 +7,9 @@
 //! kilitler.
 
 use crate::model::{Settings, ShellKind};
+#[cfg(unix)]
+use crate::procs;
+use crate::procs::Proc;
 use crate::store::{profile_executable, resolve_profile};
 use anyhow::{anyhow, Context, Result};
 use parking_lot::Mutex;
@@ -662,6 +665,23 @@ impl PtyManager {
         })
     }
 
+    /// On plandaki isin surecleri, eskiden yeniye; kabuk istemdeyse bos.
+    ///
+    /// `foreground` yalnizca ekrani yonetenin adini veriyor. AI araci icin o
+    /// yetmiyor: `npx @google/gemini-cli` zincirinde (npm -> sh -> node) araci
+    /// taniyan surec ortada, Claude'un acik oturumu da KENDI pid'iyle
+    /// kayitli (bkz. `agents::running`).
+    pub fn foreground_procs(&self, id: &str) -> Vec<Proc> {
+        let (group, shell) = {
+            let sessions = self.sessions.lock();
+            let Some(session) = sessions.get(id) else {
+                return Vec::new();
+            };
+            (foreground_group(session.master.as_ref()), session.pid)
+        };
+        foreground_members(group, shell)
+    }
+
     pub fn resize(&self, id: &str, cols: u16, rows: u16) -> Result<()> {
         let sessions = self.sessions.lock();
         let session = sessions
@@ -797,8 +817,8 @@ fn foreground_group(_master: &dyn MasterPty) -> Option<u32> {
 /// en genc oldugu icin bulunuyor.
 #[cfg(unix)]
 fn foreground_program(group: Option<u32>, shell: Option<u32>) -> Option<String> {
-    let (pid, name) = youngest_in_group(group?)?;
-    (Some(pid) != shell).then_some(name)
+    let youngest = procs::in_group(group?).pop()?;
+    (Some(youngest.pid) != shell).then_some(youngest.name)
 }
 
 /// Windows'ta grup yok: kabugun surec agacinin en derin torunu.
@@ -807,92 +827,17 @@ fn foreground_program(_group: Option<u32>, shell: Option<u32>) -> Option<String>
     crate::winproc::deepest_descendant(shell?)
 }
 
-/// Grubun en genc sureci: (pid, ad).
-#[cfg(target_os = "macos")]
-fn youngest_in_group(group: u32) -> Option<(u32, String)> {
-    use std::mem::size_of;
-    let mut pids = vec![0 as libc::pid_t; 256];
-    let bytes = (pids.len() * size_of::<libc::pid_t>()) as libc::c_int;
-    // SAFETY: tampon `bytes` bayt; cekirdek en fazla o kadar yaziyor. Donen
-    // deger pid SAYISI (olculdu: iki surecli grupta 2).
-    let count = unsafe {
-        libc::proc_listpgrppids(group as libc::pid_t, pids.as_mut_ptr().cast(), bytes)
-    };
-    let count = usize::try_from(count).ok()?.min(pids.len());
-    let mut best: Option<(u64, u32, String)> = None;
-    for &pid in &pids[..count] {
-        if pid <= 0 {
-            continue;
-        }
-        let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::zeroed();
-        let want = size_of::<libc::proc_bsdinfo>() as libc::c_int;
-        // SAFETY: yapi `want` bayt; cekirdek en fazla o kadar yaziyor.
-        let got = unsafe {
-            libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, info.as_mut_ptr().cast(), want)
-        };
-        if got != want {
-            continue;
-        }
-        // SAFETY: `proc_pidinfo` yapinin tamamini doldurdu.
-        let info = unsafe { info.assume_init() };
-        let Some(name) = c_name(&info.pbi_name).or_else(|| c_name(&info.pbi_comm)) else {
-            continue;
-        };
-        let start = info
-            .pbi_start_tvsec
-            .saturating_mul(1_000_000)
-            .saturating_add(info.pbi_start_tvusec);
-        let pid = pid as u32;
-        if best.as_ref().map_or(true, |(s, p, _)| (start, pid) > (*s, *p)) {
-            best = Some((start, pid, name));
-        }
-    }
-    best.map(|(_, pid, name)| (pid, name))
+/// On plandaki isin butun surecleri, kabuk haric (bkz. `foreground_procs`).
+#[cfg(unix)]
+fn foreground_members(group: Option<u32>, shell: Option<u32>) -> Vec<Proc> {
+    let mut members = group.map(procs::in_group).unwrap_or_default();
+    members.retain(|p| Some(p.pid) != shell);
+    members
 }
 
-#[cfg(target_os = "macos")]
-fn c_name(raw: &[libc::c_char]) -> Option<String> {
-    let bytes: Vec<u8> = raw.iter().take_while(|&&c| c != 0).map(|&c| c as u8).collect();
-    (!bytes.is_empty()).then(|| String::from_utf8_lossy(&bytes).into_owned())
-}
-
-#[cfg(target_os = "linux")]
-fn youngest_in_group(group: u32) -> Option<(u32, String)> {
-    let mut best: Option<(u64, u32, String)> = None;
-    for entry in std::fs::read_dir("/proc").ok()?.flatten() {
-        let Some(pid) = entry.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else {
-            continue;
-        };
-        let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
-            continue;
-        };
-        let Some((name, pgrp, start)) = parse_stat(&stat) else {
-            continue;
-        };
-        if pgrp == group && best.as_ref().map_or(true, |(s, p, _)| (start, pid) > (*s, *p)) {
-            best = Some((start, pid, name));
-        }
-    }
-    best.map(|(_, pid, name)| (pid, name))
-}
-
-#[cfg(all(unix, not(any(target_os = "macos", target_os = "linux"))))]
-fn youngest_in_group(_group: u32) -> Option<(u32, String)> {
-    None
-}
-
-/// `/proc/<pid>/stat`: (ad, grup, baslangic). Ad parantez icinde ve bosluk
-/// ya da parantez icerebiliyor; alanlar SON `)`ten sonra basliyor. Oradan
-/// sonraki ucuncu alan grup (`pgrp`), yirminci baslangic zamani.
-#[cfg(any(target_os = "linux", test))]
-fn parse_stat(stat: &str) -> Option<(String, u32, u64)> {
-    let open = stat.find('(')?;
-    let close = stat.rfind(')')?;
-    let name = stat.get(open + 1..close)?.to_string();
-    let fields: Vec<&str> = stat.get(close + 1..)?.split_whitespace().collect();
-    let pgrp = fields.get(2)?.parse().ok()?;
-    let start = fields.get(19)?.parse().ok()?;
-    Some((name, pgrp, start))
+#[cfg(windows)]
+fn foreground_members(_group: Option<u32>, shell: Option<u32>) -> Vec<Proc> {
+    shell.map(crate::winproc::descendants_of).unwrap_or_default()
 }
 
 /// SIGKILL'den once torunlara taninan sure.

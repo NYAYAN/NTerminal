@@ -463,18 +463,6 @@ fn zsh_bos_kullanici_zdotdiri_yazilmiyor() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-#[test]
-fn proc_stat_satiri_ayrisiyor() {
-    // Linux'ta on plandaki program `/proc/<pid>/stat`tan okunuyor. Ad parantez
-    // icinde ve bosluk ya da parantez icerebiliyor: alanlar SON `)`ten sonra.
-    // Sonraki alanlar: durum, ebeveyn, GRUP, ..., 20.'si baslangic zamani.
-    let satir = "4242 (vim (x) y) S 4200 4242 4100 34816 4242 4194304 1 2 3 4 5 6 7 8 20 0 1 0 987654 1 2";
-    assert_eq!(parse_stat(satir), Some(("vim (x) y".to_string(), 4242, 987654)));
-    // Bozuk ya da kisa satir sessizce dusuyor; surec o anda olmus olabilir.
-    assert_eq!(parse_stat("4242 (vim) S 1"), None);
-    assert_eq!(parse_stat(""), None);
-}
-
 // ---------------------------------------------------------- oturum yasami
 //
 // Gercek bir kabukla ama Tauri olmadan: olaylar `EventSink` uzerinden bir

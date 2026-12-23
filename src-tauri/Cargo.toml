@@ -65,6 +65,12 @@ uuid = { version = "1.20.0", features = ["v4", "serde"] }
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# platform.rs `opens_links`: "claude://" gibi bir baglantiyi acan uygulama var
+# mi (NSWorkspace). Ikisi de Tauri'nin zaten derledigi surum.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSURL"] }
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

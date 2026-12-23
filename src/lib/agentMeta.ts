@@ -1,0 +1,179 @@
+import type { AgentTool } from "../types";
+import { isAgentTool, type AgentKey } from "./agents";
+
+/**
+ * "Sessions" bölümünde kullanıcının kendi düzeni: adlar, gruplar, bağlar.
+ *
+ * N-Terminal'in kendi dosyasında (`agent-sessions.json`); araçların kayıtları
+ * hiç değiştirilmiyor. Bir ad vermek Claude'daki adı değiştirmiyor.
+ */
+export interface AgentMeta {
+  version: 1;
+  /** Kullanıcının verdiği adlar. */
+  names: Record<AgentKey, string>;
+  /** Oturum en son hangi N-Terminal grubunda, ne zaman çalıştırılmış. */
+  links: Record<AgentKey, AgentLink>;
+  /** N-Terminal grubu → içindeki session grupları, sırasıyla. */
+  groups: Record<string, SessionGroup[]>;
+  /** Oturum → session grubu. */
+  members: Record<AgentKey, string>;
+  /** N-Terminal grubunda en son kullanılan araç: bölüm onun listesini gösteriyor. */
+  tools: Record<string, AgentTool>;
+  /** Bölüm katlanmış mı. */
+  collapsed: boolean;
+  /** Masaüstü uygulamasının ve IDE'nin oturumları da gösterilsin mi. */
+  showApp: boolean;
+}
+
+export interface AgentLink {
+  group: string;
+  at: number;
+}
+
+export interface SessionGroup {
+  id: string;
+  name: string;
+  collapsed: boolean;
+}
+
+export function emptyMeta(): AgentMeta {
+  return {
+    version: 1,
+    names: {},
+    links: {},
+    groups: {},
+    members: {},
+    tools: {},
+    collapsed: false,
+    showApp: false,
+  };
+}
+
+/**
+ * Saklanan bağların tavanı. Araçlar eski oturumları siliyor (Claude
+ * varsayılan 30 gün) ama bağ kendiliğinden silinmiyor; en eskiler düşüyor.
+ * Adlar ve grup üyelikleri kullanıcının emeği, onlara dokunulmuyor.
+ */
+const MAX_LINKS = 5000;
+
+/** Diskten okunan belge: elle düzenlenmiş ya da eksik alanlar düzeltiliyor. */
+export function sanitizeMeta(raw: unknown): AgentMeta {
+  const meta = emptyMeta();
+  if (!isRecord(raw)) return meta;
+  meta.names = pick(raw.names, (v) => (typeof v === "string" && v.trim() ? v : null));
+  meta.members = pick(raw.members, (v) => (typeof v === "string" ? v : null));
+  meta.tools = pick(raw.tools, (v) => (isAgentTool(v) ? v : null));
+  meta.links = pick(raw.links, (v) =>
+    isRecord(v) && typeof v.group === "string"
+      ? { group: v.group, at: typeof v.at === "number" ? v.at : 0 }
+      : null,
+  );
+  meta.groups = pick(raw.groups, (v) =>
+    Array.isArray(v)
+      ? v
+          .filter(isRecord)
+          .filter((g) => typeof g.id === "string" && typeof g.name === "string")
+          .map((g) => ({ id: String(g.id), name: String(g.name), collapsed: g.collapsed === true }))
+      : null,
+  );
+  meta.collapsed = raw.collapsed === true;
+  meta.showApp = raw.showApp === true;
+  return meta;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function pick<T>(raw: unknown, read: (value: unknown) => T | null): Record<string, T> {
+  const out: Record<string, T> = {};
+  if (!isRecord(raw)) return out;
+  for (const [key, value] of Object.entries(raw)) {
+    const item = read(value);
+    if (item !== null) out[key] = item;
+  }
+  return out;
+}
+
+/** Anahtarı olmayan kopya; anahtar yoksa AYNI nesne (boşuna çizim olmasın). */
+function without<T>(map: Record<string, T>, key: string): Record<string, T> {
+  if (!(key in map)) return map;
+  const next = { ...map };
+  delete next[key];
+  return next;
+}
+
+// ----------------------------------------------------------- değişiklikler
+//
+// Hepsi yeni belge döndürüyor; bir şey değişmiyorsa AYNI belge.
+
+/** Ad verir; boş ad aracın kendi başlığına döner. */
+export function renameSession(meta: AgentMeta, key: AgentKey, name: string): AgentMeta {
+  const clean = name.trim();
+  if ((meta.names[key] ?? "") === clean) return meta;
+  return {
+    ...meta,
+    names: clean ? { ...meta.names, [key]: clean } : without(meta.names, key),
+  };
+}
+
+/** Oturum bir sekmede çalıştırıldı: o sekmenin grubuna bağlanıyor. */
+export function linkSession(
+  meta: AgentMeta,
+  key: AgentKey,
+  group: string,
+  at: number,
+): AgentMeta {
+  const old = meta.links[key];
+  if (old && old.group === group && old.at >= at) return meta;
+  const links = { ...meta.links, [key]: { group, at: Math.max(at, old?.at ?? 0) } };
+  const keys = Object.keys(links);
+  if (keys.length > MAX_LINKS) {
+    keys.sort((a, b) => links[a].at - links[b].at);
+    for (const stale of keys.slice(0, keys.length - MAX_LINKS)) delete links[stale];
+  }
+  return { ...meta, links };
+}
+
+export function setTool(meta: AgentMeta, group: string, tool: AgentTool): AgentMeta {
+  if (meta.tools[group] === tool) return meta;
+  return { ...meta, tools: { ...meta.tools, [group]: tool } };
+}
+
+export function addSessionGroup(meta: AgentMeta, group: string, added: SessionGroup): AgentMeta {
+  return { ...meta, groups: { ...meta.groups, [group]: [...(meta.groups[group] ?? []), added] } };
+}
+
+export function updateSessionGroup(
+  meta: AgentMeta,
+  id: string,
+  patch: Partial<Omit<SessionGroup, "id">>,
+): AgentMeta {
+  return mapGroups(meta, (list) => list.map((g) => (g.id === id ? { ...g, ...patch } : g)));
+}
+
+/** Grubu siler; içindeki oturumlar gruplanmamışlara dönüyor. */
+export function removeSessionGroup(meta: AgentMeta, id: string): AgentMeta {
+  const members = Object.fromEntries(
+    Object.entries(meta.members).filter(([, member]) => member !== id),
+  );
+  return { ...mapGroups(meta, (list) => list.filter((g) => g.id !== id)), members };
+}
+
+function mapGroups(meta: AgentMeta, change: (list: SessionGroup[]) => SessionGroup[]): AgentMeta {
+  return {
+    ...meta,
+    groups: Object.fromEntries(
+      Object.entries(meta.groups).map(([owner, list]) => [owner, change(list)]),
+    ),
+  };
+}
+
+/** Oturumu bir session grubuna koyar; `null` gruptan çıkarır. */
+export function putInGroup(meta: AgentMeta, key: AgentKey, id: string | null): AgentMeta {
+  if ((meta.members[key] ?? null) === id) return meta;
+  return {
+    ...meta,
+    members: id ? { ...meta.members, [key]: id } : without(meta.members, key),
+  };
+}

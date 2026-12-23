@@ -5,6 +5,9 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
+  AgentRunning,
+  AgentScan,
+  AgentTool,
   DiffSides,
   DirEntry,
   FileStamp,
@@ -42,6 +45,7 @@ import type {
   UpdateProgress,
   Workspace,
 } from "../types";
+import type { AgentMeta } from "./agentMeta";
 
 export const api = {
   bootstrap: () => invoke<Bootstrap>("app_bootstrap"),
@@ -85,6 +89,22 @@ export const api = {
   // Tam ekran çubuğu (`KeyBar`) programın adını buradan okuyor.
   ptyForeground: (id: string) => invoke<ForegroundInfo>("pty_foreground", { id }),
   ptyList: () => invoke<string[]>("pty_list"),
+
+  /**
+   * AI araçlarının diskteki oturumları ve verilen klasörlerin proje
+   * anahtarları. `since` son sonucun `revision`ı; değişiklik yoksa null.
+   */
+  agentSessions: (folders: string[], since: string | null) =>
+    invoke<AgentScan | null>("agent_sessions", { folders, since }),
+  /** Verilen sekmelerde şu an çalışan AI araçları ve açık oturumları. */
+  agentRunning: (tabIds: string[]) => invoke<AgentRunning[]>("agent_running", { tabIds }),
+  /** Masaüstü uygulaması kurulu olan araçlar. */
+  agentApps: () => invoke<AgentTool[]>("agent_apps"),
+  /** Session'ı aracın masaüstü uygulamasında açar; uygulama yoksa hata. */
+  agentOpenApp: (tool: AgentTool, id: string) => invoke<void>("agent_open_app", { tool, id }),
+  /** Kullanıcının session adları, grupları ve bağları (bkz. `lib/agentMeta.ts`). */
+  agentMetaLoad: () => invoke<unknown>("agent_meta_load"),
+  agentMetaSave: (meta: AgentMeta) => invoke<void>("agent_meta_save", { meta }),
 
   scrollbackSave: (tabId: string, data: string) =>
     invoke<void>("scrollback_save", { tabId, data }),

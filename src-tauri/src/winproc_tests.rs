@@ -55,3 +55,21 @@ fn pid_dongusu_takilmiyor() {
     let procs = vec![p(10, 40, "pwsh.exe"), p(40, 10, "eski.exe")];
     assert_eq!(deepest(&procs, 10).as_deref(), Some("eski.exe"));
 }
+
+#[test]
+fn torunlar_derinlik_sirasiyla_geliyor() {
+    // `npx` ile acilan arac zincirin ortasinda: npm -> cmd -> node. "Sessions"
+    // bolumu aracin sureclerinin HEPSINE bakiyor, yalnizca en derine degil.
+    let procs = vec![
+        p(10, 1, "pwsh.exe"),
+        p(30, 20, "claude.exe"),
+        p(20, 10, "npm.exe"),
+        p(21, 10, "conhost.exe"),
+        p(99, 1, "baska.exe"),
+    ];
+    let adlar: Vec<Vec<&str>> = levels(&procs, 10)
+        .iter()
+        .map(|l| l.iter().map(|(_, _, name)| name.as_str()).collect())
+        .collect();
+    assert_eq!(adlar, vec![vec!["npm.exe"], vec!["claude.exe"]]);
+}

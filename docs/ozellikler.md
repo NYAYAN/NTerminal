@@ -64,6 +64,47 @@ o an ne çalıştığını söylüyor. Tanıma kabuk entegrasyonunun bildirdiği
 metnine bakıyor (`claude`, yoluyla ya da `npx @anthropic-ai/claude-code`);
 takma adla (`alias c=claude`) başlatılan Claude tanınmıyor.
 
+**Sessions.** Sekmelerin altında, kenar çubuğunun en altında etkin grubun AI
+sessionları listelenir (sekmeler grup bölmesinde ağaç olarak duruyorsa ağacın
+altında). Bölüm sekmede çalışan aracı izler: `claude` yazınca Claude'un, `codex`
+yazınca Codex'in, `gemini` yazınca Gemini'nin sessionları gelir; `grok` ve `qwen`
+de tanınıyor. Aynı projede birden çok araç kullanılmışsa başlığın altındaki
+adlardan ötekine geçilir. Takma adla (`alias c=claude`), bir betikle ya da `npx`
+ile açılan araç da tanınır; yalnızca Windows'ta takma adla açılan Gemini ve Qwen
+tanınmıyor. Bu araçlardan hiçbiri kullanılmamış bir bilgisayarda bölüm görünmez.
+
+- **Projeler karışmaz.** Grup yalnızca kendi projesinin sessionlarını gösterir.
+  Bir sekmede çalıştırılan session o sekmenin grubuna bağlanır; ötekiler git
+  deposuna göre dağılır (`git worktree` ile açılanlar ana depoya sayılır). Aynı
+  depoda birden çok grup varsa session, klasörüne en yakın gruba gider.
+- **Sıra.** Üstte **Son çalıştırılanlar**: en son kullanılan beş session. *Daha
+  fazla* onar onar açar, *Daha az* beşe döner. Altındaki listede en yeni açılan
+  session en üsttedir ve yerler değişmez: sürdürmek ya da ad vermek bir sessionı
+  oynatmaz.
+- **Açmak.** Tıklamak sessionı yeni bir sekmede sürdürür; bir sekmede zaten açıksa
+  o sekmeye geçer. Yeşil nokta "bir sekmede açık", yeşil halka "başka bir
+  terminalde ya da uygulamada açık" demek. İkincisinde önce sorulur: iki yerde
+  birden sürdürülen sessionın mesajları birbirine karışıyor.
+- **Uygulamada açmak.** Satırın üzerine gelince çıkan ok simgesi ya da sağ tık →
+  *Claude uygulamasında aç* sessionı aracın masaüstü uygulamasında açar. Uygulamada
+  zaten varsa o öne gelir, yoksa uygulamanın listesine eklenir. Session bir sekmede
+  ya da başka bir terminalde açıksa önce sorulur. İkisi de yalnızca uygulaması bu
+  bilgisayarda kurulu olan araçta görünür (Claude, Codex).
+- **Ad.** Satırın üzerine gelince çıkan kalem ya da sağ tık → *Adı değiştir…*. Boş
+  bırakmak aracın kendi başlığına döner.
+- **Gruplar.** Başlıktaki artı yeni bir session grubu açar. Sessionlar sürüklenerek
+  ya da sağ tık → *Gruba taşı* ile taşınır; grubu silmek içindeki sessionları
+  silmez. Her projenin session grupları kendine ait.
+- **Masaüstü ve IDE.** Claude ile Codex'in masaüstü uygulamaları ve IDE eklentileri
+  de aynı klasöre yazıyor. Onların sessionları varsayılan olarak gizli; sayısı
+  listenin altında yazıyor, *Göster* ile (ya da başlıktaki ⋯ menüsünden) açılıyor.
+
+Adlar ve gruplar yalnızca N-Terminal'de duruyor: araçların kayıtlarına hiçbir şey
+yazılmıyor, Claude'un kendi listesindeki ad değişmiyor. Kayıtlarını başka bir
+klasörde tutan araçta (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME`,
+`GROK_HOME`, `QWEN_HOME`) değişkenin N-Terminal'in kendi ortamında da olması
+gerekiyor; Dock'tan açılan uygulama `.zshrc`deki değişkeni görmüyor.
+
 **Menüler.** Sağ tık menülerinde uzun listeler alt menüde açılıyor: on beş
 grubu olan bir kullanıcıda "Gruba taşı" altındaki düz liste menüyü uzatıp
 "Sekmeyi kapat"ı ekranın dışına itiyordu. Alt menü sağda yer yoksa sola
@@ -892,6 +933,7 @@ Varsayılan konum `%APPDATA%\NTerminal`:
 | `workspace.json` | Gruplar (favori işareti dahil), sekmeler, kilit durumu, çalışma dizinleri |
 | `history.jsonl` | Komut geçmişi (append-only günlük) |
 | `favorites.json` | Favori komutlar |
+| `agent-sessions.json` | Sessions bölümündeki adlar, session grupları ve hangi sessionın hangi grupta çalıştırıldığı |
 | `scrollback/<sekme>.ansi` | Sekme başına kaydedilmiş ekran çıktısı |
 | `shell-integration/` | Kabuğa yüklenen betikler |
 
@@ -943,7 +985,9 @@ da *Ayarlar › Oturum › Kapatma düğmesi*ni *Uygulamadan tamamen çık* yap�
 
 **Dışa aktarma** neyin dosyaya yazılacağını seçtiriyor: ayarlar, çalışma alanı,
 favori komutlar, komut geçmişi, ekran çıktıları. Favoriler varsayılan olarak
-dahil — başka makinede ilk isteyeceğiniz şeylerden biri.
+dahil — başka makinede ilk isteyeceğiniz şeylerden biri. Sessions bölümündeki
+adlar ve gruplar dosyaya girmiyor: AI araçlarının bu makinedeki kayıtlarına
+bağlılar.
 
 *Taşınabilir yollar* açıkken makineye özel ön ekler belirteçlere çevrilir:
 

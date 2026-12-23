@@ -2030,8 +2030,8 @@ Yan kararlar:
   `proc_listpgrppids` pid SAYISI döndürüyor (bayt değil; ölçüldü), başlangıç
   zamanı `proc_pidinfo(PROC_PIDTBSDINFO)`ten; Linux `/proc/*/stat`. Windows'ta
   grup yok: kabuğun süreç ağacının en derin torunu
-  ([`winproc.rs`](src-tauri/src/winproc.rs), Toolhelp32). Dosya yalnızca std'ye
-  dayanıyor, çünkü uygulamanın tamamı mac'te Windows hedefine derlenemiyor
+  ([`winproc.rs`](src-tauri/src/winproc.rs), Toolhelp32). Dosya std ve `procs::Proc`
+  dışında bir şeye dayanmıyor, çünkü uygulamanın tamamı mac'te Windows hedefine derlenemiyor
   (Tauri'nin kaynak derleyicisi `llvm-rc` yok); tek başına `rustc --target
   x86_64-pc-windows-msvc --emit=metadata` ile denetlendi. Arayüz tam ekrana
   girince soruyor, ekrandayken saniyede bir tazeliyor (less'te `v` vim açıyor).
@@ -2228,6 +2228,73 @@ tık seçilmiş genişliği silerdi. Dar bölmede tutamak yok: genişliği karo 
 **Doğrulama.** `railTree.test.tsx` › "geniş rayın genişliği". Düzenekte
 (Chromium) gerçek fareyle: 1280 ve 760 px pencerede sürükleme, iki sınır, tık.
 **Denenmedi:** gerçek pencerede (Tauri) ve Windows'ta.
+
+### 1.40 Sekmelerin altında "Sessions"
+
+**İSTEK:** "Sekmeler altına (en alta) sessions diye bir bölüm ekleyelim …
+sıralama her zaman en son session en üstte olmalı, yerleri değişmemeli … üstte
+son çalıştırılan 5 session … grup oluşturup sessionları gruplarda
+toplayabilmeliyim … isimlerini de değiştirebilmeliyim … bir sekmede claude
+açarsam o zaman bunlar gözükmeli, gemini kullanırsam gemini, codex ise codex …
+sessionlar karışmamalı." Sonradan: "Session'ı uygulamada açmak için ufak bir icon
+koy ve sağ tıklayınca da seçenek gelsin."
+
+**Kaynak araçların kendi kayıtları** (`agents.rs`), yalnızca okunuyor. Adlar,
+session grupları ve bağlar N-Terminal'in dosyasında (`agent-sessions.json`,
+belge `agentMeta.ts`in). Başlık iki dilde de "Sessions": arayüzde "oturum"
+terminalin oturumu.
+
+| Araç | Kayıt | Açık oturum nereden |
+| --- | --- | --- |
+| Claude Code | `~/.claude/projects/<klasör>/<uuid>.jsonl` | `~/.claude/sessions/<pid>.json` |
+| Codex | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` | klasör + zaman |
+| Gemini CLI | `~/.gemini/tmp/<proje>/chats/session-*` | klasör + zaman |
+| Grok Build | `~/.grok/sessions/<klasör>/<kimlik>/summary.json` | `~/.grok/active_sessions.json` |
+| Qwen Code | `~/.qwen/projects/<klasör>/chats/<kimlik>.jsonl` | klasör + zaman |
+
+**Kararlar.**
+
+- **Hangi proje.** Git deposunun kökü; worktree ana depoya sayılıyor, ana klasör
+  proje değil (`agents::locate`). Bir sekmede çalıştırılmış oturum o sekmenin
+  grubuna BAĞLI, ötekiler klasöre en yakın gruba (`sessionOwners`).
+- **Hangi araç.** Önce komut metni, anında; takma ad, betik ve entegrasyonsuz
+  sekme için ön plandaki süreçler (`agent_running`). Yoklama yalnızca bir araç ya
+  da tanınmayan yeni bir komut çalışırken; boşta zamanlayıcı yok.
+- **Hangi oturum.** Claude ve Grok süreç numarasıyla yazıyor, kesin. Ötekilerde
+  araç açıldıktan sonra o klasörde doğan kayıt (`matchRuns`); kuşkuda sekme
+  işaretsiz kalıyor, yanlış oturum gösterilmiyor.
+- **Sıra** açılış zamanından. Dosyanın değişme zamanı olsaydı her mesaj satırı
+  oynatırdı.
+- **Kimlik kabuğa yazılan komuta giriyor** (`claude --resume <id>`) ve dosyadan
+  geliyor: harf, rakam ve `._-` dışı iki yerde de eleniyor (`valid_id`,
+  `isSafeAgentId`).
+- **Masaüstü ve IDE oturumları gizli**, sayısı yazıyor. Geliştirme Mac'inde 681
+  Claude kaydının tamamı masaüstü uygulamasındandı.
+- **Uygulamada aç** bir bağlantı (`agents::app_link`):
+  `claude://resume?session=<kimlik>`, `codex://threads/<kimlik>`. Ötekilerin oturum
+  açan uygulaması yok. Uygulamanın kurulu olduğu işletim sistemine soruluyor
+  (`platform::opens_links`): `open_url` uygulama yoksa bunu bildirmiyor.
+- **Claude uygulaması eski kimliği tanımıyor.** Bir oturumu sürdürürken ona yeni
+  kimlik verebiliyor; eskisiyle açılırsa listesine ikinci bir kopya ekliyor (680
+  oturumun 21'i, bu projede 41'in 5'i). Güncel kimlik uygulamanın kaydından
+  bulunuyor (`claude_app_id`). Aynı kayıtta `/clear`den önceki BAŞKA konuşmalar da
+  var; aynı konuşma ilk mesajının `uuid`inden tanınıyor.
+- **Dosyanın tamamı okunmuyor:** klasör ve ilk istem başta, başlık ve son zaman
+  sonda. 681 kaydın iki ucu 0,3 sn; sonraki taramada yalnızca değişen dosya.
+
+**Yolda çıkan iki tuzak.** `claude "mcp nedir"` tırnaklar atılınca `mcp` alt komutu
+sanılıyordu. Çift tıkın ilki sekme açıp bölümü aşağı itiyor, ikincisi alttan gelen
+başka bir oturumu açıyordu (`detail < 2`).
+
+**Doğrulama.** `agents_tests.rs`, `procs_tests.rs`, `agents.test.ts`,
+`agentMeta.test.ts`, `agentSessions.test.ts`, `useAgents.test.ts`,
+`agentSessions.test.tsx`. Uçtan uca, macOS'ta gerçek pencerede: ayrı veri ve ana
+klasörle, aynı biçimde kayıt yazan sahte `claude`, `codex` ve `gemini` (takma ad,
+`/clear`, sürdürme, iki proje, dışarıda açık oturum, yeniden açılış).
+Sürükle-bırak ekran dışı WKWebView'de. Uygulamada aç: Claude 19.56994'ün bağlantıya
+ne yaptığı paketinden okundu, kimlik çevirisi gerçek kayıtlarda sayıldı.
+**Denenmedi:** gerçek Codex, Gemini, Grok ve Qwen kurulumu (biçimler kaynak
+kodlarından); Codex uygulamasını açmak; Windows ve Linux'ta uygulama.
 
 ## 2. Açık işler
 
@@ -2515,6 +2582,23 @@ herhangi bir yerine bırak; arayüz dosyayla değişirse doğrulanmış olur.
 `dropEffect = "none"`, `drop`ta `preventDefault()`. İç sürüklemeler (sekme,
 grup, favori) `Files` taşımadığı için etkilenmez; düzeltmeden sonra onları ve
 mac'teki davranışı yeniden dene.
+
+### 2.10 Sessions bölümünün açık uçları
+
+Bkz. §1.40.
+
+- **Kayıt biçimleri belgelenmiş bir arayüz değil.** Araç güncellenince okuyucu
+  sessizce boş dönebilir; `agents.rs`te her okuyucunun başında dayandığı alanlar
+  yazıyor.
+- **opencode, Copilot CLI, Cursor ve aider yok.** Biçimleri doğrulanmadı; tahmine
+  dayanan bir okuyucu yanlış oturumu sürdürürdü. Yeni araç: `lib/agents.ts`e bir
+  satır, `agents.rs`e okuyucusu.
+- **`.zshrc`de taşınmış kayıt klasörü** (`CODEX_HOME` gibi) Dock'tan açılan
+  uygulamaya ulaşmıyor.
+- **Windows'ta süreçlerin argümanları okunmuyor.** Gemini ve Qwen birer Node
+  betiği: takma adla ya da `cmd`de açılınca tanınmıyor, komut metninden tanınıyor.
+- **Aynı klasörde iki Codex, Gemini ya da Qwen sekmesi** varken araç içinde `/new`
+  yazılırsa yeni kaydın hangi sekmede olduğu bilinemiyor; sekme eskisini gösteriyor.
 
 ---
 

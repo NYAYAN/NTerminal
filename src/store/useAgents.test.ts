@@ -1,0 +1,545 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { AgentRunning, AgentScan, AgentSession, AgentTool, Group, TabState } from "../types";
+
+/**
+ * "Sessions" bölümünün deposu: hangi sekmede hangi araç ve hangi oturum açık,
+ * oturum hangi gruba yazılıyor, tıklanınca ne oluyor.
+ *
+ * Depo `useStore`u dinliyor; testler de gerçek yoldan gidiyor: komutun
+ * başlaması `onCommandStart`ın yaptığı gibi önce `running`, sonra `lastCommand`.
+ */
+
+const h = vi.hoisted(() => ({
+  scan: null as AgentScan | null,
+  running: [] as AgentRunning[],
+  meta: null as unknown,
+  asked: [] as string[][],
+  scans: 0,
+  metaSave: vi.fn(async (_meta: unknown) => {}),
+  apps: [] as AgentTool[],
+  openApp: vi.fn(async (_tool: AgentTool, _id: string) => {}),
+}));
+
+vi.mock("../lib/ipc", () => ({
+  api: new Proxy(
+    {
+      agentSessions: async (_folders: string[], since: string | null) => {
+        h.scans += 1;
+        return h.scan && h.scan.revision !== since ? h.scan : null;
+      },
+      agentRunning: async (ids: string[]) => {
+        h.asked.push(ids);
+        return h.running.filter((r) => ids.includes(r.tabId));
+      },
+      agentMetaLoad: async () => h.meta,
+      agentMetaSave: (meta: unknown) => h.metaSave(meta),
+      agentApps: async () => h.apps,
+      agentOpenApp: (tool: AgentTool, id: string) => h.openApp(tool, id),
+    } as Record<string, unknown>,
+    { get: (target, prop) => target[prop as string] ?? (async () => undefined) },
+  ),
+  onPtyData: async () => () => {},
+  onPtyExit: async () => () => {},
+}));
+
+const { sessions: terminals, useStore } = await import("./useStore");
+const { startAgents, useAgents } = await import("./useAgents");
+const { emptyMeta } = await import("../lib/agentMeta");
+
+const A = "11111111-1111-4111-8111-111111111111";
+const B = "22222222-2222-4222-8222-222222222222";
+const START = Date.UTC(2026, 11, 1);
+
+function tab(id: string, cwd = "/w/app"): TabState {
+  return {
+    id,
+    title: id,
+    customTitle: null,
+    profileId: "p1",
+    cwd,
+    createdAt: 0,
+    lastActiveAt: 0,
+    hasScrollback: false,
+    lastCommand: null,
+    locked: false,
+  };
+}
+
+function group(id: string, tabs: TabState[]): Group {
+  return {
+    id,
+    name: id,
+    color: null,
+    icon: null,
+    collapsed: false,
+    favorite: false,
+    ungrouped: false,
+    defaultProfileId: "p1",
+    defaultCwd: null,
+    env: {},
+    activeTabId: tabs[0]?.id ?? null,
+    tabs,
+  };
+}
+
+function session(id: string, patch: Partial<AgentSession> = {}): AgentSession {
+  return {
+    tool: "claude",
+    id,
+    title: id,
+    cwd: "/w/app",
+    folderKey: "/w/app",
+    root: "/w/app",
+    rootKey: "/w/app",
+    branch: null,
+    createdAt: START - 60_000,
+    updatedAt: START - 50_000,
+    origin: "terminal",
+    open: null,
+    missing: false,
+    ...patch,
+  };
+}
+
+let revision = 0;
+function scan(...list: AgentSession[]) {
+  revision += 1;
+  h.scan = {
+    revision: String(revision),
+    tools: ["claude", "codex"],
+    folders: ["/w/app", "/w/web"].map((path) => ({
+      path,
+      folderKey: path,
+      root: path,
+      rootKey: path,
+    })),
+    sessions: list,
+  };
+}
+
+/** Kabuğun bildirimi: `onCommandStart` / `onCommandEnd` ile aynı sıra. */
+async function komut(tabId: string, command: string) {
+  const store = useStore.getState();
+  useStore.setState({ running: { ...store.running, [tabId]: true } });
+  store.updateTab(tabId, { lastCommand: command });
+  await vi.advanceTimersByTimeAsync(0);
+}
+
+async function bitti(tabId: string) {
+  useStore.setState({ running: { ...useStore.getState().running, [tabId]: false } });
+  await vi.advanceTimersByTimeAsync(0);
+}
+
+function terminal(signals: { atPrompt: boolean; integration: boolean }, pid: number | null = 1) {
+  return {
+    pid,
+    inputSignals: () => ({ altScreen: false, program: null, ...signals }),
+    insertCommand: vi.fn(),
+  };
+}
+
+function sinyal(tabId: string, atPrompt: boolean, integration = true) {
+  useStore.setState({
+    inputSignals: {
+      ...useStore.getState().inputSignals,
+      [tabId]: { atPrompt, integration, altScreen: false },
+    },
+  });
+}
+
+const run = (tabId: string) => useAgents.getState().runs[tabId];
+const meta = () => useAgents.getState().meta;
+const activeTab = () => useStore.getState().activeTab()?.tab.id;
+
+let stop = () => {};
+
+async function basla() {
+  stop = startAgents();
+  await vi.advanceTimersByTimeAsync(0);
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(START);
+  h.running = [];
+  h.meta = null;
+  h.asked = [];
+  h.scans = 0;
+  h.metaSave.mockClear();
+  h.apps = ["claude"];
+  h.openApp.mockClear();
+  scan();
+  terminals.clear();
+  useAgents.setState({ meta: emptyMeta(), loaded: false, scan: null, runs: {} });
+  const state = useStore.getState();
+  useStore.setState({
+    ready: true,
+    running: {},
+    exited: {},
+    inputSignals: {},
+    settings: {
+      ...state.settings,
+      defaultProfileId: "p1",
+      behavior: { ...state.settings.behavior, inheritCwd: false },
+    },
+    groups: [group("app", [tab("t1"), tab("t2")]), group("web", [tab("w1", "/w/web")])],
+    activeGroupId: "app",
+  });
+  for (const id of ["t1", "t2", "w1"]) {
+    terminals.set(id, terminal({ atPrompt: true, integration: true }) as never);
+    sinyal(id, true);
+  }
+});
+
+afterEach(async () => {
+  stop();
+  await vi.advanceTimersByTimeAsync(20_000);
+  vi.useRealTimers();
+});
+
+describe("sekmede çalışan araç", () => {
+  it("komut başlar başlamaz bölüm o araca geçiyor", async () => {
+    await basla();
+    await komut("t1", "codex");
+    expect(run("t1")).toMatchObject({ tool: "codex", groupId: "app", sessionId: null });
+    expect(meta().tools).toEqual({ app: "codex" });
+    await komut("t2", "ls -la");
+    expect(run("t2")).toBeUndefined();
+  });
+
+  it("sekme değişince o sekmenin aracı; araçsız sekmede liste yerinde", async () => {
+    await basla();
+    await komut("t1", "claude");
+    useStore.getState().setActiveTab("t2");
+    expect(meta().tools.app).toBe("claude");
+    await komut("t2", "gemini");
+    expect(meta().tools.app).toBe("gemini");
+    useStore.getState().setActiveTab("t1");
+    expect(meta().tools.app).toBe("claude");
+  });
+
+  it("arkadaki sekmede açılan araç öndekinin listesini değiştirmiyor", async () => {
+    await basla();
+    await komut("t1", "claude");
+    await komut("t2", "codex");
+    expect(meta().tools.app).toBe("claude");
+  });
+
+  it("başlıktan seçilen araç yoklamada geri alınmıyor", async () => {
+    await basla();
+    await komut("t1", "claude");
+    h.running = [{ tabId: "t1", tool: "claude", sessionId: A, folderKey: "/w/app" }];
+    useAgents.getState().changeMeta((m) => ({ ...m, tools: { app: "codex" } }));
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(meta().tools.app).toBe("codex");
+  });
+
+  it("takma ad: komut tanınmıyor, araç süreçten bulunuyor", async () => {
+    await basla();
+    h.running = [{ tabId: "t1", tool: "claude", sessionId: A, folderKey: "/w/app" }];
+    await komut("t1", "c");
+    expect(run("t1")).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(run("t1")).toMatchObject({ tool: "claude", sessionId: A, exact: true, since: START });
+    expect(meta().tools.app).toBe("claude");
+  });
+
+  it("aracın çalıştırdığı başka araç sekmeyi ele geçirmiyor", async () => {
+    await basla();
+    await komut("t1", "gemini");
+    // Gemini'nin alt süreci: `claude -p`.
+    h.running = [{ tabId: "t1", tool: "claude", sessionId: A, folderKey: "/w/app" }];
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(run("t1")).toMatchObject({ tool: "gemini", sessionId: null });
+    expect(meta().links).toEqual({});
+  });
+
+  it("boşta ve uzun süren sıradan komutta yoklama yok", async () => {
+    await basla();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.asked).toEqual([]);
+    await komut("t1", "npm run dev");
+    await vi.advanceTimersByTimeAsync(60_000);
+    // Takma ad olabilir diye ilk on saniyede birkaç kez, sonra hiç.
+    expect(h.asked.length).toBeGreaterThan(0);
+    expect(h.asked.length).toBeLessThanOrEqual(3);
+  });
+
+  it("komutunu bildirmeyen kabukta (cmd) etkin sekme yoklanıyor", async () => {
+    terminals.set("t1", terminal({ atPrompt: false, integration: false }) as never);
+    await basla();
+    sinyal("t1", false, false);
+    h.running = [{ tabId: "t1", tool: "codex", sessionId: null, folderKey: "/w/app" }];
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(run("t1")?.tool).toBe("codex");
+    // Araç kapandı: bunu da yalnızca yoklama söylüyor.
+    h.running = [];
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(run("t1")).toBeUndefined();
+  });
+});
+
+describe("oturumun bağı", () => {
+  it("Claude'un bildirdiği oturum sekmenin grubuna yazılıyor ve saklanıyor", async () => {
+    await basla();
+    await komut("t1", "claude");
+    h.running = [{ tabId: "t1", tool: "claude", sessionId: A, folderKey: "/w/app" }];
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(meta().links).toEqual({ [`claude:${A}`]: { group: "app", at: START } });
+    expect(h.metaSave).toHaveBeenLastCalledWith(meta());
+  });
+
+  it("araç içinde oturum değişince (`/clear`) ikisi de bağlı", async () => {
+    await basla();
+    await komut("t1", "claude");
+    h.running = [{ tabId: "t1", tool: "claude", sessionId: A, folderKey: "/w/app" }];
+    await vi.advanceTimersByTimeAsync(1500);
+    h.running = [{ tabId: "t1", tool: "claude", sessionId: B, folderKey: "/w/app" }];
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(run("t1")?.sessionId).toBe(B);
+    expect(Object.keys(meta().links)).toEqual([`claude:${A}`, `claude:${B}`]);
+    // Yeni oturum sonradan açıldı: "son çalıştırılanlar"da onun üstünde.
+    expect(meta().links[`claude:${B}`].at).toBeGreaterThan(meta().links[`claude:${A}`].at);
+  });
+
+  it("Codex'in oturumu kayıtlar arasından bulunuyor", async () => {
+    await basla();
+    await komut("t1", "codex");
+    h.running = [{ tabId: "t1", tool: "codex", sessionId: null, folderKey: "/w/app" }];
+    scan(session(A, { tool: "codex", createdAt: START + 1000, updatedAt: START + 1000 }));
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(run("t1")?.sessionId).toBe(A);
+    expect(meta().links[`codex:${A}`]).toEqual({ group: "app", at: START });
+  });
+
+  it("yoklanamadan kapanan kısa oturum da bağlanıyor", async () => {
+    await basla();
+    await komut("t1", "codex");
+    scan(session(A, { tool: "codex", createdAt: START + 200, updatedAt: START + 300 }));
+    await vi.advanceTimersByTimeAsync(500);
+    await bitti("t1");
+    expect(run("t1")).toBeUndefined();
+    expect(meta().links[`codex:${A}`]?.group).toBe("app");
+  });
+
+  it("araç açıkken sekmesi kapanan oturum da bağını koruyor", async () => {
+    await basla();
+    await komut("w1", `claude --resume ${A}`);
+    const groups = useStore.getState().groups;
+    useStore.setState({ groups: [groups[0], { ...groups[1], tabs: [] }], running: {} });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run("w1")).toBeUndefined();
+    expect(meta().links[`claude:${A}`]?.group).toBe("web");
+  });
+
+  it("sekme başka gruba taşınırsa oturumu da gidiyor", async () => {
+    await basla();
+    await komut("t1", "claude");
+    h.running = [{ tabId: "t1", tool: "claude", sessionId: A, folderKey: "/w/app" }];
+    await vi.advanceTimersByTimeAsync(1500);
+    useStore.getState().moveTabToGroup("t1", "web");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(meta().links[`claude:${A}`].group).toBe("web");
+  });
+});
+
+describe("oturumu açmak", () => {
+  const S = session(A);
+
+  it("yeni sekmede, oturumun klasöründe; komut kabuk isteme gelince", async () => {
+    scan(S);
+    await basla();
+    await useAgents.getState().open(S, "app");
+    const yeni = activeTab()!;
+    const group = useStore.getState().groups[0];
+    expect(group.tabs.map((t) => t.id)).toEqual(["t1", "t2", yeni]);
+    expect(group.tabs[2].cwd).toBe("/w/app");
+
+    const kabuk = terminal({ atPrompt: false, integration: true });
+    terminals.set(yeni, kabuk as never);
+    sinyal(yeni, false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kabuk.insertCommand, "kabuk daha isteme gelmedi").not.toHaveBeenCalled();
+
+    kabuk.inputSignals = () => ({ altScreen: false, program: null, atPrompt: true, integration: true });
+    sinyal(yeni, true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kabuk.insertCommand).toHaveBeenCalledExactlyOnceWith(`claude --resume ${A}`, true);
+    // Komut bittikten sonraki istemde yeniden yazılmıyor.
+    await komut(yeni, `claude --resume ${A}`);
+    await bitti(yeni);
+    sinyal(yeni, false);
+    sinyal(yeni, true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kabuk.insertCommand).toHaveBeenCalledTimes(1);
+  });
+
+  it("çift tık ve açılırken yeniden tık: tek sekme", async () => {
+    scan(S);
+    await basla();
+    await Promise.all([useAgents.getState().open(S, "app"), useAgents.getState().open(S, "app")]);
+    useStore.getState().setActiveTab("t1");
+    await useAgents.getState().open(S, "app");
+    expect(useStore.getState().groups[0].tabs).toHaveLength(3);
+    expect(activeTab()).not.toBe("t1");
+  });
+
+  it("bir sekmede açıksa o sekmeye gidiliyor", async () => {
+    scan({ ...S, open: "elsewhere" });
+    await basla();
+    await komut("w1", `claude --resume ${A}`);
+    await useAgents.getState().open(S, "app");
+    expect(activeTab()).toBe("w1");
+    expect(useStore.getState().groups[0].tabs).toHaveLength(2);
+  });
+
+  it("başka bir yerde açıksa önce soruluyor; vazgeçilince açılmıyor", async () => {
+    const ask = vi.fn(async () => false);
+    useStore.setState({ askConfirm: ask });
+    // Liste eski: "açık" bilgisi tıklayınca okunan taze kayıttan geliyor.
+    scan(S);
+    await basla();
+    scan({ ...S, open: "app" });
+    await useAgents.getState().open(S, "app");
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(useStore.getState().groups[0].tabs).toHaveLength(2);
+    ask.mockResolvedValue(true);
+    await useAgents.getState().open(S, "app");
+    expect(useStore.getState().groups[0].tabs).toHaveLength(3);
+  });
+
+  it("klasörü silinmiş oturum projesinin kökünde açılıyor", async () => {
+    const eski = session(A, { cwd: "/w/app/.claude/worktrees/x", missing: true });
+    scan(eski);
+    await basla();
+    await useAgents.getState().open(eski, "app");
+    expect(useStore.getState().groups[0].tabs[2].cwd).toBe("/w/app");
+  });
+
+  it("gidecek klasör yoksa sekme açılmıyor, sebebi söyleniyor", async () => {
+    const kayip = session(A, { cwd: "/yok", root: null, rootKey: null, missing: true });
+    scan(kayip);
+    await basla();
+    await useAgents.getState().open(kayip, "app");
+    expect(useStore.getState().groups[0].tabs).toHaveLength(2);
+    expect(useStore.getState().ui.toast?.text).toContain("/yok");
+  });
+
+  it("entegrasyonu olmayan kabukta komut kabuk doğunca yazılıyor", async () => {
+    scan(S);
+    await basla();
+    await useAgents.getState().open(S, "app");
+    const yeni = activeTab()!;
+    const kabuk = terminal({ atPrompt: false, integration: false }, null);
+    terminals.set(yeni, kabuk as never);
+    sinyal(yeni, false, false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kabuk.insertCommand, "kabuk daha doğmadı").not.toHaveBeenCalled();
+    kabuk.pid = 7;
+    sinyal(yeni, false, false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kabuk.insertCommand).toHaveBeenCalledTimes(1);
+    expect(run(yeni)).toMatchObject({ tool: "claude", sessionId: A });
+  });
+});
+
+describe("kullanıcının düzeni", () => {
+  it("okunmadan önce yazılmıyor, okununca olduğu gibi geliyor", async () => {
+    h.meta = { names: { "claude:x": "Ad" } };
+    useAgents.getState().changeMeta((m) => ({ ...m, collapsed: true }));
+    expect(h.metaSave).not.toHaveBeenCalled();
+    await basla();
+    expect(meta().names).toEqual({ "claude:x": "Ad" });
+    useAgents.getState().changeMeta((m) => ({ ...m, collapsed: true }));
+    expect(h.metaSave).toHaveBeenCalledTimes(1);
+    // Değişmeyen belge yazılmıyor.
+    useAgents.getState().changeMeta((m) => m);
+    expect(h.metaSave).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("masaüstü uygulamasında açmak", () => {
+  const S = session(A);
+  const tabs = () => useStore.getState().groups.flatMap((g) => g.tabs);
+
+  it("oturumun kimliği uygulamaya gidiyor, sekme açılmıyor", async () => {
+    scan(S);
+    await basla();
+    await useAgents.getState().openInApp(S);
+    expect(h.openApp).toHaveBeenCalledExactlyOnceWith("claude", A);
+    expect(tabs()).toHaveLength(3);
+  });
+
+  it("bir sekmede ya da terminalde açıksa önce soruluyor", async () => {
+    const ask = vi.fn(async (_request: { title: string }) => false);
+    useStore.setState({ askConfirm: ask });
+    scan(S);
+    await basla();
+    // Başka bir terminalde; liste eski, bilgi tıklayınca okunuyor.
+    scan({ ...S, open: "elsewhere" });
+    await useAgents.getState().openInApp(S);
+    // Bir sekmede: süreç kaydı olmayan araçta (Codex) da biliniyor.
+    scan(S);
+    await komut("w1", `claude --resume ${A}`);
+    await useAgents.getState().openInApp(S);
+    expect(ask.mock.calls.map(([request]) => request.title)).toEqual([
+      "Session başka bir yerde açık",
+      "Session bir sekmede açık",
+    ]);
+    expect(h.openApp, "vazgeçildi").not.toHaveBeenCalled();
+    ask.mockResolvedValue(true);
+    await useAgents.getState().openInApp(S);
+    expect(h.openApp).toHaveBeenCalledTimes(1);
+  });
+
+  it("uygulamanın kendisinde açıksa sorulmuyor: o öne geliyor", async () => {
+    const ask = vi.fn(async () => false);
+    useStore.setState({ askConfirm: ask });
+    scan({ ...S, open: "app" });
+    await basla();
+    await useAgents.getState().openInApp(S);
+    expect(ask).not.toHaveBeenCalled();
+    expect(h.openApp).toHaveBeenCalledTimes(1);
+  });
+
+  it("açılamazsa söyleniyor", async () => {
+    h.openApp.mockRejectedValueOnce("uygulama kurulu degil");
+    scan(S);
+    await basla();
+    await useAgents.getState().openInApp(S);
+    expect(useStore.getState().ui.toast?.text).toContain("Claude uygulaması açılamadı");
+  });
+
+  it("sonradan kurulan uygulama pencereye dönünce görülüyor", async () => {
+    h.apps = [];
+    await basla();
+    expect(useAgents.getState().apps).toEqual([]);
+    h.apps = ["claude"];
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useAgents.getState().apps).toEqual(["claude"]);
+  });
+});
+
+describe("tazeleme", () => {
+  it("yeni klasöre geçince projesi soruluyor; başlık değişince değil", async () => {
+    await basla();
+    const once = h.scans;
+    useStore.getState().updateTab("t1", { title: "⠋ düşünüyor" });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.scans).toBe(once);
+    useStore.getState().updateTab("t1", { cwd: "/w/yeni" });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.scans).toBe(once + 1);
+  });
+
+  it("pencereye dönünce", async () => {
+    await basla();
+    const once = h.scans;
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.scans).toBe(once + 1);
+  });
+});

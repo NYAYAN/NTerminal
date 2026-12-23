@@ -862,3 +862,60 @@ export interface ImportResult {
   scrollbackAdded: number;
   notes: ImportNote[];
 }
+
+/** Oturumları okunabilen AI araçları (Rust `agents::Tool`). */
+export type AgentTool = "claude" | "codex" | "gemini" | "grok" | "qwen";
+
+/** Bir AI aracının diskteki oturumu ("Sessions" bölümünün bir satırı). */
+export interface AgentSession {
+  tool: AgentTool;
+  /** Aracın kendi kimliği; sürdürme komutuna giriyor. */
+  id: string;
+  /** Aracın verdiği ad, yoksa ilk istem. */
+  title: string | null;
+  cwd: string;
+  /** `cwd`nin karşılaştırma anahtarı (bağlar ve harf büyüklüğü çözülmüş). */
+  folderKey: string;
+  /** Ait olduğu proje; ana klasör gibi yerlerde yok. */
+  root: string | null;
+  rootKey: string | null;
+  branch: string | null;
+  createdAt: number;
+  updatedAt: number;
+  /** Terminalde mi açılmış, masaüstü uygulamasında / IDE'de mi. */
+  origin: "terminal" | "app";
+  /**
+   * Şu anda bir süreçte açıksa nerede: aracın masaüstü uygulamasında (`app`) ya
+   * da bir terminalde, IDE'de (`elsewhere`; uygulamada da açık olabilir).
+   */
+  open: "app" | "elsewhere" | null;
+  /** Klasörü artık yok. */
+  missing: boolean;
+}
+
+/** Bir sekme klasörünün karşılaştırma anahtarları. */
+export interface AgentFolder {
+  path: string;
+  folderKey: string;
+  root: string | null;
+  rootKey: string | null;
+}
+
+export interface AgentScan {
+  /** Sonraki taramaya geri verilen özet; değişiklik yoksa liste gelmiyor. */
+  revision: string;
+  /** Bu makinede kayıt klasörü olan araçlar. */
+  tools: AgentTool[];
+  folders: AgentFolder[];
+  sessions: AgentSession[];
+}
+
+/** Bir sekmenin ön planında çalışan AI aracı. */
+export interface AgentRunning {
+  tabId: string;
+  tool: AgentTool;
+  /** Aracın bildirdiği açık oturum; bildirmiyorsa null. */
+  sessionId: string | null;
+  /** Aracın çalışma klasörünün anahtarı; okunamadıysa null. */
+  folderKey: string | null;
+}

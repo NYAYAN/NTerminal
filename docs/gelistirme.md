@@ -225,6 +225,7 @@ Bu yüzden hangi VS kurulu olduğundan bağımsız çalışır.
 src/                          arayüz (React + TypeScript)
   terminal/TerminalSession.ts   xterm ↔ PTY ↔ geçmiş bağlayıcısı, OSC durum makinesi
   store/useStore.ts             gruplar, sekmeler, ayarlar; oturum kayıt defteri
+  store/useAgents.ts            "Sessions" bölümü: hangi sekmede hangi AI aracı açık
   components/                   kenar çubuğu, sekmeler, geçmiş, favoriler, ayarlar
   lib/contrast.ts               palet okunabilirlik süzgeci (WCAG karşıtlık)
   lib/labels.ts                 sekme adı / kabuk kodu / ikincil satır mantığı
@@ -234,6 +235,8 @@ src/                          arayüz (React + TypeScript)
   lib/panes.ts                  bölme ızgarası ve görünüm kipi mantığı
   lib/links.ts                  çıktıda bağlantı bulma, hücre indeksi eşlemesi
   lib/suggest.ts                komut önerisi sıralaması ve kabul dizisi
+  lib/agents.ts                 AI araçları: komuttan tanıma, sürdürme komutu
+  lib/agentSessions.ts          bir session hangi grupta, hangi sırada, hangi sekmede
 src-tauri/
   src/pty.rs                    ConPTY oturumları, çıktı toplama
   src/history.rs                komut geçmişi deposu (JSONL günlük)
@@ -241,6 +244,8 @@ src-tauri/
   src/transfer.rs               içe/dışa aktarım, yol taşınabilirliği
   src/store.rs                  settings/workspace kalıcılığı (atomik yazma)
   src/shells.rs                 kurulu kabukların tespiti
+  src/agents.rs                 Claude, Codex, Gemini, Grok, Qwen kayıtlarının okuyucuları
+  src/procs.rs                  ön plandaki süreçler: ad, komut satırı, klasör
   shell-integration/            PowerShell / bash / cmd betikleri
 scripts/                        MSVC ortamı, dev, build, test sarmalayıcıları
 ```

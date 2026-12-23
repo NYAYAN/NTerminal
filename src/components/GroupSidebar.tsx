@@ -17,6 +17,7 @@ import { portLabel } from "../lib/serverLinks";
 import { readableAccent } from "../lib/themes";
 import { sessions, useStore } from "../store/useStore";
 import type { Group, TabState } from "../types";
+import { AgentSessions } from "./AgentSessions";
 import { ContextMenu, useContextMenu, type MenuEntry } from "./ContextMenu";
 import { GroupColorPicker } from "./GroupColorPicker";
 import { groupMenu } from "./groupMenu";
@@ -643,6 +644,9 @@ export function GroupSidebar() {
           );
         })}
       </div>
+
+      {/* Kokpit'te sütunun başlığı zaten grubun adı. */}
+      <AgentSessions showGroup={!kokpit} />
 
       <div
         className="sidebar-resize"

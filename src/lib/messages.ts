@@ -926,6 +926,79 @@ export const MESSAGES = {
   "group.clearColor": ["Rengi kaldır", "Clear color"],
   "group.delete": ["Grubu sil", "Delete group"],
 
+  // ---------------------------------------------------------------- sessions
+  // Bölümün adı ve "session" bilerek çevrilmiyor: "oturum" bu uygulamada
+  // TERMİNAL oturumu demek (Ayarlar › Oturum), aynı söz iki şeyi anlatırdı.
+  "agents.heading": ["Sessions", "Sessions"],
+  "agents.menuTitle": ["Sessions menüsü", "Sessions menu"],
+  "agents.toolsLabel": ["Listelenen araç", "Listed tool"],
+  "agents.recent": ["Son çalıştırılanlar", "Recently run"],
+  "agents.all": ["Tüm sessionlar", "All sessions"],
+  "agents.more": ["Daha fazla", "Show more"],
+  "agents.less": ["Daha az", "Show less"],
+  "agents.newSession": ["Yeni {tool} session", "New {tool} session"],
+  "agents.newGroup": ["Yeni session grubu", "New session group"],
+  "agents.newGroupEntry": ["Yeni grup…", "New group…"],
+  "agents.leaveGroup": ["Gruptan çıkar", "Remove from group"],
+  "agents.groupEmpty": ["Sessionları buraya sürükleyin", "Drag sessions here"],
+  "agents.untitled": ["Adsız session", "Untitled session"],
+  "agents.resume": ["Sürdür", "Resume"],
+  "agents.goToTab": ["Açık olduğu sekmeye git", "Go to its tab"],
+  "agents.openInApp": ["{tool} uygulamasında aç", "Open in the {tool} app"],
+  "agents.appFailed": [
+    "{tool} uygulaması açılamadı. Kurulu olduğundan emin olun.",
+    "Could not open the {tool} app. Make sure it is installed.",
+  ],
+  "agents.rename": ["Adı değiştir", "Rename"],
+  "agents.namePlaceholder": ["Session adı", "Session name"],
+  "agents.showApp": [
+    "Masaüstü ve IDE sessionlarını göster",
+    "Show desktop and IDE sessions",
+  ],
+  "agents.hiddenApp.one": [
+    "Masaüstü uygulamasında ya da IDE'de açılmış {n} session gizli.",
+    "{n} session opened in the desktop app or an IDE is hidden.",
+  ],
+  "agents.hiddenApp.other": [
+    "Masaüstü uygulamasında ya da IDE'de açılmış {n} session gizli.",
+    "{n} sessions opened in the desktop app or an IDE are hidden.",
+  ],
+  "agents.show": ["Göster", "Show"],
+  "agents.emptyTool": [
+    "Bu projede henüz {tool} session yok.",
+    "No {tool} sessions in this project yet.",
+  ],
+  "agents.empty": [
+    "Bir sekmede claude, codex, gemini, grok ya da qwen çalıştırınca sessionları burada listelenir.",
+    "Run claude, codex, gemini, grok or qwen in a tab and its sessions are listed here.",
+  ],
+  "agents.openHere": ["Bir sekmede açık", "Open in a tab"],
+  "agents.openThere": ["Başka bir yerde açık", "Open somewhere else"],
+  "agents.openThereApp": ["{tool} uygulamasında açık", "Already open in the {tool} app"],
+  "agents.toolTitle": ["Aracın verdiği ad: {title}", "Title from the tool: {title}"],
+  "agents.created": ["Açılış: {when}", "Started: {when}"],
+  "agents.lastRun": ["Son kullanım: {when}", "Last used: {when}"],
+  "agents.openElsewhereTitle": ["Session başka bir yerde açık", "Session is open elsewhere"],
+  "agents.openElsewhere": [
+    "Bu session başka bir terminalde ya da uygulamada açık. Aynı session iki yerde birden sürdürülürse mesajlar birbirine karışır.",
+    "This session is open in another terminal or app. Resuming the same session in two places mixes up its messages.",
+  ],
+  "agents.openInTabTitle": ["Session bir sekmede açık", "Session is open in a tab"],
+  "agents.openInTab": [
+    "Aynı session uygulamada da sürdürülürse mesajlar birbirine karışır. Önce sekmedekini kapatmak daha güvenli.",
+    "Resuming the same session in the app as well mixes up its messages. It is safer to close the one in the tab first.",
+  ],
+  "agents.openAnyway": ["Yine de aç", "Open anyway"],
+  "agents.folderMissing": [
+    "Session açılamadı, klasörü artık yok: {path}",
+    "Could not open the session, its folder no longer exists: {path}",
+  ],
+  "agents.deleteGroupTitle": ["Session grubunu sil", "Delete session group"],
+  "agents.deleteGroupMessage": [
+    "\"{name}\" grubu silinecek. İçindeki sessionlar silinmez, gruptan çıkar.",
+    "The \"{name}\" group will be deleted. Its sessions are kept and leave the group.",
+  ],
+
   // ------------------------------------------------------------------- panel
   "panel.close": ["Paneli kapat", "Close panel"],
 

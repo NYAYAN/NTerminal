@@ -1959,6 +1959,8 @@ dependencies = [
  "base64 0.23.1",
  "dirs",
  "libc",
+ "objc2-app-kit",
+ "objc2-foundation",
  "parking_lot 0.13.0",
  "portable-pty",
  "regex",

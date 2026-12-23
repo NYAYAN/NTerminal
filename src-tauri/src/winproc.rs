@@ -5,15 +5,37 @@
 //! Yerine kabugun torunlarinin EN DERINDEKI aliniyor: `git pull` -> git.exe ->
 //! sh.exe -> vim.exe zincirinde vim.
 //!
-//! Dosya yalnizca standart kitapliga dayaniyor: mac'te Windows hedefine gore
-//! tek basina denetlenebilsin (`rustc --target x86_64-pc-windows-msvc`).
-//! Uygulamanin tamami orada derlenemiyor - Tauri'nin kaynak derleyicisi
-//! (`llvm-rc`) gerekiyor.
+//! Dosya standart kitaplik ve `procs::Proc` disinda bir seye dayanmiyor: mac'te
+//! Windows hedefine gore tek basina denetlenebilsin (`rustc --target
+//! x86_64-pc-windows-msvc`). Uygulamanin tamami orada derlenemiyor - Tauri'nin
+//! kaynak derleyicisi (`llvm-rc`) gerekiyor.
+
+#[cfg(windows)]
+use crate::procs::Proc;
 
 /// Kabugun en derin torununun adi (`vim.exe`). Torun yoksa (istem) None.
 #[cfg(windows)]
 pub fn deepest_descendant(shell: u32) -> Option<String> {
     deepest(&ffi::snapshot()?, shell)
+}
+
+/// Kabugun butun torunlari, ustten alta (bkz. `PtyManager::foreground_procs`).
+#[cfg(windows)]
+pub fn descendants_of(shell: u32) -> Vec<Proc> {
+    let procs = ffi::snapshot().unwrap_or_default();
+    levels(&procs, shell).into_iter().flatten().map(proc).collect()
+}
+
+/// Sistemdeki butun surecler.
+#[cfg(windows)]
+pub fn all() -> Vec<Proc> {
+    ffi::snapshot().unwrap_or_default().iter().map(proc).collect()
+}
+
+/// Toolhelp32 baslangic zamanini vermiyor.
+#[cfg(windows)]
+fn proc((pid, _, name): &(u32, u32, String)) -> Proc {
+    Proc { pid: *pid, name: name.clone(), started_at: None, order: 0 }
 }
 
 /// Konsolun kendi surecleri: ConPTY'nin ana makinesi kabugun cocugu
@@ -23,13 +45,20 @@ const CONSOLE_HOSTS: [&str; 2] = ["conhost.exe", "openconsole.exe"];
 /// Saf kisim: `(pid, ebeveyn, ad)` listesinde kokun en derin torunu.
 ///
 /// Ayni derinlikte birden cok surec varsa buyuk pid; sonuc kararli olmali.
+pub(crate) fn deepest(procs: &[(u32, u32, String)], root: u32) -> Option<String> {
+    let last = levels(procs, root).pop()?;
+    last.into_iter().max_by_key(|(pid, _, _)| *pid).map(|(_, _, name)| name.clone())
+}
+
+/// Kokun torunlari, derinlik derinlik.
+///
 /// Pid'ler yeniden kullanildigi icin ebeveyn zinciri dongu kurabiliyor (olmus
 /// bir ebeveynin pid'i baska bir surece verilmis); gezilen pid bir daha
 /// gezilmiyor. Konsol ana makinesi ve altindakiler atlaniyor.
-pub(crate) fn deepest(procs: &[(u32, u32, String)], root: u32) -> Option<String> {
+pub(crate) fn levels(procs: &[(u32, u32, String)], root: u32) -> Vec<Vec<&(u32, u32, String)>> {
     let mut seen = std::collections::HashSet::from([root]);
     let mut level = vec![root];
-    let mut best: Option<&(u32, u32, String)> = None;
+    let mut out = Vec::new();
     loop {
         let next: Vec<&(u32, u32, String)> = procs
             .iter()
@@ -40,12 +69,11 @@ pub(crate) fn deepest(procs: &[(u32, u32, String)], root: u32) -> Option<String>
             })
             .collect();
         if next.is_empty() {
-            break;
+            return out;
         }
-        best = next.iter().copied().max_by_key(|(pid, _, _)| *pid);
         level = next.iter().map(|(pid, _, _)| *pid).collect();
+        out.push(next);
     }
-    best.map(|(_, _, name)| name.clone())
 }
 
 #[cfg(windows)]

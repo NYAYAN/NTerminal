@@ -382,6 +382,16 @@ export function PencilIcon(props: IconProps) {
   );
 }
 
+/** Masaüstü uygulamasında aç: kutudan dışarı çıkan ok. */
+export function OpenAppIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M6.6 3.4 H4.4 A1.8 1.8 0 0 0 2.6 5.2 V11.6 A1.8 1.8 0 0 0 4.4 13.4 H10.8 A1.8 1.8 0 0 0 12.6 11.6 V9.4" />
+      <path d="M9.6 2.6 H13.4 V6.4 M13.2 2.8 L7.6 8.4" />
+    </Svg>
+  );
+}
+
 /** İleri al: `UndoIcon`un aynası. */
 export function RedoIcon(props: IconProps) {
   return (

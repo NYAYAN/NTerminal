@@ -1,5 +1,6 @@
 //! NTerminal - Tauri komut yuzeyi ve uygulama durumu.
 
+mod agents;
 mod favorites;
 mod files;
 mod git;
@@ -10,6 +11,7 @@ mod nodever;
 mod osinfo;
 mod paths;
 mod platform;
+mod procs;
 pub mod pty;
 mod search;
 mod session_end;
@@ -311,6 +313,71 @@ async fn pty_foreground(state: State<'_, AppState>, id: String) -> CmdResult<pty
 #[tauri::command]
 fn pty_list(state: State<AppState>) -> Vec<String> {
     state.pty.list()
+}
+
+// -------------------------------------------- AI araclarinin oturumlari
+
+/// AI araclarinin diskteki oturumlari ve verilen klasorlerin proje anahtarlari
+/// ("Sessions" bolumu, bkz. `agents`). `since` ile ayniysa `None`.
+///
+/// `async` + `spawn_blocking`: yuzlerce dosyanin damgasi ve degisenlerin iki
+/// ucu okunuyor; ana is parcaciginda pencereyi dondururdu.
+#[tauri::command]
+async fn agent_sessions(
+    folders: Vec<String>,
+    since: Option<String>,
+) -> CmdResult<Option<agents::AgentScan>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        agents::scan(&agents::Roots::from_env()?, &folders, since.as_deref())
+    })
+    .await
+    .map_err(fail)
+}
+
+/// Verilen sekmelerde calisan AI araclari ve acik oturumlari.
+///
+/// `async`: surec listesi ve birkac kucuk dosya; ana is parcaciginda degil
+/// (bkz. `pty_foreground`).
+#[tauri::command]
+async fn agent_running(
+    state: State<'_, AppState>,
+    tab_ids: Vec<String>,
+) -> CmdResult<Vec<agents::Running>> {
+    let Some(roots) = agents::Roots::from_env() else {
+        return Ok(Vec::new());
+    };
+    Ok(tab_ids
+        .iter()
+        .filter_map(|id| {
+            agents::running(&roots, id, &state.pty.foreground_procs(id), &agents::LiveDetails)
+        })
+        .collect())
+}
+
+/// Masaustu uygulamasi kurulu olan araclar: "uygulamada ac" yalnizca onlarda.
+#[tauri::command]
+async fn agent_apps() -> CmdResult<Vec<agents::Tool>> {
+    tauri::async_runtime::spawn_blocking(agents::apps).await.map_err(fail)
+}
+
+/// Session'i aracin masaustu uygulamasinda acar.
+#[tauri::command]
+async fn agent_open_app(tool: agents::Tool, id: String) -> CmdResult<()> {
+    tauri::async_runtime::spawn_blocking(move || agents::open_in_app(tool, &id))
+        .await
+        .map_err(fail)?
+        .map_err(fail)
+}
+
+/// Kullanicinin session adlari, gruplari ve baglari; yoksa `None`.
+#[tauri::command]
+fn agent_meta_load(state: State<AppState>) -> Option<serde_json::Value> {
+    agents::load_meta(&state.paths)
+}
+
+#[tauri::command]
+fn agent_meta_save(state: State<AppState>, meta: serde_json::Value) -> CmdResult<()> {
+    agents::save_meta(&state.paths, &meta).map_err(fail)
 }
 
 // ------------------------------------------------------------ scrollback
@@ -1474,6 +1541,12 @@ pub fn run() {
             pty_alive,
             pty_pid,
             pty_list,
+            agent_sessions,
+            agent_running,
+            agent_apps,
+            agent_open_app,
+            agent_meta_load,
+            agent_meta_save,
             scrollback_save,
             scrollback_load,
             scrollback_delete,

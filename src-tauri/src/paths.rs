@@ -60,6 +60,11 @@ impl DataPaths {
         self.root.join("favorites.json")
     }
 
+    /// "Sessions" bölümünün adları, grupları ve bağları (`agents::save_meta`).
+    pub fn agent_sessions_file(&self) -> PathBuf {
+        self.root.join("agent-sessions.json")
+    }
+
     pub fn scrollback_dir(&self) -> PathBuf {
         self.root.join("scrollback")
     }

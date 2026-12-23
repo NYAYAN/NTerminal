@@ -9,6 +9,7 @@ import { isLocked, visibleGroups } from "../lib/tabs";
 import { readableAccent } from "../lib/themes";
 import { sessions, useStore } from "../store/useStore";
 import type { Group, TabState } from "../types";
+import { AgentSessions } from "./AgentSessions";
 import { ContextMenu, useContextMenu, type MenuEntry } from "./ContextMenu";
 import { GroupColorPicker } from "./GroupColorPicker";
 import { groupMenu } from "./groupMenu";
@@ -627,6 +628,10 @@ export function GroupRail() {
           {expanded && <span className="grail-name">{t("menu.newGroup")}</span>}
         </button>
       </div>
+
+      {/* Sekme ağacı açıkken kenar çubuğu çizilmiyor; bölüm sekmelerle birlikte
+          buraya geliyor. */}
+      {tree && <AgentSessions showGroup />}
 
       <div className="grail-tools">
         <button

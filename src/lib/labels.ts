@@ -80,6 +80,16 @@ export function commandProgram(command: string | null | undefined): string | nul
   return null;
 }
 
+/**
+ * Zincirin çalıştırdığı bütün programlar, sırayla: `cd proje && codex resume`
+ * → `cd`, `codex`. AI aracını tanıyan `lib/agents.ts` de buradan okuyor.
+ */
+export function commandPrograms(command: string): SegmentProgram[] {
+  return commandSegments(command)
+    .map(segmentProgram)
+    .filter((program) => program !== null);
+}
+
 /** Komut zincirinin halkaları: `&&`, `||`, `;`, `|`, `&`. */
 function commandSegments(command: string): string[] {
   return command.split(/&&|\|\||[;|&]/);
@@ -89,9 +99,9 @@ function commandSegments(command: string): string[] {
 const WRAPPERS = new Set(["env", "command", "exec", "nohup", "time", "caffeinate"]);
 
 /** Paketi indirip çalıştıranlar: `npx @anthropic-ai/claude-code`. */
-const RUNNERS = new Set(["npx", "bunx", "pnpx"]);
+export const RUNNERS = new Set(["npx", "bunx", "pnpx"]);
 
-interface SegmentProgram {
+export interface SegmentProgram {
   /** Yolu ve uzantısı düşmüş ad: `~/.local/bin/claude`, `claude.cmd` → `claude`. */
   name: string;
   /** Adın ardından gelen sözcükler. */
