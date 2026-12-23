@@ -556,9 +556,10 @@ export function BackupPanel() {
                       id="imScrollback"
                       type="checkbox"
                       checked={importOptions.scrollback}
-                      onChange={(e) =>
-                        setImportOptions((p) => ({ ...p, scrollback: e.target.checked }))
-                      }
+                      onChange={(e) => {
+                        const scrollback = e.target.checked;
+                        setImportOptions((p) => ({ ...p, scrollback }));
+                      }}
                     />
                     <label htmlFor="imScrollback">{t("transfer.restoreScrollback")}</label>
                   </div>

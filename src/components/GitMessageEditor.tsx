@@ -126,7 +126,12 @@ export function GitMessageEditor({ tabId, path, typography }: GitMessageEditorPr
         readOnly={!parts || busy}
         value={parts?.body ?? ""}
         style={typography}
-        onChange={(e) => setParts((prev) => (prev ? { ...prev, body: e.target.value } : prev))}
+        onChange={(e) => {
+          // Değer güncelleyicinin DIŞINDA okunuyor: React onu sonra çalıştırabiliyor.
+          // Odak o arada verilirse alan eski metne dönüyor, yazılan kayboluyordu.
+          const body = e.target.value;
+          setParts((prev) => (prev ? { ...prev, body } : prev));
+        }}
         onKeyDown={onKeyDown}
       />
       {help && <pre className="git-edit-help">{help}</pre>}

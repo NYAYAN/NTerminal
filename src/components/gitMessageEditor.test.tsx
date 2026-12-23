@@ -80,9 +80,7 @@ describe("git mesaj düzenleyicisi", () => {
     const { container } = render(<GitMessageEditor tabId={TAB} path={YOL} typography={yaziTipi} />);
     await waitFor(() => expect(alan(container).value).not.toBe(""));
     fireEvent.change(alan(container), { target: { value: "Özellik dalı birleştirildi" } });
-    // CI'de (2026-11-27, 0.4.14 koşusu) tıklama yeni metin çizilmeden gitti ve
-    // dosyaya ESKİ mesaj yazıldı; yerelde 5/5 geçiyordu. Düğme, son çizimdeki
-    // `parts`ı görüyor: önce düzenlemenin ekrana yansıdığını bekle.
+    // Düğme son çizimdeki `parts`ı görüyor: önce düzenlemenin ekrana yansıdığını bekle.
     await waitFor(() => expect(alan(container).value).toBe("Özellik dalı birleştirildi"));
     fireEvent.click(dugme(container, "Onayla"));
     await waitFor(() => expect(finishEdit).toHaveBeenCalledWith("ok"));
@@ -92,6 +90,26 @@ describe("git mesaj düzenleyicisi", () => {
       MERGE_MSG,
       expect.stringMatching(/^Özellik dalı birleştirildi\n\n# Please enter/),
     );
+  });
+
+  it("mesaj çizilir çizilmez yazılan metin kaybolmuyor", async () => {
+    // Yukarıdaki test CI'de iki kez bundan düştü (2026-11-27, 12-21), yerelde hiç:
+    // mesaj çizilmiş ama odak daha verilmemişken yazılan metin, odakla birlikte
+    // eski mesaja dönüyor ve dosyaya git'in kendi metni gidiyordu. Gözlemci tam o
+    // anda, çizimin hemen ardından çalışıyor.
+    const { container } = render(<GitMessageEditor tabId={TAB} path={YOL} typography={yaziTipi} />);
+    await new Promise<void>((yazildi) => {
+      const gozlemci = new MutationObserver(() => {
+        if (alan(container).value === "") return;
+        gozlemci.disconnect();
+        expect(document.activeElement, "odak çoktan verilmiş, bu test o anı sınamıyor").not.toBe(alan(container));
+        fireEvent.change(alan(container), { target: { value: "Özellik dalı birleştirildi" } });
+        yazildi();
+      });
+      gozlemci.observe(container, { subtree: true, childList: true, attributes: true, characterData: true });
+    });
+    await waitFor(() => expect(document.activeElement).toBe(alan(container)));
+    expect(alan(container).value).toBe("Özellik dalı birleştirildi");
   });
 
   it("klavyeyle onay ve Esc ile bırakma", async () => {
