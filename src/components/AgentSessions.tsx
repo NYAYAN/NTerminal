@@ -1,10 +1,11 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useMemo, useState } from "react";
 
 import {
   addSessionGroup,
   putInGroup,
   removeSessionGroup,
   renameSession,
+  setFolder,
   setTool,
   updateSessionGroup,
   type SessionGroup,
@@ -22,16 +23,31 @@ import {
   splitByGroup,
   toolCounts,
 } from "../lib/agentSessions";
-import { baseName, formatAgo, formatFullDate } from "../lib/format";
-import { tp, useT, type Translate } from "../lib/i18n";
-import { api } from "../lib/ipc";
+import { baseName, formatAgo } from "../lib/format";
+import { tp, useT } from "../lib/i18n";
 import { groupLabel } from "../lib/labels";
+import { pickFolder } from "../lib/pickFolder";
 import { useAgents } from "../store/useAgents";
 import { newId, useStore } from "../store/useStore";
-import type { AgentSession, AgentTool, Group } from "../types";
+import type { AgentSession, Group } from "../types";
 import { ContextMenu, useContextMenu, type MenuEntry } from "./ContextMenu";
-import { focusWorkArea } from "./focusWorkArea";
-import { ChevronIcon, ClaudeIcon, CopyIcon, OpenAppIcon, PencilIcon, PlusIcon } from "./Icons";
+import {
+  ChevronIcon,
+  CopyIcon,
+  FolderIcon,
+  OpenAppIcon,
+  PencilIcon,
+  PlusIcon,
+} from "./Icons";
+import {
+  copyCommand,
+  copyLabel,
+  RenameInput,
+  sessionMenu,
+  sessionTooltip,
+  ToolMark,
+  useMinuteTick,
+} from "./sessionShared";
 
 /** Uzun listede bir seferde çizilen satır; Codex kayıtlarını hiç silmiyor. */
 const LIST_STEP = 100;
@@ -80,7 +96,7 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
   const meta = useAgents((s) => s.meta);
   const runs = useAgents((s) => s.runs);
   const apps = useAgents((s) => s.apps);
-  const { changeMeta, open, openInApp, start } = useAgents.getState();
+  const { changeMeta, open, openInApp, refresh, start } = useAgents.getState();
   const folders = useStore((s) => folderSignature(s.groups));
   const groupName = useStore((s) => {
     const group = s.groups.find((g) => g.id === groupId);
@@ -99,10 +115,10 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
   const all = useMemo(() => {
     const sessions = scan?.sessions ?? [];
     const known = new Map((scan?.folders ?? []).map((folder) => [folder.path, folder]));
-    const projects = groupProjects(useStore.getState().groups, known, sessions, meta.links);
+    const projects = groupProjects(useStore.getState().groups, known, sessions, meta.links, meta.folders);
     return sessionsOfGroup(groupId, sessions, projects, meta.links);
     // `folders`: `groups`un listeyi ilgilendiren kısmı (bkz. `folderSignature`).
-  }, [scan, meta.links, folders, groupId]);
+  }, [scan, meta.links, meta.folders, folders, groupId]);
 
   const running = new Map<AgentKey, number>();
   for (const run of Object.values(runs)) {
@@ -133,6 +149,25 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
     setEditing(group.id);
   };
 
+  const mainFolder = meta.folders[groupId] ?? null;
+  const folderLabel = mainFolder
+    ? t("agents.folderChosen", { path: mainFolder })
+    : t("agents.pickFolder");
+
+  const chooseFolder = async () => {
+    const group = useStore.getState().groups.find((g) => g.id === groupId);
+    const tab = group?.tabs.find((item) => item.id === group.activeTabId);
+    try {
+      const path = await pickFolder(t, mainFolder ?? group?.defaultCwd ?? tab?.cwd ?? null);
+      if (!path) return;
+      changeMeta((m) => ({ ...setFolder(m, groupId, path), open: true }));
+      // Klasörün anahtarını arka uç veriyor.
+      await refresh();
+    } catch {
+      useStore.getState().toast(t("agents.pickFailed"), "err");
+    }
+  };
+
   const deleteGroup = async (group: SessionGroup) => {
     const ok = await useStore.getState().askConfirm({
       title: t("agents.deleteGroupTitle"),
@@ -143,21 +178,7 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
     if (ok) changeMeta((m) => removeSessionGroup(m, group.id));
   };
 
-  const copy = (command: string) => {
-    const { toast } = useStore.getState();
-    void navigator.clipboard.writeText(command).then(
-      () => toast(t("agents.copied", { command }), "ok"),
-      () => toast(t("common.clipboardFailed"), "err"),
-    );
-    // Odak satırda kalsaydı yapıştırdıktan sonraki Enter terminale değil satıra
-    // gider, session'ı yeni bir sekmede açardı. Menü kapanırken odağı satıra
-    // geri veriyor; bu yüzden ondan SONRA.
-    window.setTimeout(focusWorkArea);
-  };
-
-  /** Kopyalanacak komutun adı: kimliksiz hâli (`/resume`, `claude --resume`). */
-  const copyLabel = (command: string) =>
-    t("agents.copyCommand", { command: command.slice(0, command.lastIndexOf(" ")) });
+  const copy = (command: string) => copyCommand(t, command);
 
   // ------------------------------------------------------------------ menüler
 
@@ -173,6 +194,17 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
       : []),
     { kind: "item", label: t("agents.newGroup"), run: () => addGroup() },
     { kind: "separator" },
+    { kind: "item", label: t("agents.pickFolder"), run: () => void chooseFolder() },
+    ...(mainFolder
+      ? [
+          {
+            kind: "item" as const,
+            label: t("agents.clearFolder"),
+            run: () => changeMeta((m) => setFolder(m, groupId, null)),
+          },
+        ]
+      : []),
+    { kind: "separator" },
     {
       kind: "check",
       label: t("agents.showApp"),
@@ -187,71 +219,21 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
     { kind: "item", label: t("group.delete"), danger: true, run: () => void deleteGroup(group) },
   ];
 
-  const sessionMenu = (session: AgentSession, rowId: RowId): MenuEntry[] => {
+  const menuOf = (session: AgentSession, rowId: RowId): MenuEntry[] => {
     const key = agentKey(session);
-    const member = sessionGroups.find((group) => group.id === meta.members[key]);
-    return [
-      {
-        kind: "item",
-        label: t(running.has(key) ? "agents.goToTab" : "agents.resume"),
-        run: () => void open(session, groupId),
-      },
-      ...(apps.includes(session.tool)
-        ? [
-            {
-              kind: "item" as const,
-              label: t("agents.openInApp", { tool: AGENT_TOOLS[session.tool].name }),
-              run: () => void openInApp(session),
-            },
-          ]
-        : []),
-      { kind: "separator" },
-      { kind: "item", label: t("menu.rename"), run: () => setEditing(rowId) },
-      ...(meta.names[key]
-        ? [
-            {
-              kind: "item" as const,
-              label: t("menu.resetName"),
-              run: () => changeMeta((m) => renameSession(m, key, "")),
-            },
-          ]
-        : []),
-      {
-        kind: "submenu",
-        label: t("menu.moveToGroup"),
-        entries: [
-          ...sessionGroups.map((group) => ({
-            kind: "check" as const,
-            label: group.name,
-            checked: group === member,
-            run: () => changeMeta((m) => putInGroup(m, key, group.id)),
-          })),
-          ...(member
-            ? [
-                {
-                  kind: "item" as const,
-                  label: t("agents.leaveGroup"),
-                  run: () => changeMeta((m) => putInGroup(m, key, null)),
-                },
-              ]
-            : []),
-          ...(sessionGroups.length > 0 ? [{ kind: "separator" as const }] : []),
-          { kind: "item", label: t("agents.newGroupEntry"), run: () => addGroup(key) },
-        ],
-      },
-      { kind: "separator" },
-      ...copyCommands(session).map((command) => ({
-        kind: "item" as const,
-        label: copyLabel(command),
-        run: () => copy(command),
-      })),
-      {
-        kind: "item",
-        label: t("common.revealFolder"),
-        disabled: session.missing,
-        run: () => void api.revealInExplorer(session.cwd).catch(() => {}),
-      },
-    ];
+    return sessionMenu(t, session, {
+      here: running.has(key),
+      hasApp: apps.includes(session.tool),
+      renamed: !!meta.names[key],
+      groups: sessionGroups,
+      member: meta.members[key] ?? null,
+      open: () => void open(session, groupId),
+      openInApp: () => void openInApp(session),
+      rename: () => setEditing(rowId),
+      resetName: () => changeMeta((m) => renameSession(m, key, "")),
+      move: (id) => changeMeta((m) => putInGroup(m, key, id)),
+      moveToNew: () => addGroup(key),
+    });
   };
 
   // ----------------------------------------------------------- sürükle-bırak
@@ -296,13 +278,13 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
         editing={editing === rowId}
         onOpen={() => void open(session, groupId)}
         onOpenApp={apps.includes(session.tool) ? () => void openInApp(session) : null}
-        copy={command ? { label: copyLabel(command), run: () => copy(command) } : null}
+        copy={command ? { label: copyLabel(t, command), run: () => copy(command) } : null}
         onEdit={() => setEditing(rowId)}
         onRename={(name) => {
           setEditing(null);
           if (name !== null) changeMeta((m) => renameSession(m, key, name));
         }}
-        onMenu={(e) => menu.open(e, sessionMenu(session, rowId))}
+        onMenu={(e) => menu.open(e, menuOf(session, rowId))}
         onDragStart={() => setDragKey(key)}
       />
     );
@@ -339,6 +321,15 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
           <ChevronIcon open={meta.open} size={12} />
           <span className="agents-title">{t("agents.heading")}</span>
           {showGroup && <span className="agents-project">{groupName}</span>}
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          title={folderLabel}
+          aria-label={folderLabel}
+          onClick={() => void chooseFolder()}
+        >
+          <FolderIcon size={13} />
         </button>
         <button
           type="button"
@@ -471,6 +462,14 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
                 : t("agents.empty")}
             </p>
           )}
+          {all.length === 0 && !mainFolder && (
+            <p className="agents-hint">
+              {t("agents.pickFolderHint")}{" "}
+              <button type="button" className="agents-link" onClick={() => void chooseFolder()}>
+                {t("agents.pickFolder")}
+              </button>
+            </p>
+          )}
           {hidden > 0 && (
             <p className="agents-hint">
               {tp("agents.hiddenApp", hidden)}{" "}
@@ -522,22 +521,6 @@ function startResize(event: React.MouseEvent<HTMLElement>, save: (height: number
   };
   window.addEventListener("mousemove", move);
   window.addEventListener("mouseup", up);
-}
-
-/** "3 dk önce" yazıları bölüm boşta dururken de ilerlesin. */
-function useMinuteTick() {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (!document.hidden) tick((n) => n + 1);
-    }, 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
-}
-
-function ToolMark({ tool }: { tool: AgentTool }) {
-  if (tool === "claude") return <ClaudeIcon size={14} />;
-  return <span className="agents-mark">{AGENT_TOOLS[tool].badge}</span>;
 }
 
 function SessionRow({
@@ -680,75 +663,5 @@ function SessionRow({
         </>
       )}
     </div>
-  );
-}
-
-function sessionTooltip(
-  t: Translate,
-  session: AgentSession,
-  label: string,
-  lastRun: number,
-  state: string | null,
-): string {
-  return [
-    label,
-    session.title && session.title !== label && t("agents.toolTitle", { title: session.title }),
-    session.branch ? `${session.cwd} (${session.branch})` : session.cwd,
-    t("agents.created", { when: formatFullDate(session.createdAt) }),
-    t("agents.lastRun", { when: formatFullDate(lastRun) }),
-    state,
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
-
-/**
- * Satırın içindeki ad kutusu. `null`: vazgeçildi.
- *
- * Odak ETKİDE veriliyor, `autoFocus` ile değil: kutu sağ tık menüsünden de
- * açılıyor ve menü kapanırken odağı açıldığı satıra geri veriyor; o sırada
- * odaklanmış kutu odağını kaybedip kendini kapatırdı (bkz. `RailRename`).
- */
-function RenameInput({
-  initial,
-  placeholder,
-  onDone,
-}: {
-  initial: string;
-  placeholder: string;
-  onDone: (name: string | null) => void;
-}) {
-  const [draft, setDraft] = useState(initial);
-  const input = useRef<HTMLInputElement>(null);
-  const done = useRef(false);
-  useEffect(() => {
-    input.current?.focus();
-    input.current?.select();
-  }, []);
-
-  // Enter kutuyu kaldırıyor, kaldırılan kutu da `blur` yolluyor: tek sonuç.
-  const finish = (name: string | null) => {
-    if (done.current) return;
-    done.current = true;
-    onDone(name);
-  };
-
-  return (
-    <input
-      ref={input}
-      className="rename-input"
-      placeholder={placeholder}
-      aria-label={placeholder}
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => finish(draft.trim())}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        if (e.key === "Enter") finish(draft.trim());
-        if (e.key === "Escape") finish(null);
-      }}
-      onClick={(e) => e.stopPropagation()}
-      onContextMenu={(e) => e.stopPropagation()}
-    />
   );
 }

@@ -34,6 +34,8 @@ interface AgentsState {
   /** Belge diskten okundu; okunmadan yazılmıyor (gerekçe `persistNow` içinde). */
   loaded: boolean;
   scan: AgentScan | null;
+  /** Son başarılı okumanın zamanı; liste değişmese de ilerliyor. */
+  refreshedAt: number;
   /** Sekme → içinde çalışan araç. */
   runs: Record<string, AgentRun>;
   /** Masaüstü uygulaması kurulu olan araçlar. */
@@ -58,6 +60,7 @@ export const useAgents = create<AgentsState>((set, get) => ({
   meta: emptyMeta(),
   loaded: false,
   scan: null,
+  refreshedAt: 0,
   runs: {},
   apps: [],
 
@@ -74,8 +77,12 @@ export const useAgents = create<AgentsState>((set, get) => ({
       while (rescan) {
         rescan = false;
         const since = get().scan?.revision ?? null;
-        const next = await api.agentSessions(tabFolders(), since).catch(() => null);
-        if (next) set({ scan: next });
+        try {
+          const next = await api.agentSessions(tabFolders(), since);
+          set(next ? { scan: next, refreshedAt: Date.now() } : { refreshedAt: Date.now() });
+        } catch {
+          // Eski liste kalıyor; "Güncellendi" saati de ilerlemiyor.
+        }
       }
       settle();
     })().finally(() => {
@@ -377,7 +384,9 @@ async function tick() {
 
 function tabFolders(): string[] {
   const out = new Set<string>();
+  const chosen = useAgents.getState().meta.folders;
   for (const group of useStore.getState().groups) {
+    if (chosen[group.id]) out.add(chosen[group.id]);
     if (group.defaultCwd) out.add(group.defaultCwd);
     for (const tab of group.tabs) if (tab.cwd) out.add(tab.cwd);
   }
@@ -446,7 +455,11 @@ function findApps() {
 export function startAgents(): () => void {
   void api
     .agentMetaLoad()
-    .then((raw) => useAgents.setState({ meta: sanitizeMeta(raw), loaded: true }))
+    .then((raw) => {
+      useAgents.setState({ meta: sanitizeMeta(raw), loaded: true });
+      // Seçilmiş ana klasörler belgede; ilk tarama onlardan önce başladı.
+      if (Object.keys(useAgents.getState().meta.folders).length > 0) watchFolders();
+    })
     .catch(() => {});
   void useAgents.getState().refresh();
   findApps();

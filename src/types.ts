@@ -889,6 +889,8 @@ export interface AgentSession {
    * da bir terminalde, IDE'de (`elsewhere`; uygulamada da açık olabilir).
    */
   open: "app" | "elsewhere" | null;
+  /** Açık oturum çalışıyor mu, kullanıcıyı mı bekliyor; boşta ya da bilinmiyorsa null. */
+  activity: "busy" | "waiting" | null;
   /** Klasörü artık yok. */
   missing: boolean;
 }

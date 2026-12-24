@@ -77,6 +77,19 @@ pub enum OpenIn {
     Elsewhere,
 }
 
+/// Acik oturumun o anki isi. Bostaki oturum `None`: Claude uygulamasi actigi her
+/// oturumun surecini bosta da yasatiyor, "acik" olmasi bir sey soylemiyor.
+///
+/// Sira onemli: ayni oturum iki surecteyse kullaniciyi bekleyen one geciyor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Activity {
+    /// Yanit yaziyor ya da arac calistiriyor.
+    Busy,
+    /// Kullanicidan yanit ya da izin bekliyor.
+    Waiting,
+}
+
 /// Bir oturumun listede gosterilen hali.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -98,6 +111,8 @@ pub struct AgentSession {
     pub origin: Origin,
     /// Su anda bir surecte aciksa nerede (bkz. `open_sessions`).
     pub open: Option<OpenIn>,
+    /// Yalnizca Claude bildiriyor; otekilerde hep `None`.
+    pub activity: Option<Activity>,
     /// Klasor artik yok (silinmis worktree, tasinmis proje).
     pub missing: bool,
 }
@@ -280,9 +295,11 @@ pub fn scan(roots: &Roots, folders: &[String], since: Option<&str>) -> Option<Ag
                 continue;
             }
             let at = place(&raw.cwd);
+            let now = open.get(&(tool, raw.id.clone())).copied();
             sessions.push(AgentSession {
                 tool,
-                open: open.get(&(tool, raw.id.clone())).copied(),
+                open: now.map(|(at, _)| at),
+                activity: now.and_then(|(_, activity)| activity),
                 id: raw.id,
                 title: raw.title,
                 cwd: raw.cwd,
@@ -1245,7 +1262,7 @@ pub fn running(
         folder_key: details.cwd(pid).map(|dir| path_key(&real_path(&dir))),
     };
     for proc in procs {
-        if let Some((id, _)) = claude_open(&roots.claude, proc) {
+        if let Some((id, ..)) = claude_open(&roots.claude, proc) {
             return Some(done(Tool::Claude, Some(id), proc.pid));
         }
     }
@@ -1309,7 +1326,7 @@ fn tool_by_name(name: &str) -> Option<Tool> {
 /// Baslangici bilinmeyen (Windows) surecte ad denetleniyor.
 ///
 /// Yanindaki `*.key` dosyalarina bakilmiyor.
-fn claude_open(home: &Path, proc: &Proc) -> Option<(String, OpenIn)> {
+fn claude_open(home: &Path, proc: &Proc) -> Option<(String, OpenIn, Option<Activity>)> {
     let row = read_json(&home.join("sessions").join(format!("{}.json", proc.pid)))?;
     if row.get("pid").and_then(Value::as_u64) != Some(u64::from(proc.pid)) {
         return None;
@@ -1320,7 +1337,12 @@ fn claude_open(home: &Path, proc: &Proc) -> Option<(String, OpenIn)> {
     }
     let id = text(&row, "sessionId").filter(|id| valid_id(id))?;
     let desktop = text(&row, "entrypoint") == Some("claude-desktop");
-    Some((id.to_string(), if desktop { OpenIn::App } else { OpenIn::Elsewhere }))
+    let activity = match text(&row, "status") {
+        Some("busy") => Some(Activity::Busy),
+        Some("waiting") => Some(Activity::Waiting),
+        _ => None,
+    };
+    Some((id.to_string(), if desktop { OpenIn::App } else { OpenIn::Elsewhere }, activity))
 }
 
 /// Su anda bir surecte ACIK olan oturumlar (masaustu uygulamasi ve baska
@@ -1329,7 +1351,7 @@ fn claude_open(home: &Path, proc: &Proc) -> Option<(String, OpenIn)> {
 /// Ayni oturumu iki yerde surdurmek mesajlari birbirine karistiriyor (Claude
 /// Code belgesi: iki terminalde surdurulen oturumun kayitlari ic ice yaziliyor).
 /// Arayuz acik bir oturumu ikinci kez acmadan once soruyor.
-fn open_sessions(roots: &Roots) -> HashMap<(Tool, String), OpenIn> {
+fn open_sessions(roots: &Roots) -> HashMap<(Tool, String), (OpenIn, Option<Activity>)> {
     let mut out = HashMap::new();
     let pids: Vec<u32> = entries(&roots.claude.join("sessions"))
         .iter()
@@ -1337,12 +1359,13 @@ fn open_sessions(roots: &Roots) -> HashMap<(Tool, String), OpenIn> {
         .filter_map(|p| stem(p)?.parse().ok())
         .collect();
     for proc in procs::lookup(&pids) {
-        if let Some((id, at)) = claude_open(&roots.claude, &proc) {
+        if let Some((id, at, activity)) = claude_open(&roots.claude, &proc) {
             // Hem uygulamada hem terminalde: soruyu gerektiren terminal.
-            let known = out.entry((Tool::Claude, id)).or_insert(at);
+            let known = out.entry((Tool::Claude, id)).or_insert((at, activity));
             if at == OpenIn::Elsewhere {
-                *known = at;
+                known.0 = at;
             }
+            known.1 = known.1.max(activity);
         }
     }
     let grok = read_json(&roots.grok.join("active_sessions.json"));
@@ -1355,7 +1378,7 @@ fn open_sessions(roots: &Roots) -> HashMap<(Tool, String), OpenIn> {
         .collect();
     for proc in procs::lookup(&pids) {
         out.extend(
-            grok_open(grok.as_ref(), &proc).map(|id| ((Tool::Grok, id), OpenIn::Elsewhere)),
+            grok_open(grok.as_ref(), &proc).map(|id| ((Tool::Grok, id), (OpenIn::Elsewhere, None))),
         );
     }
     out

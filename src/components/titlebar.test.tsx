@@ -379,14 +379,14 @@ describe("görünüm düğmeleri", () => {
     // terminalin o alanı alması gerekiyor. Kokpit'in sekme ağacı açıkken de
     // aynı yoldan çizilmiyor (bkz. `railTree`).
     expect(APP, "kenar çubuğu koşulsuz çiziliyor").toMatch(
-      /\{!sidebarCollapsed && !railTree\(settings\.appearance\) && <GroupSidebar \/>\}/,
+      /!sidebarCollapsed && !railTree\(settings\.appearance\) && <GroupSidebar \/>/,
     );
   });
 
   it("kenar çubuğunun durumu ayarda tutuluyor", () => {
     // Geçici arayüz durumu olsaydı uygulama her açılışta çubuğu geri
     // getirirdi; kullanıcı onu kapattığını hatırlıyor, uygulama da hatırlamalı.
-    expect(APP).toMatch(/patchAppearance\(\{ sidebarCollapsed: !sidebarCollapsed \}\)/);
+    expect(APP).toMatch(/patchAppearance\(\{ sidebarCollapsed: !columnHidden \}\)/);
   });
 
   it("dosya sütunu düğmesi ikinci tıkta kapatıyor", () => {

@@ -245,6 +245,8 @@ export interface ConfirmRequest {
 }
 
 export interface UiState {
+  /** "Tüm sessionlar" paneli, sekme sütununun yerinde. */
+  sessionsOpen: boolean;
   historyOpen: boolean;
   historyScope: HistoryScope;
   panelMode: SidePanelMode;
@@ -1071,6 +1073,7 @@ export const useStore = create<Store>((set, get) => ({
   nodeEnv: null,
   appInputSink: null,
   ui: {
+    sessionsOpen: false,
     historyOpen: false,
     historyScope: "tab",
     panelMode: "history",

@@ -81,6 +81,11 @@ tanınmıyor. Bu araçlardan hiçbiri kullanılmamış bir bilgisayarda bölüm 
   Bir sekmede çalıştırılan session o sekmenin grubuna bağlanır; ötekiler git
   deposuna göre dağılır (`git worktree` ile açılanlar ana depoya sayılır). Aynı
   depoda birden çok grup varsa session, klasörüne en yakın gruba gider.
+- **Ana klasör.** Sekmeler alt klasörlerdeki ayrı depolarda, aracı ise hepsinin
+  üstündeki klasörde çalıştırıyorsanız başlıktaki klasör simgesiyle o klasörü
+  seçin: klasördeki ve altındaki sessionlar gruba gelir, başka bir grubun
+  projesindekiler yerinde kalır. Seçim gruba özeldir, yeni sekmelerin açıldığı
+  yeri değiştirmez; ⋯ menüsünden kaldırılır.
 - **Sıra.** Üstte **Son çalıştırılanlar**: en son kullanılan beş session. *Daha
   fazla* onar onar açar, *Daha az* beşe döner. Altındaki listede en yeni açılan
   session en üsttedir ve yerler değişmez: sürdürmek ya da ad vermek bir sessionı
@@ -803,6 +808,31 @@ Yollar `${HOME}` gibi belirteçlere çevrildiği için başka bir kullanıcı ad
 makinede de çalışır, kabuk konumları (PowerShell 7, Git Bash…) o makinede
 yeniden aranır. Ne değiştiğini uygulamadan önce görebilirsiniz.
 
+### Tüm sessionlar
+
+Soldaki rayda komut geçmişi düğmesinin üstündeki düğme, bütün projelerin
+sessionlarını sekme sütununun yerinde açar. Aynı düğme ya da raydaki bir grup
+sekmelere döndürür. Komut paletinde de var (**Tüm sessionlar**).
+
+- **Açmak.** Tek tık yalnızca seçer. Çift tık, Enter ya da satırdaki terminal
+  düğmesi sessionı projesinin grubunda, grubu yoksa etkin grupta sürdürür; yanındaki
+  düğme Claude ya da Codex uygulamasında açar.
+- **Kopyalamak ve ad vermek.** Aynı satırdaki kopyala düğmesi `/resume <kimlik>`
+  komutunu panoya alır, kalem sessionın adını değiştirir.
+- **Durum.** Yeşil nokta "çalışıyor", turuncu "sizi bekliyor" demek; kapalı klasörün
+  başlığında da görünür. Yalnızca Claude Code bildiriyor.
+- **Klasörler.** Sağ tıkla favoriye ekleme, gizleme, ad verme ve session grubu açma.
+  Yıldız düğmesi yalnızca favorileri gösterir, yanındaki düğme hepsini daraltıp
+  genişletir. Gizlenenler ⋯ menüsünden geri getirilir.
+- **Son çalıştırılanlar** üstte sabit durur: beş session, *Daha fazla* beşer açar,
+  *Grupla* klasörlerine toplar.
+- **Arama** session adında, klasörde ve git dalında; "cetele" yazınca "Çetele" de
+  bulunur.
+
+Masaüstü ve IDE sessionları burada görünür; ⋯ menüsünden gizlenebilir. Verilen adlar
+ve session grupları sekmelerin altındaki bölümle ortaktır. Panel sağ kenarından
+boyutlanır.
+
 ## Kabuk entegrasyonu
 
 Komut geçmişinin doğru olması için uygulamanın *hangi komutun çalıştığını, ne
@@ -947,7 +977,7 @@ Varsayılan konum `%APPDATA%\NTerminal`:
 | `workspace.json` | Gruplar (favori işareti dahil), sekmeler, kilit durumu, çalışma dizinleri |
 | `history.jsonl` | Komut geçmişi (append-only günlük) |
 | `favorites.json` | Favori komutlar |
-| `agent-sessions.json` | Sessions bölümündeki adlar, session grupları ve hangi sessionın hangi grupta çalıştırıldığı |
+| `agent-sessions.json` | Sessions bölümündeki adlar, session grupları, seçilen ana klasörler ve hangi sessionın hangi grupta çalıştırıldığı |
 | `scrollback/<sekme>.ansi` | Sekme başına kaydedilmiş ekran çıktısı |
 | `shell-integration/` | Kabuğa yüklenen betikler |
 

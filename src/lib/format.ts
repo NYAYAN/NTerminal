@@ -50,6 +50,23 @@ export function formatAgo(ms: number, now: number = Date.now()): string {
   return t("unit.agoYear", { n: Math.floor(days / 365) });
 }
 
+/** Dar satırlar için: "6 dk", "4 g", bir haftadan eskisi tarih (30.11.26). */
+export function formatShortAgo(ms: number, now: number = Date.now()): string {
+  if (!ms) return "";
+  const min = Math.floor(Math.max(0, now - ms) / 60_000);
+  if (min < 1) return t("unit.shortNow");
+  if (min < 60) return t("unit.shortMin", { n: min });
+  const hours = Math.floor(min / 60);
+  if (hours < 24) return t("unit.shortHour", { n: hours });
+  const days = Math.floor(hours / 24);
+  if (days < 7) return t("unit.shortDay", { n: days });
+  return new Date(ms).toLocaleDateString(localeTag(), {
+    day: "2-digit",
+    month: "2-digit",
+    year: "2-digit",
+  });
+}
+
 export function formatFullDate(ms: number): string {
   if (!ms) return "";
   return new Date(ms).toLocaleString(localeTag());

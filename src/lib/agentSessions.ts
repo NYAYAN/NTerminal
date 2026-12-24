@@ -14,6 +14,8 @@ import { agentKey, type AgentKey } from "./agents";
 export interface GroupProject {
   id: string;
   folders: { folderKey: string; rootKey: string; weight: number }[];
+  /** Kullanıcının seçtiği ana klasörün anahtarı. */
+  chosen: string | null;
 }
 
 /** Klasörün ne kadar güvenilir bir işaret olduğu. */
@@ -24,6 +26,8 @@ const WEIGHT = {
   linked: 2,
   /** Grup ayarlarındaki varsayılan klasör. */
   configured: 3,
+  /** Sessions bölümünde seçilen ana klasör. */
+  chosen: 4,
 };
 
 export function groupProjects(
@@ -31,17 +35,24 @@ export function groupProjects(
   folders: ReadonlyMap<string, AgentFolder>,
   sessions: readonly AgentSession[],
   links: Readonly<Record<AgentKey, AgentLink>>,
+  chosen: Readonly<Record<string, string>> = {},
 ): GroupProject[] {
   const out = new Map<string, GroupProject>();
   const add = (group: string, folderKey: string, rootKey: string | null, weight: number) => {
     if (rootKey) out.get(group)?.folders.push({ folderKey, rootKey, weight });
   };
   for (const group of groups) {
-    out.set(group.id, { id: group.id, folders: [] });
+    const main = chosen[group.id];
+    out.set(group.id, {
+      id: group.id,
+      folders: [],
+      chosen: (main && folders.get(main)?.folderKey) || null,
+    });
     const at = (path: string | null | undefined, weight: number) => {
       const folder = path ? folders.get(path) : undefined;
       if (folder) add(group.id, folder.folderKey, folder.rootKey, weight);
     };
+    at(main, WEIGHT.chosen);
     at(group.defaultCwd, WEIGHT.configured);
     for (const tab of group.tabs) at(tab.cwd, WEIGHT.tab);
   }
@@ -66,6 +77,11 @@ export function groupProjects(
  *     sekmesi olan. Bir sekmenin geçici olarak başka projeye `cd` etmesi o
  *     projenin oturumlarını kendi grubundan almıyor.
  *
+ *  3. Yoksa ana klasörü (kullanıcının seçimi) oturumun klasörünü içeren grup;
+ *     iç içe seçimlerde en yakını. Sekmeleri alt klasörlerdeki ayrı depolarda
+ *     olan, aracı ise hepsinin üstünde çalıştırılan proje için. En sonda:
+ *     geniş bir seçim başka bir grubun projesini almasın.
+ *
  * Hâlâ eşitlerse ikisi de gerçekten aynı projede: ikisinde de görünüyor.
  * Hiçbiri değilse hiçbir grupta görünmüyor.
  */
@@ -76,8 +92,6 @@ export function sessionOwners(
 ): string[] {
   const link = links[agentKey(session)];
   if (link && projects.some((p) => p.id === link.group)) return [link.group];
-  if (!session.rootKey) return [];
-
   let best: number[] = [];
   let owners: string[] = [];
   for (const project of projects) {
@@ -93,7 +107,18 @@ export function sessionOwners(
       owners.push(project.id);
     }
   }
-  return owners;
+  return owners.length > 0 ? owners : chosenOwners(session.folderKey, projects);
+}
+
+function chosenOwners(folderKey: string, projects: readonly GroupProject[]): string[] {
+  const holding = projects.filter((p) => p.chosen !== null && contains(p.chosen, folderKey));
+  const nearest = Math.max(...holding.map((p) => p.chosen!.length));
+  return holding.filter((p) => p.chosen!.length === nearest).map((p) => p.id);
+}
+
+/** Klasörün kendisi ya da altı; adı benzeyen komşusu (`app`, `app-eski`) değil. */
+function contains(parent: string, child: string): boolean {
+  return child === parent || child.startsWith(parent.endsWith("/") ? parent : `${parent}/`);
 }
 
 function compare(a: readonly number[], b: readonly number[]): number {

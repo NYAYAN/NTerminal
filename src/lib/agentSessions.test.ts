@@ -45,6 +45,7 @@ function session(id: string, cwd: string, patch: Partial<AgentSession> = {}): Ag
     updatedAt: 0,
     origin: "terminal",
     open: null,
+    activity: null,
     missing: false,
     ...patch,
   };
@@ -83,14 +84,16 @@ function owners(
   groups: Group[],
   links: Record<string, AgentLink> = {},
   sessions: AgentSession[] = [],
+  chosen: Record<string, string> = {},
 ): string[] {
   const folders = new Map(
     groups
       .flatMap((g) => [g.defaultCwd, ...g.tabs.map((t) => t.cwd)])
+      .concat(Object.values(chosen))
       .filter((path) => path !== null)
       .map((path) => [path, folder(path)]),
   );
-  return sessionOwners(target, groupProjects(groups, folders, sessions, links), links);
+  return sessionOwners(target, groupProjects(groups, folders, sessions, links, chosen), links);
 }
 
 describe("oturum hangi grupta", () => {
@@ -147,6 +150,41 @@ describe("oturum hangi grupta", () => {
     const links = { "claude:eski": { group: "bos", at: 1 } };
     const bos = group("bos", []);
     expect(owners(session("yeni", "/w/app"), [bos, web], links, [eski])).toEqual(["bos"]);
+  });
+});
+
+/**
+ * BİLDİRİLEN (0.4.19): sekmeler `Portal/Web` ve `Portal/Api` depolarında, Claude
+ * ise depo olmayan `Portal`da çalıştırılıyor; 266 oturumun hiçbiri grupta
+ * görünmüyordu. İSTEK: "ana klasörü seçtirmeyi sağlayabiliriz kullanıcıya".
+ */
+describe("seçilen ana klasör", () => {
+  const app = group("app", ["/w/app"]);
+  const web = group("web", ["/w/web"]);
+  const sec = (target: AgentSession, chosen: Record<string, string>, links = {}) =>
+    owners(target, [app, web], links, [], chosen);
+
+  it("klasörün kendisindeki ve altındaki oturumlar geliyor", () => {
+    // `/w`nin projesi yok (`rootKey` null), `/w/baska` hiçbir grubun değil.
+    expect(sec(session("a", "/w"), {})).toEqual([]);
+    expect(sec(session("a", "/w"), { app: "/w" })).toEqual(["app"]);
+    expect(sec(session("b", "/w/baska/src"), { app: "/w" })).toEqual(["app"]);
+  });
+
+  it("başka grubun projesini ve çalıştırılmış oturumunu almıyor", () => {
+    expect(sec(session("a", "/w/web/src"), { app: "/w" })).toEqual(["web"]);
+    const links = { "claude:b": { group: "web", at: 1 } };
+    expect(sec(session("b", "/w"), { app: "/w" }, links)).toEqual(["web"]);
+  });
+
+  it("adı benzeyen komşu klasör dışarıda, iç içe seçimde yakın olan", () => {
+    expect(sec(session("a", "/w/baska-eski"), { app: "/w/baska" })).toEqual([]);
+    expect(sec(session("b", "/w/baska/src"), { app: "/w", web: "/w/baska" })).toEqual(["web"]);
+    expect(sec(session("c", "/x/y"), { app: "/" })).toEqual(["app"]);
+  });
+
+  it("aynı projede sekmesi olan gruptan güçlü", () => {
+    expect(sec(session("a", "/w/web"), { app: "/w/web" })).toEqual(["app"]);
   });
 });
 

@@ -98,6 +98,14 @@ export function CommandPalette() {
         },
       },
       {
+        id: "sessions",
+        label: t("board.title"),
+        run: () => {
+          close();
+          setUi({ sessionsOpen: !store().ui.sessionsOpen });
+        },
+      },
+      {
         id: "recall",
         label: t("palette.historySearch"),
         keybinding: keybindings.historySearch,

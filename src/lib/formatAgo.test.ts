@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatAgo } from "./format";
+import { formatAgo, formatShortAgo } from "./format";
 
 describe("geçen süre", () => {
   const simdi = new Date(2026, 10, 9, 23, 0, 0).getTime();
@@ -28,5 +28,15 @@ describe("geçen süre", () => {
   it("zaman yoksa boş, saat ileri kaydıysa (gelecekteki kayıt) 'az önce'", () => {
     expect(formatAgo(0, simdi)).toBe("");
     expect(formatAgo(simdi + 5 * dk, simdi)).toBe("az önce");
+  });
+});
+
+describe("formatShortAgo", () => {
+  it("bir haftaya kadar kısa süre, eskisi tarih", () => {
+    const simdi = new Date(2026, 11, 24, 12, 0).getTime();
+    const once = (dakika: number) => formatShortAgo(simdi - dakika * 60_000, simdi);
+    expect([0, 6, 180, 4 * 1440].map(once)).toEqual(["şimdi", "6 dk", "3 sa", "4 g"]);
+    expect(once(24 * 1440)).toBe("30.11.26");
+    expect(formatShortAgo(0, simdi)).toBe("");
   });
 });

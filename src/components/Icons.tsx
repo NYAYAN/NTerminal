@@ -711,6 +711,26 @@ export function SessionIcon(props: IconProps) {
   );
 }
 
+/** Yenile — dönen ok. */
+export function RefreshIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M13.2 8 A5.2 5.2 0 1 1 11.6 4.3" />
+      <path d="M13.4 2.4 V5.4 H10.4" />
+    </Svg>
+  );
+}
+
+/** Tüm sessionlar — üst üste iki konuşma balonu. */
+export function SessionsIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M2 3.6 A1.4 1.4 0 0 1 3.4 2.2 H9 A1.4 1.4 0 0 1 10.4 3.6 V6.6 A1.4 1.4 0 0 1 9 8 H4.8 L2 10.2 Z" />
+      <path d="M12.6 6 A1.4 1.4 0 0 1 14 7.4 V13.8 L11.4 11.8 H7.4 A1.4 1.4 0 0 1 6 10.6" />
+    </Svg>
+  );
+}
+
 /** Geçmiş — saat. */
 export function ClockIcon(props: IconProps) {
   return (

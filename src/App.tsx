@@ -9,6 +9,7 @@ import { FilePanel } from "./components/FilePanel";
 import { GroupRail } from "./components/GroupRail";
 import { GroupSidebar } from "./components/GroupSidebar";
 import { HistoryRecall } from "./components/HistoryRecall";
+import { SessionBoard } from "./components/SessionBoard";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { SidePanel } from "./components/SidePanel";
 import { CommandInput } from "./components/CommandInput";
@@ -72,6 +73,7 @@ export function App() {
    */
   const treeOpen = useStore((s) => s.ui.treeOpen);
   const historyOpen = useStore((s) => s.ui.historyOpen);
+  const sessionsOpen = useStore((s) => s.ui.sessionsOpen);
   const paletteOpen = useStore((s) => s.ui.paletteOpen);
   const filePaletteOpen = useStore((s) => s.ui.filePaletteOpen);
   const searchOpen = useStore((s) => s.ui.searchOpen);
@@ -83,6 +85,8 @@ export function App() {
   const toast = useStore((s) => s.ui.toast);
   const appVersion = useStore((s) => s.appVersion);
 
+  // "Tüm sessionlar" aynı sütunda, sekme listesi kapalıyken de açılabiliyor.
+  const columnHidden = sidebarCollapsed && !sessionsOpen;
   const t = useT();
   const key = (action: string) => prettyCombo(settings.keybindings[action] ?? "");
 
@@ -734,11 +738,12 @@ export function App() {
          * zaten cubugun kendisi soyluyor. */}
         <button
           className="icon-btn view-btn"
-          title={t(sidebarCollapsed ? "app.sidebarShow" : "app.sidebarHide")}
-          aria-pressed={!sidebarCollapsed}
-          onClick={() =>
-            void useStore.getState().patchAppearance({ sidebarCollapsed: !sidebarCollapsed })
-          }
+          title={t(columnHidden ? "app.sidebarShow" : "app.sidebarHide")}
+          aria-pressed={!columnHidden}
+          onClick={() => {
+            useStore.getState().setUi({ sessionsOpen: false });
+            void useStore.getState().patchAppearance({ sidebarCollapsed: !columnHidden });
+          }}
         >
           <SidebarIcon size={13} />
         </button>
@@ -840,7 +845,11 @@ export function App() {
       {/* Daraltılmışken hiç çizilmiyor: ızgaranın `auto` sütunu sıfıra
           iniyor ve terminal o alanı alıyor. Kokpit'in sekme ağacı açıkken de
           yok: aynı sekmeler rayda grupların altında (bkz. `railTree`). */}
-      {!sidebarCollapsed && !railTree(settings.appearance) && <GroupSidebar />}
+      {sessionsOpen ? (
+        <SessionBoard />
+      ) : (
+        !sidebarCollapsed && !railTree(settings.appearance) && <GroupSidebar />
+      )}
 
       <div className="main">
         <TabBar />

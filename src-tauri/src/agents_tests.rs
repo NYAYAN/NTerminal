@@ -784,6 +784,28 @@ fn baska_yerde_acik_oturum_isaretli() {
 }
 
 #[test]
+fn acik_oturumun_isi_surec_kaydindan() {
+    // Surec araniyor ama adi "claude" olmali (Windows baslangici bilmiyor):
+    // kural dogrudan, uydurma bir surecle sinaniyor.
+    let d = Dir::new("is");
+    let simdi = crate::store::now_ms();
+    let is = |status: Value| {
+        let row = json!({"pid": 9, "sessionId": A, "startedAt": simdi, "status": status});
+        d.write("claude/sessions/9.json", &row.to_string());
+        claude_open(&d.roots().claude, &proc(9, "claude", None)).unwrap().2
+    };
+    assert_eq!(is(json!("busy")), Some(Activity::Busy));
+    assert_eq!(is(json!("waiting")), Some(Activity::Waiting));
+    // Bosta, eski surum (alan yok) ve bilinmeyen bir deger: nokta yok.
+    for bos in [json!("idle"), Value::Null, json!("yeni-bir-durum")] {
+        assert_eq!(is(bos), None);
+    }
+    // Iki surecte birden: bekleyen one geciyor.
+    assert_eq!(Some(Activity::Busy).max(Some(Activity::Waiting)), Some(Activity::Waiting));
+    assert_eq!(None.max(Some(Activity::Busy)), Some(Activity::Busy));
+}
+
+#[test]
 fn uygulama_baglantisi_oturumun_kimligiyle() {
     let d = Dir::new("baglanti");
     let link = |tool, id| app_link(&d.roots(), tool, id);

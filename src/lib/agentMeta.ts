@@ -20,6 +20,12 @@ export interface AgentMeta {
   /** N-Terminal grubunda en son kullanılan araç: bölüm onun listesini gösteriyor. */
   tools: Record<string, AgentTool>;
   /**
+   * N-Terminal grubu → oturumları listelenecek ana klasör, kullanıcının seçimi.
+   *
+   * Grubun varsayılan klasöründen ayrı: o yeni sekmenin açıldığı yer.
+   */
+  folders: Record<string, string>;
+  /**
    * Bölüm açık mı. İSTEK: "Sessionlar kapalı gelsin, kişi isterse açsın."
    *
    * 0.4.18'in `collapsed` alanı okunmuyor: o sürümde bölüm açık başlıyordu ve
@@ -30,7 +36,37 @@ export interface AgentMeta {
   height: number | null;
   /** Masaüstü uygulamasının ve IDE'nin oturumları da gösterilsin mi. */
   showApp: boolean;
+  /** "Tüm sessionlar" paneli. */
+  board: BoardPrefs;
+  /** Paneldeki klasör (`boardKey`) → kullanıcının seçimleri. */
+  boardFolders: Record<string, BoardFolder>;
 }
+
+export interface BoardPrefs {
+  width: number;
+  /** "Son çalıştırılanlar" açık mı; klasöre göre toplansın mı. */
+  recent: boolean;
+  grouped: boolean;
+  onlyFavorites: boolean;
+  showHidden: boolean;
+  /**
+   * Masaüstü ve IDE oturumları gizlensin mi. `showApp`ın TERSİ ve ayrı: panel
+   * her şeyi göstermek için var, varsayılanı görünür.
+   */
+  hideApp: boolean;
+}
+
+/** Yalnızca varsayılandan sapan alanlar yazılıyor. */
+export interface BoardFolder {
+  open?: boolean;
+  favorite?: boolean;
+  hidden?: boolean;
+  /** "Grupsuz" bölümü daraltılmış. */
+  looseClosed?: boolean;
+  name?: string;
+}
+
+export const BOARD_WIDTH = { min: 260, max: 480, initial: 340 };
 
 export interface AgentLink {
   group: string;
@@ -41,6 +77,8 @@ export interface SessionGroup {
   id: string;
   name: string;
   collapsed: boolean;
+  /** "Tüm sessionlar"da hangi klasörde açıldı: içi boşken de orada görünsün. */
+  folder?: string;
 }
 
 export function emptyMeta(): AgentMeta {
@@ -51,9 +89,19 @@ export function emptyMeta(): AgentMeta {
     groups: {},
     members: {},
     tools: {},
+    folders: {},
     open: false,
     height: null,
     showApp: false,
+    board: {
+      width: BOARD_WIDTH.initial,
+      recent: true,
+      grouped: false,
+      onlyFavorites: false,
+      showHidden: false,
+      hideApp: false,
+    },
+    boardFolders: {},
   };
 }
 
@@ -71,6 +119,7 @@ export function sanitizeMeta(raw: unknown): AgentMeta {
   meta.names = pick(raw.names, (v) => (typeof v === "string" && v.trim() ? v : null));
   meta.members = pick(raw.members, (v) => (typeof v === "string" ? v : null));
   meta.tools = pick(raw.tools, (v) => (isAgentTool(v) ? v : null));
+  meta.folders = pick(raw.folders, (v) => (typeof v === "string" && v.trim() ? v : null));
   meta.links = pick(raw.links, (v) =>
     isRecord(v) && typeof v.group === "string"
       ? { group: v.group, at: typeof v.at === "number" ? v.at : 0 }
@@ -81,13 +130,45 @@ export function sanitizeMeta(raw: unknown): AgentMeta {
       ? v
           .filter(isRecord)
           .filter((g) => typeof g.id === "string" && typeof g.name === "string")
-          .map((g) => ({ id: String(g.id), name: String(g.name), collapsed: g.collapsed === true }))
+          .map((g) => ({
+            id: String(g.id),
+            name: String(g.name),
+            collapsed: g.collapsed === true,
+            ...(typeof g.folder === "string" ? { folder: g.folder } : {}),
+          }))
       : null,
   );
   meta.open = raw.open === true;
   meta.height = typeof raw.height === "number" && raw.height > 0 ? raw.height : null;
   meta.showApp = raw.showApp === true;
+  if (isRecord(raw.board)) {
+    const { board } = raw;
+    meta.board = {
+      width:
+        typeof board.width === "number"
+          ? Math.min(BOARD_WIDTH.max, Math.max(BOARD_WIDTH.min, board.width))
+          : BOARD_WIDTH.initial,
+      recent: board.recent !== false,
+      grouped: board.grouped === true,
+      onlyFavorites: board.onlyFavorites === true,
+      showHidden: board.showHidden === true,
+      hideApp: board.hideApp === true,
+    };
+  }
+  meta.boardFolders = pick(raw.boardFolders, (v) => {
+    const folder = isRecord(v) ? cleanFolder(v) : {};
+    return Object.keys(folder).length > 0 ? folder : null;
+  });
   return meta;
+}
+
+function cleanFolder(raw: Record<string, unknown> | BoardFolder): BoardFolder {
+  const out: BoardFolder = {};
+  for (const flag of ["open", "favorite", "hidden", "looseClosed"] as const) {
+    if (raw[flag] === true) out[flag] = true;
+  }
+  if (typeof raw.name === "string" && raw.name.trim()) out.name = raw.name.trim();
+  return out;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -149,6 +230,15 @@ export function setTool(meta: AgentMeta, group: string, tool: AgentTool): AgentM
   return { ...meta, tools: { ...meta.tools, [group]: tool } };
 }
 
+/** Grubun ana klasörünü seçer; `null` seçimi kaldırır. */
+export function setFolder(meta: AgentMeta, group: string, path: string | null): AgentMeta {
+  if ((meta.folders[group] ?? null) === path) return meta;
+  return {
+    ...meta,
+    folders: path ? { ...meta.folders, [group]: path } : without(meta.folders, group),
+  };
+}
+
 export function addSessionGroup(meta: AgentMeta, group: string, added: SessionGroup): AgentMeta {
   return { ...meta, groups: { ...meta.groups, [group]: [...(meta.groups[group] ?? []), added] } };
 }
@@ -185,4 +275,23 @@ export function putInGroup(meta: AgentMeta, key: AgentKey, id: string | null): A
     ...meta,
     members: id ? { ...meta.members, [key]: id } : without(meta.members, key),
   };
+}
+
+export function setBoard(meta: AgentMeta, patch: Partial<BoardPrefs>): AgentMeta {
+  return { ...meta, board: { ...meta.board, ...patch } };
+}
+
+/** Klasörlerin seçimlerini değiştirir; varsayılana dönen klasör belgeden siliniyor. */
+export function setBoardFolders(
+  meta: AgentMeta,
+  keys: readonly string[],
+  patch: BoardFolder,
+): AgentMeta {
+  const boardFolders = { ...meta.boardFolders };
+  for (const key of keys) {
+    const next = cleanFolder({ ...boardFolders[key], ...patch });
+    if (Object.keys(next).length > 0) boardFolders[key] = next;
+    else delete boardFolders[key];
+  }
+  return { ...meta, boardFolders };
 }

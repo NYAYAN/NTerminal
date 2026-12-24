@@ -14,6 +14,9 @@ import { AgentSessions } from "./AgentSessions";
 import { GroupRail } from "./GroupRail";
 import { GroupSidebar } from "./GroupSidebar";
 
+const dialog = vi.hoisted(() => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => dialog);
+
 /**
  * Sekmelerin altındaki "Sessions" bölümü.
  *
@@ -73,6 +76,7 @@ function session(id: string, patch: Partial<AgentSession> = {}): AgentSession {
     updatedAt: NOW - 100 * MIN,
     origin: "terminal",
     open: null,
+    activity: null,
     missing: false,
     ...patch,
   };
@@ -555,7 +559,7 @@ describe("uygulamada aç", () => {
     const row = rowOf(part("Tüm sessionlar"), "Başlık s1");
     expect(within(row).queryByRole("button", { name: AC })).toBe(null);
     fireEvent.contextMenu(row);
-    expect(menuItem("Sürdür")).toBeTruthy();
+    expect(menuItem("Yeni sekmede sürdür")).toBeTruthy();
     expect(menuItem(AC)).toBe(undefined);
   });
 });
@@ -763,5 +767,53 @@ describe("yükseklik", () => {
       expect(list(".sized")).toContain(`flex: 1 0 ${min}px`);
     }
     expect(css).not.toContain(".grail-groups:has(");
+  });
+});
+
+describe("ana klasör", () => {
+  const refresh = useAgents.getState().refresh;
+  const ustte = session("ust", { cwd: "/w", folderKey: "/w", root: null, rootKey: null });
+
+  beforeEach(() => {
+    dialog.open.mockReset();
+    // Arka uç sorulan klasörün anahtarını tarama sonucuyla veriyor.
+    useAgents.setState({
+      refresh: async () => {
+        const scan = useAgents.getState().scan!;
+        const folder = { path: "/w", folderKey: "/w", root: null, rootKey: null };
+        useAgents.setState({ scan: { ...scan, folders: [...scan.folders, folder] } });
+      },
+    });
+  });
+  afterEach(() => useAgents.setState({ refresh }));
+
+  it("boş listeden seçiliyor, oturumlar geliyor; menüden kaldırılıyor", async () => {
+    seed([ustte]);
+    render(<AgentSessions showGroup={false} />);
+    dialog.open.mockResolvedValue("/w");
+    const link = document.querySelector<HTMLElement>(".agents-hint .agents-link")!;
+    await act(async () => void fireEvent.click(link));
+    // Seçici etkin sekmenin klasöründen başlıyor.
+    expect(dialog.open.mock.calls[0][0]).toMatchObject({ directory: true, defaultPath: "/w/app" });
+    expect(meta().folders).toEqual({ app: "/w" });
+    expect(names(document)).toContain("Başlık ust");
+    expect(screen.getByRole("button", { name: "Ana klasör: /w" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sessions menüsü" }));
+    fireEvent.click(menuItem("Ana klasör seçimini kaldır"));
+    expect(meta().folders).toEqual({});
+    expect(names(document)).toEqual([]);
+  });
+
+  it("vazgeçmek seçimi değiştirmiyor; kapalı bölümde seçince bölüm açılıyor", async () => {
+    seed([ustte], { open: false });
+    render(<AgentSessions showGroup={false} />);
+    const button = () => screen.getByRole("button", { name: "Ana klasör seç…" });
+    dialog.open.mockResolvedValue(null);
+    await act(async () => void fireEvent.click(button()));
+    expect(meta()).toMatchObject({ folders: {}, open: false });
+    dialog.open.mockResolvedValue("/w");
+    await act(async () => void fireEvent.click(button()));
+    expect(meta()).toMatchObject({ folders: { app: "/w" }, open: true });
   });
 });

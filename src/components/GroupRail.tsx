@@ -19,6 +19,7 @@ import {
   ChevronIcon,
   ClaudeIcon,
   ClockIcon,
+  SessionsIcon,
   CloseIcon,
   GearIcon,
   LayersIcon,
@@ -146,6 +147,7 @@ export function GroupRail() {
   const keybindings = useStore((s) => s.settings.keybindings);
   const historyOpen = useStore((s) => s.ui.historyOpen);
   const panelMode = useStore((s) => s.ui.panelMode);
+  const sessionsOpen = useStore((s) => s.ui.sessionsOpen);
   const setUi = useStore((s) => s.setUi);
   const store = useStore.getState;
   const key = (action: string) => prettyCombo(keybindings[action] ?? "");
@@ -565,7 +567,12 @@ export function GroupRail() {
               data-into={tree && into ? "" : undefined}
               draggable={!group.ungrouped}
               {...tipProps(name, !expanded)}
-              onClick={() => store().setActiveGroup(group.id)}
+              onClick={() => {
+                store().setActiveGroup(group.id);
+                // Panel sekme kartlarının yerinde duruyor: gruba basan sekmelerini
+                // istiyor. Ağaçta sekmeler zaten rayda, panel kalıyor.
+                if (!tree) setUi({ sessionsOpen: false });
+              }}
               onContextMenu={(e) => {
                 hideTip();
                 menu.open(e, tileMenu(group, e.currentTarget));
@@ -634,6 +641,16 @@ export function GroupRail() {
       {tree && <AgentSessions showGroup />}
 
       <div className="grail-tools">
+        <button
+          type="button"
+          className={sessionsOpen ? "grail-tool on" : "grail-tool"}
+          aria-pressed={sessionsOpen}
+          aria-label={t("board.title")}
+          {...tipProps(t("board.title"))}
+          onClick={() => setUi({ sessionsOpen: !sessionsOpen })}
+        >
+          <SessionsIcon size={15} />
+        </button>
         <button
           type="button"
           className={panelOn("history") ? "grail-tool on" : "grail-tool"}

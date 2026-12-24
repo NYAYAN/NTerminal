@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   running: [] as AgentRunning[],
   meta: null as unknown,
   asked: [] as string[][],
+  folders: [] as string[],
   scans: 0,
   metaSave: vi.fn(async (_meta: unknown) => {}),
   apps: [] as AgentTool[],
@@ -25,7 +26,8 @@ const h = vi.hoisted(() => ({
 vi.mock("../lib/ipc", () => ({
   api: new Proxy(
     {
-      agentSessions: async (_folders: string[], since: string | null) => {
+      agentSessions: async (folders: string[], since: string | null) => {
+        h.folders = folders;
         h.scans += 1;
         return h.scan && h.scan.revision !== since ? h.scan : null;
       },
@@ -98,6 +100,7 @@ function session(id: string, patch: Partial<AgentSession> = {}): AgentSession {
     updatedAt: START - 50_000,
     origin: "terminal",
     open: null,
+    activity: null,
     missing: false,
     ...patch,
   };
@@ -197,6 +200,18 @@ afterEach(async () => {
   stop();
   await vi.advanceTimersByTimeAsync(20_000);
   vi.useRealTimers();
+});
+
+describe("ana klasör", () => {
+  it("diskteki seçim açılışta taranıyor", async () => {
+    // Belge ilk taramadan SONRA okunuyor: yeniden sorulmasa seçim, bir sekme
+    // değişene kadar etkisiz kalırdı.
+    h.meta = { folders: { app: "/w", silinmis: "/x" } };
+    await basla();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(h.folders).toContain("/w");
+    expect(h.folders).not.toContain("/x");
+  });
 });
 
 describe("sekmede çalışan araç", () => {

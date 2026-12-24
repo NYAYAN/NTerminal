@@ -21,6 +21,7 @@ import {
   prettyCombo,
 } from "../lib/keys";
 import type { MsgKey } from "../lib/messages";
+import { pickFolder } from "../lib/pickFolder";
 import { defaultFontStack, isMac } from "../lib/platform";
 import { defaultPromptColors } from "../lib/promptColors";
 import { SECTIONS, searchSettings, type Section } from "../lib/settingsIndex";
@@ -176,15 +177,6 @@ function shellKindOptions(current: ShellKind): ShellKindOption[] {
   const all = [...SHELL_KINDS_WINDOWS, ...SHELL_KINDS_MAC];
   const found = all.find((o) => o.value === current);
   return found ? [...base, found] : base;
-}
-
-function pickFolder(t: Translate, current: string | null): Promise<string | null> {
-  return open({
-    directory: true,
-    multiple: false,
-    defaultPath: current ?? undefined,
-    title: t("settings.pickFolder"),
-  }).then((res) => (typeof res === "string" ? res : null));
 }
 
 function pickExe(t: Translate, current: string | null): Promise<string | null> {

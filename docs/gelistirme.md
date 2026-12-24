@@ -236,6 +236,7 @@ src/                          arayüz (React + TypeScript)
   lib/links.ts                  çıktıda bağlantı bulma, hücre indeksi eşlemesi
   lib/suggest.ts                komut önerisi sıralaması ve kabul dizisi
   lib/agents.ts                 AI araçları: komuttan tanıma, sürdürme komutu
+  lib/sessionBoard.ts           "Tüm sessionlar" paneli: klasör ağacı, arama, son çalıştırılanlar
   lib/agentSessions.ts          bir session hangi grupta, hangi sırada, hangi sekmede
 src-tauri/
   src/pty.rs                    ConPTY oturumları, çıktı toplama

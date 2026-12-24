@@ -125,6 +125,7 @@ describe("büyük harf düzeni", () => {
     "fav.emptyLine3",
     "unit.yesterday",
     "unit.agoNow",
+    "unit.shortNow",
     "transfer.defaultFileName",
   ]);
 

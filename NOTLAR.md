@@ -2268,6 +2268,29 @@ terminalin oturumu.
 - **Hangi proje.** Git deposunun kökü; worktree ana depoya sayılıyor, ana klasör
   proje değil (`agents::locate`). Bir sekmede çalıştırılmış oturum o sekmenin
   grubuna BAĞLI, ötekiler klasöre en yakın gruba (`sessionOwners`).
+- **Ana klasör elle seçilebiliyor** (`AgentMeta.folders`). Bildirilen (0.4.19,
+  Windows): sekmeler `Portal/Web` ve `Portal/Api` depolarında, Claude depo olmayan
+  `Portal`da; 266 oturumun hiçbiri görünmüyordu. Üst klasör kendiliğinden
+  sayılmıyor (`~/Work` bütün projeleri getirirdi), seçim kullanıcının. Kural en
+  sonda: geniş bir seçim başka grubun projesini almıyor. `defaultCwd` değil, çünkü
+  o yeni sekmenin klasörü.
+- **"Tüm sessionlar" paneli** (`SessionBoard.tsx`, kurallar `lib/sessionBoard.ts`).
+  İSTEK: "claude-session-board uygulamamız var, içeriğini NTerminal'e taşımamız
+  gerekiyor … genel sessionlara bakabildiğimiz bir buton … komut geçmişi butonu
+  üzerine … sekmeler kısmı yerinde açılması doğru olur … tek tık yalnızca seçsin …
+  klasörleri daralt aç tekilleşsin, toggle olsun". Sağ panelde bir sekme olarak
+  önerildi, istenmedi.
+  - Adlar ve session grupları alttaki bölümle ORTAK. Projesi hiçbir N-Terminal
+    grubunda olmayan klasörün grupları `folder:<yol>` anahtarında.
+  - Masaüstü oturumları burada görünür (`board.hideApp`, `showApp`tan ayrı):
+    ölçülen 545 oturumun neredeyse hepsi masaüstü uygulamasından.
+  - Çalışıyor / bekliyor Claude'un süreç kaydındaki `status`tan
+    (`agents::Activity`). Öteki araçlar bildirmiyor, nokta çıkmıyor. Panel
+    açıkken liste 20 sn'de bir tazeleniyor.
+  - Aynı adlı klasörlerin yanında yolu yazıyor (proje D:'den C:'ye taşınmıştı);
+    `.claude/worktrees/<ad>` projesine sayılıyor.
+  - SessionBoard'dan alınmayanlar: sürükleyerek sıralama, alt gruplar, çoklu
+    seçim, klasör birleştirme, kopya session, arşiv.
 - **Hangi araç.** Önce komut metni, anında; takma ad, betik ve entegrasyonsuz
   sekme için ön plandaki süreçler (`agent_running`). Yoklama yalnızca bir araç ya
   da tanınmayan yeni bir komut çalışırken; boşta zamanlayıcı yok.
