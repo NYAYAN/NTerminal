@@ -956,7 +956,7 @@ kayıtlı tuttuğu için sessizce değişen bir port bağlantıyı koparırdı.
 | İzin | Varsayılan | Neyi kapsıyor |
 |---|---|---|
 | Okuma | açık | Gruplar ve sekmeler, terminal çıktısı, geçmiş, favoriler, AI sessionları, git durumu ve farkı, dosya listesi, arama ve okuma, ayarlar |
-| Değiştirme | kapalı | Grup ve sekme işlemleri, favoriler, geçmişten silme, git (stage, commit, push, stash, geri alma), dosya yazma, görünüm ve terminal ayarları |
+| Değiştirme | kapalı | Grup ve sekme işlemleri, session grupları (açma, taşıma, ad verme, klasörü favori yapma ve gizleme), favoriler, geçmişten silme, git (stage, commit, push, stash, geri alma), dosya yazma, görünüm ve terminal ayarları |
 | Komut çalıştırma | kapalı | Komut çalıştırma, girdi gönderme, durdurma, kabuğu yeniden başlatma, AI sessionı açma. *Her seferinde sor* seçilebilir |
 
 **Her zaman sorulanlar.** Silme, sekme ve grup kapatma, dosyayı geri alma, stash
@@ -964,6 +964,10 @@ silme ve push; sekme kapatma onayı "Hiçbir zaman" olsa da. Açık sekmelerde o
 bir klasörde sekme açmak da soruluyor (komutlar sormadan çalışabiliyorsa
 sorulmaz). Soru 40 saniye yanıtsız kalırsa reddedilir. Odak *Vazgeç*'tedir ve
 Enter onaylamaz: pencere siz yazarken de açılabilir.
+
+**Neler istenebilir.** "Çetele'de yeni sekme aç, testleri çalıştır, hata varsa
+söyle", "dün çalıştırdığım docker komutunu bul, favorilere ekle", "bu projenin
+sessionlarını konularına göre grupla", "SessionBoard'daki gruplarımı buraya aktar".
 
 **Yapamadıkları.** Kendi izinlerini, sekme kapatma onayını, kayıt silen sınırları
 ve kabuk profillerini değiştiremez; güncelleme ve yedek alma ona kapalı. Ortam

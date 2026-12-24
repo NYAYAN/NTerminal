@@ -41,14 +41,22 @@
   {
     "name": "list_sessions",
     "permission": "read",
-    "description": "List AI coding sessions (Claude Code, Codex and others) found on this computer, most recent first.",
+    "description": "List AI coding sessions (Claude Code, Codex and others) found on this computer, most recent first. \"name\" is the user's own name for a session, \"group_id\" its session group.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "query": { "type": "string", "description": "Matches the title or folder." },
+        "query": { "type": "string", "description": "Matches the name, title or folder." },
+        "folder": { "type": "string", "description": "Only this folder key from list_session_folders." },
+        "offset": { "type": "integer", "minimum": 0, "description": "Skip this many sessions." },
         "limit": { "type": "integer", "minimum": 1, "maximum": 200, "description": "Default 50." }
       }
     }
+  },
+  {
+    "name": "list_session_folders",
+    "permission": "read",
+    "description": "List the project folders of the \"All sessions\" panel with their session groups. Session groups organize AI sessions and are not the tab groups of get_state.",
+    "inputSchema": { "type": "object", "properties": {} }
   },
   {
     "name": "git_status",
@@ -211,6 +219,81 @@
       "type": "object",
       "properties": { "tab_id": { "type": "string" } },
       "required": ["tab_id"]
+    }
+  },
+  {
+    "name": "update_session_folder",
+    "permission": "write",
+    "description": "Name a folder of the \"All sessions\" panel, or mark it as favorite or hidden. The folder on disk does not change.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "folder": { "type": "string", "description": "Folder key from list_session_folders." },
+        "name": { "type": "string", "description": "Empty restores the folder's own name." },
+        "favorite": { "type": "boolean" },
+        "hidden": { "type": "boolean" }
+      },
+      "required": ["folder"]
+    }
+  },
+  {
+    "name": "create_session_group",
+    "permission": "write",
+    "description": "Create a session group in a folder of the \"All sessions\" panel. Returns the existing group when the folder already has one with this name.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "folder": { "type": "string", "description": "Folder key from list_session_folders." },
+        "name": { "type": "string" }
+      },
+      "required": ["folder", "name"]
+    }
+  },
+  {
+    "name": "rename_session_group",
+    "permission": "write",
+    "description": "Rename a session group.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "id": { "type": "string" }, "name": { "type": "string" } },
+      "required": ["id", "name"]
+    }
+  },
+  {
+    "name": "delete_session_group",
+    "permission": "write",
+    "confirm": true,
+    "description": "Delete a session group; its sessions are kept and become ungrouped. The user confirms in the app.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "id": { "type": "string" } },
+      "required": ["id"]
+    }
+  },
+  {
+    "name": "move_sessions",
+    "permission": "write",
+    "description": "Put sessions into a session group, or take them out of their group. Session keys come from list_sessions. The Claude desktop app's own \"local_...\" ids are not accepted: its record files hold the matching id as cliSessionId.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "sessions": { "type": "array", "items": { "type": "string" }, "description": "Keys such as claude:<id>." },
+        "group_id": { "type": "string", "description": "Empty takes the sessions out of their group." }
+      },
+      "required": ["sessions", "group_id"]
+    }
+  },
+  {
+    "name": "rename_session",
+    "permission": "write",
+    "description": "Give a session a name in N-Terminal. The AI tool's own title does not change.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "session": { "type": "string", "description": "Key from list_sessions, such as claude:<id>." },
+        "name": { "type": "string", "description": "Empty restores the tool's own title." }
+      },
+      "required": ["session", "name"]
     }
   },
   {

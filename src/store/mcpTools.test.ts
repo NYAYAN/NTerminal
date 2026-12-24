@@ -30,6 +30,8 @@ vi.mock("../lib/ipc", () => ({
 
 const { setLanguage } = await import("../lib/i18n");
 const { resolveConfirm, sessions, useStore } = await import("./useStore");
+const { emptyMeta } = await import("../lib/agentMeta");
+const { useAgents } = await import("./useAgents");
 const { CONFIRM_MS, TOOLS, answerMcpCall } = await import("./mcpTools");
 
 const initial = useStore.getState();
@@ -225,6 +227,81 @@ describe("durum ve ayarlar", () => {
   it("izinli ayar uygulanıyor", async () => {
     expect((await call("update_settings", { appearance: { fontSize: 18 } })).ok).toBe(true);
     expect(store().settings.appearance.fontSize).toBe(18);
+  });
+});
+
+describe("session grupları", () => {
+  const session = (id: string, folder: string, patch = {}) => ({
+    tool: "claude", id, title: id, cwd: folder, folderKey: folder, root: folder, rootKey: folder,
+    branch: null, createdAt: 0, updatedAt: 0, origin: "terminal", open: null, activity: null, missing: false,
+    ...patch,
+  });
+  const meta = () => useAgents.getState().meta;
+  const json = async (tool: string, args = {}) => JSON.parse((await call(tool, args)).text);
+
+  beforeEach(() => {
+    const scan = { revision: "1", tools: ["claude"], folders: [], sessions: [session("a", "c:/x"), session("b", "c:/x"), session("c", "c:/y")] };
+    h.answers.agentSessions = () => null;
+    useAgents.setState({ meta: emptyMeta(), loaded: true, scan: scan as never, runs: {} });
+  });
+
+  it("grup açılıyor, sessionlar taşınıyor ve listelerde görünüyor", async () => {
+    const { id } = await json("create_session_group", { folder: "c:/x", name: " Tasarım " });
+    expect(await json("move_sessions", { sessions: ["claude:a", "claude:b"], group_id: id })).toEqual({ moved: 2 });
+    expect(await json("list_session_folders")).toMatchObject([
+      { folder: "c:/x", sessions: 2, groups: [{ id, name: "Tasarım", sessions: 2 }] },
+      { folder: "c:/y", groups: [] },
+    ]);
+    expect(await json("list_sessions", { folder: "c:/x" })).toMatchObject([{ group_id: id }, { group_id: id }]);
+    expect(called("agentMetaSave").at(-1)).toEqual([meta()]);
+
+    await call("move_sessions", { sessions: ["claude:a"], group_id: "" });
+    expect(Object.keys(meta().members)).toEqual(["claude:b"]);
+  });
+
+  it("aynı adla ikinci kez istenen grup kopyalanmıyor", async () => {
+    const first = await json("create_session_group", { folder: "c:/x", name: "G" });
+    expect(await json("create_session_group", { folder: "c:/x", name: "G" })).toEqual({ id: first.id, existing: true });
+    expect((await json("create_session_group", { folder: "c:/y", name: "G" })).id).not.toBe(first.id);
+  });
+
+  it("bilinmeyen session varsa hiçbiri taşınmıyor", async () => {
+    const { id } = await json("create_session_group", { folder: "c:/x", name: "G" });
+    expect((await call("move_sessions", { sessions: ["claude:a", "claude:yok"], group_id: id })).ok).toBe(false);
+    expect(meta().members).toEqual({});
+  });
+
+  it("grup sorulmadan silinmiyor; sessionlar kalıyor", async () => {
+    const { id } = await json("create_session_group", { folder: "c:/x", name: "G" });
+    await call("move_sessions", { sessions: ["claude:a"], group_id: id });
+    const done = call("delete_session_group", { id });
+    await tick();
+    expect(store().ui.confirm?.guarded).toBe(true);
+    expect(meta().members).toEqual({ "claude:a": id });
+    resolveConfirm(store().ui.confirm!.id, true);
+    expect((await done).ok).toBe(true);
+    expect(meta().members).toEqual({});
+    expect(await json("list_sessions")).toHaveLength(3);
+  });
+
+  it("gizlenen klasör listede kalıyor, geri açılabiliyor", async () => {
+    await call("update_session_folder", { folder: "c:/x", name: "Proje", favorite: true, hidden: true });
+    expect((await json("list_session_folders"))[0]).toMatchObject({ name: "Proje", favorite: true, hidden: true });
+    await call("update_session_folder", { folder: "c:/x", hidden: false });
+    expect(meta().boardFolders["c:/x"]).toEqual({ name: "Proje", favorite: true });
+  });
+
+  it("ad veriliyor, boş ad geri alıyor", async () => {
+    await call("rename_session", { session: "claude:a", name: "Fatura" });
+    expect(await json("list_sessions", { query: "fatura" })).toMatchObject([{ key: "claude:a", name: "Fatura" }]);
+    await call("rename_session", { session: "claude:a", name: "" });
+    expect(meta().names).toEqual({});
+  });
+
+  it("düzen diskten okunmadan değişiklik yapılmıyor", async () => {
+    useAgents.setState({ loaded: false });
+    expect((await call("rename_session", { session: "claude:a", name: "x" })).ok).toBe(false);
+    expect(meta().names).toEqual({});
   });
 });
 

@@ -1,14 +1,28 @@
+import {
+  addSessionGroup,
+  emptyMeta,
+  putInGroup,
+  removeSessionGroup,
+  renameSession,
+  setBoardFolders,
+  updateSessionGroup,
+  type AgentMeta,
+  type SessionGroup,
+} from "../lib/agentMeta";
+import { groupProjects, sessionOwners } from "../lib/agentSessions";
+import { agentKey } from "../lib/agents";
 import { stagePaths, unstagePaths } from "../lib/gitStage";
 import { joinDir } from "../lib/dirs";
 import { t, tp } from "../lib/i18n";
 import { api, onMcpCall } from "../lib/ipc";
 import { groupLabel, tabLabel } from "../lib/labels";
 import { canCloseTab, canDeleteGroup } from "../lib/tabs";
+import { boardKey, buildBoard, folderGroupKey, type BoardFolderView } from "../lib/sessionBoard";
 import { SYSTEM_THEME, THEMES } from "../lib/themes";
 import type { TerminalSession } from "../terminal/TerminalSession";
-import type { Appearance, Behavior, GitInfo, Group, McpCall, Settings, TabState } from "../types";
+import type { AgentSession, Appearance, Behavior, GitInfo, Group, McpCall, Settings, TabState } from "../types";
 import { useAgents } from "./useAgents";
-import { resolveConfirm, sessions, useStore, type ConfirmRequest } from "./useStore";
+import { newId, resolveConfirm, sessions, useStore, type ConfirmRequest } from "./useStore";
 
 /**
  * MCP araçlarının arayüz yarısı.
@@ -263,6 +277,54 @@ const runCommand: Tool = async (args, call) => {
   }
 };
 
+// ------------------------------------------------------- session grupları
+
+/** Oturumlar taze, kullanıcının düzeni okunmuş; okunmadan değişiklik diske yazılmıyor. */
+async function agents() {
+  await useAgents.getState().refresh();
+  const state = useAgents.getState();
+  if (!state.loaded || !state.scan) fail("Sessions are not loaded yet. Try again.");
+  return { ...state, sessions: state.scan.sessions };
+}
+
+/** "Tüm sessionlar"daki klasörler, panelin süzgeçleri olmadan. */
+function sessionFolders(all: readonly AgentSession[], meta: AgentMeta): BoardFolderView[] {
+  const board = { ...emptyMeta().board, showHidden: true };
+  return buildBoard(all, { ...meta, board }, "").folders;
+}
+
+function folderByKey(all: readonly AgentSession[], meta: AgentMeta, key: string): BoardFolderView {
+  return (
+    sessionFolders(all, meta).find((folder) => folder.key === key) ??
+    fail("No such folder. Call list_session_folders.")
+  );
+}
+
+function sessionGroup(meta: AgentMeta, id: string): SessionGroup {
+  return (
+    Object.values(meta.groups).flat().find((group) => group.id === id) ??
+    fail("No such session group. Call list_session_folders.")
+  );
+}
+
+function sessionByKey(all: readonly AgentSession[], key: string): AgentSession {
+  return all.find((session) => agentKey(session) === key) ?? fail(`No such session: ${key}. Call list_sessions.`);
+}
+
+/** Klasörün session grupları kimde duruyor; kural panelinkiyle aynı (`SessionBoard`). */
+function groupOwner(folder: BoardFolderView): string {
+  const { groups, activeGroupId } = store();
+  const { scan, meta } = useAgents.getState();
+  const known = new Map((scan?.folders ?? []).map((item) => [item.path, item]));
+  const projects = groupProjects(groups, known, scan?.sessions ?? [], meta.links, meta.folders);
+  const owners = sessionOwners(folder.sessions[0], projects, meta.links);
+  return owners.find((id) => id === activeGroupId) ?? owners[0] ?? folderGroupKey(folder.key);
+}
+
+function nameOf(value: unknown): string {
+  return String(value).trim() || fail("The name is empty.");
+}
+
 // ------------------------------------------------------------------ git
 
 async function gitOf(tabId: string): Promise<{ cwd: string; git: GitInfo }> {
@@ -355,24 +417,117 @@ export const TOOLS: Record<string, Tool> = {
   list_favorites: () => store().favorites,
 
   async list_sessions(args) {
-    await useAgents.getState().refresh();
-    const { scan, runs } = useAgents.getState();
+    const { sessions: all, runs, meta } = await agents();
     const query = String(args.query ?? "").toLocaleLowerCase();
+    const offset = args.offset ?? 0;
     const open = new Map(Object.values(runs).map((run) => [`${run.tool}:${run.sessionId}`, run.tabId]));
-    return (scan?.sessions ?? [])
-      .filter((s) => !query || `${s.title ?? ""}\n${s.cwd}`.toLocaleLowerCase().includes(query))
+    const text = (s: AgentSession) => `${meta.names[agentKey(s)] ?? ""}\n${s.title ?? ""}\n${s.cwd}`;
+    return all
+      .filter((s) => !args.folder || boardKey(s) === args.folder)
+      .filter((s) => !query || text(s).toLocaleLowerCase().includes(query))
       .sort((a, b) => b.updatedAt - a.updatedAt)
-      .slice(0, args.limit ?? 50)
+      .slice(offset, offset + (args.limit ?? 50))
       .map((s) => ({
+        key: agentKey(s),
         tool: s.tool,
         id: s.id,
+        name: meta.names[agentKey(s)] ?? null,
         title: s.title,
+        folder: boardKey(s),
+        group_id: meta.members[agentKey(s)] ?? null,
         cwd: s.cwd,
         branch: s.branch,
         updated_at: s.updatedAt,
         activity: s.activity,
         tab_id: open.get(`${s.tool}:${s.id}`) ?? null,
       }));
+  },
+
+  async list_session_folders() {
+    const { sessions: all, meta } = await agents();
+    return sessionFolders(all, meta).map((folder) => ({
+      folder: folder.key,
+      name: folder.label,
+      path: folder.path,
+      favorite: folder.prefs.favorite === true,
+      hidden: folder.prefs.hidden === true,
+      sessions: folder.sessions.length,
+      groups: folder.groups.map(({ group, sessions: mine }) => ({
+        id: group.id,
+        name: group.name,
+        sessions: mine.length,
+      })),
+    }));
+  },
+
+  async update_session_folder(args) {
+    const { sessions: all, meta, changeMeta } = await agents();
+    const { key } = folderByKey(all, meta, args.folder);
+    const { name, favorite, hidden } = args;
+    if (name === undefined && favorite === undefined && hidden === undefined) fail("Nothing to change.");
+    changeMeta((m) =>
+      setBoardFolders(m, [key], {
+        ...(name === undefined ? {} : { name }),
+        ...(favorite === undefined ? {} : { favorite }),
+        ...(hidden === undefined ? {} : { hidden }),
+      }),
+    );
+    return "Updated.";
+  },
+
+  async create_session_group(args) {
+    const { sessions: all, meta, changeMeta } = await agents();
+    const folder = folderByKey(all, meta, args.folder);
+    const name = nameOf(args.name);
+    // İstek yinelenirse ikinci kopya oluşmasın.
+    const same = folder.groups.find(({ group }) => group.name === name)?.group;
+    if (same) return { id: same.id, existing: true };
+    const id = newId("sgr");
+    const owner = groupOwner(folder);
+    changeMeta((m) =>
+      setBoardFolders(addSessionGroup(m, owner, { id, name, collapsed: false, folder: folder.key }), [folder.key], {
+        open: true,
+      }),
+    );
+    return { id };
+  },
+
+  async rename_session_group(args) {
+    const { meta, changeMeta } = await agents();
+    const { id } = sessionGroup(meta, args.id);
+    const name = nameOf(args.name);
+    changeMeta((m) => updateSessionGroup(m, id, { name }));
+    return "Renamed.";
+  },
+
+  async delete_session_group(args) {
+    const { meta, changeMeta } = await agents();
+    const { id, name } = sessionGroup(meta, args.id);
+    await confirm({
+      title: t("agents.deleteGroupTitle"),
+      message: t("agents.deleteGroupMessage", { name }),
+      confirmLabel: t("confirm.delete"),
+      danger: true,
+    });
+    changeMeta((m) => removeSessionGroup(m, id));
+    return "Deleted.";
+  },
+
+  async move_sessions(args) {
+    const { sessions: all, meta, changeMeta } = await agents();
+    const target = args.group_id ? sessionGroup(meta, args.group_id).id : null;
+    // Biri bile yanlışsa hiçbiri taşınmıyor: yarım kalmış aktarım fark edilmez.
+    const keys = [...new Set(args.sessions as string[])].map((key) => agentKey(sessionByKey(all, key)));
+    if (keys.length === 0) fail("No sessions were given.");
+    changeMeta((m) => keys.reduce((next, key) => putInGroup(next, key, target), m));
+    return { moved: keys.length };
+  },
+
+  async rename_session(args) {
+    const { sessions: all, changeMeta } = await agents();
+    const key = agentKey(sessionByKey(all, args.session));
+    changeMeta((m) => renameSession(m, key, args.name));
+    return "Renamed.";
   },
 
   async git_status(args) {

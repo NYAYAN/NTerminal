@@ -2378,6 +2378,13 @@ Kullanımı ve izinler `docs/ozellikler.md`de. Kod: `mcp.rs` (kapı), `mcp_tools
   dosyasına yazmıyor (2.0.0'da ölçüldü: `MemoryOnly`). bash ve zsh'in kendi geçmişinde
   böyle bir süzgeç yok; bağlantı komutu orada açık durur.
 
+- **Session grupları** (0.4.21'den sonra, "SessionBoard uygulamasında grup yapısını
+  aktar dediğimde … yapabilecek kıvamda mı"): yedi araç, `agentMeta.ts`in işlevleriyle.
+  Aynı adlı grup yinelenince kopya değil var olan dönüyor; `move_sessions`ta bir
+  anahtar bile yanlışsa hiçbiri taşınmıyor. Claude uygulamasının `local_…` kimliği
+  kabul edilmiyor, istemci onu kayıt dosyasındaki `cliSessionId`den çeviriyor.
+  Örnek bir SessionBoard kaydı gerçek sessionlarla, yalnızca bu araçlarla aktarıldı.
+
 **Doğrulama.** `mcp_tests.rs`, `mcpTools.test.ts`, `mcpPanel.test.tsx`,
 `ConfirmDialog.test.tsx`. Windows'ta gerçek pencerede, ayrı veri klasörüyle: Claude
 Code 2.1.355 bağlandı ve 35 aracı gördü, yanlış token 401 aldı. Aynı HTTP
