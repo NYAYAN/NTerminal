@@ -248,10 +248,13 @@ describe("session grupları", () => {
   it("grup açılıyor, sessionlar taşınıyor ve listelerde görünüyor", async () => {
     const { id } = await json("create_session_group", { folder: "c:/x", name: " Tasarım " });
     expect(await json("move_sessions", { sessions: ["claude:a", "claude:b"], group_id: id })).toEqual({ moved: 2 });
-    expect(await json("list_session_folders")).toMatchObject([
-      { folder: "c:/x", sessions: 2, groups: [{ id, name: "Tasarım", sessions: 2 }] },
-      { folder: "c:/y", groups: [] },
-    ]);
+    expect(await json("list_session_folders")).toMatchObject({
+      main_groups: [],
+      folders: [
+        { folder: "c:/x", main_group_id: null, sessions: 2, groups: [{ id, name: "Tasarım", sessions: 2 }] },
+        { folder: "c:/y", groups: [] },
+      ],
+    });
     expect(await json("list_sessions", { folder: "c:/x" })).toMatchObject([{ group_id: id }, { group_id: id }]);
     expect(called("agentMetaSave").at(-1)).toEqual([meta()]);
 
@@ -286,9 +289,49 @@ describe("session grupları", () => {
 
   it("gizlenen klasör listede kalıyor, geri açılabiliyor", async () => {
     await call("update_session_folder", { folder: "c:/x", name: "Proje", favorite: true, hidden: true });
-    expect((await json("list_session_folders"))[0]).toMatchObject({ name: "Proje", favorite: true, hidden: true });
+    expect((await json("list_session_folders")).folders[0]).toMatchObject({ name: "Proje", favorite: true, hidden: true });
     await call("update_session_folder", { folder: "c:/x", hidden: false });
     expect(meta().boardFolders["c:/x"]).toEqual({ name: "Proje", favorite: true });
+  });
+
+  it("klasörler ana grupta toplanıyor; aynı ad ikinci grubu açmıyor", async () => {
+    const { id } = await json("create_main_group", { name: "Scratch", folders: ["c:/x"] });
+    expect(await json("create_main_group", { name: " Scratch ", folders: ["c:/y"] })).toEqual({ id, existing: true });
+    expect(await json("list_session_folders")).toMatchObject({
+      main_groups: [{ id, name: "Scratch" }],
+      folders: [{ folder: "c:/x", main_group_id: id }, { folder: "c:/y", main_group_id: id }],
+    });
+    await call("rename_main_group", { id, name: "Denemeler" });
+    expect(meta().mainGroups).toMatchObject([{ id, name: "Denemeler" }]);
+  });
+
+  it("bilinmeyen klasör ya da ana grup varsa hiçbir şey değişmiyor", async () => {
+    const before = meta();
+    expect((await call("create_main_group", { name: "S", folders: ["c:/x", "c:/yok"] })).ok).toBe(false);
+    expect((await call("update_session_folder", { folder: "c:/x", name: "Ad", main_group_id: "yok" })).ok).toBe(false);
+    expect((await call("rename_main_group", { id: "yok", name: "x" })).ok).toBe(false);
+    expect(meta()).toBe(before);
+  });
+
+  it("klasör ana gruba tek başına da giriyor ve çıkıyor", async () => {
+    const { id } = await json("create_main_group", { name: "Ana" });
+    await call("update_session_folder", { folder: "c:/y", name: "Yeni", main_group_id: id });
+    expect(meta().boardFolders["c:/y"]).toEqual({ name: "Yeni", main: id });
+    await call("update_session_folder", { folder: "c:/y", favorite: true });
+    expect(meta().boardFolders["c:/y"].main).toBe(id);
+    await call("update_session_folder", { folder: "c:/y", main_group_id: "" });
+    expect(meta().boardFolders["c:/y"]).toEqual({ name: "Yeni", favorite: true });
+  });
+
+  it("ana grup sorulmadan silinmiyor; klasörler kalıyor", async () => {
+    const { id } = await json("create_main_group", { name: "Ana", folders: ["c:/x"] });
+    const done = call("delete_main_group", { id });
+    await tick();
+    expect(store().ui.confirm?.guarded).toBe(true);
+    expect(meta().mainGroups).toHaveLength(1);
+    resolveConfirm(store().ui.confirm!.id, true);
+    expect((await done).ok).toBe(true);
+    expect(await json("list_session_folders")).toMatchObject({ main_groups: [], folders: [{ main_group_id: null }, {}] });
   });
 
   it("ad veriliyor, boş ad geri alıyor", async () => {

@@ -171,6 +171,35 @@ describe("alt menü", () => {
     expect(screen.queryByText("Yayın")).toBe(null);
   });
 
+  it("alt menü de pencerenin içinde kalıyor", async () => {
+    // Listenin altındaki satırda son girdiler ("Yeni grup…") ekranın dışındaydı.
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        const top = window.innerHeight - 30;
+        return this.classList.contains("ctx-menu")
+          ? new DOMRect(40, top, 200, 160)
+          : new DOMRect(44, top, 192, 26);
+      });
+    try {
+      const { container } = render(
+        <ContextMenu
+          state={{ x: 40, y: window.innerHeight - 30, entries: [groups] }}
+          onClose={() => {}}
+        />,
+      );
+      fireEvent.mouseEnter(container.querySelector(".ctx-item.has-sub")!);
+      await settle();
+      const tops = [...container.querySelectorAll<HTMLElement>(".ctx-menu")].map(
+        (el) => el.style.top,
+      );
+      const fits = `${window.innerHeight - 160 - 6}px`;
+      expect(tops).toEqual([fits, fits]);
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
   it("alt menü açıkken satır işaretli", async () => {
     const { container } = menu([groups]);
     fireEvent.mouseEnter(container.querySelector(".ctx-item.has-sub")!);

@@ -43,16 +43,11 @@ export interface ContextMenuState {
 /** Alt menünün açılması için gereken bekleme (ms). */
 const SUBMENU_OPEN_DELAY = 120;
 
-/**
- * Sağ tık menüsü.
- *
- * Konum ekran dışına taşmayacak şekilde kırpılıyor: sekme çubuğu pencerenin
- * sağ kenarına yakınsa menü sola açılıyor, alt kenara yakınsa yukarı.
- */
-export function ContextMenu({ state, onClose }: { state: ContextMenuState; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [pos, setPos] = useState({ x: state.x, y: state.y });
+/** Menünün pencere kenarına kalan en az boşluğu (px). */
+const EDGE_GAP = 6;
 
+/** Sağ tık menüsü. */
+export function ContextMenu({ state, onClose }: { state: ContextMenuState; onClose: () => void }) {
   /*
    * Klavye: menü açılınca odak ilk satırda, kapanınca açıldığı yere dönüyor.
    *
@@ -76,16 +71,6 @@ export function ContextMenu({ state, onClose }: { state: ContextMenuState; onClo
     [back],
   );
 
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const margin = 6;
-    const x = Math.max(margin, Math.min(state.x, window.innerWidth - rect.width - margin));
-    const y = Math.max(margin, Math.min(state.y, window.innerHeight - rect.height - margin));
-    setPos({ x, y });
-  }, [state.x, state.y, state.entries]);
-
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -106,7 +91,7 @@ export function ContextMenu({ state, onClose }: { state: ContextMenuState; onClo
   return (
     <>
       <div className="menu-backdrop" onMouseDown={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }} />
-      <MenuPanel ref={ref} entries={state.entries} pos={pos} onClose={onClose} />
+      <MenuPanel entries={state.entries} pos={state} onClose={onClose} />
     </>
   );
 }
@@ -114,15 +99,18 @@ export function ContextMenu({ state, onClose }: { state: ContextMenuState; onClo
 /**
  * Menü gövdesi. Alt menüler aynı bileşeni yeniden kullanıyor, böylece
  * kırpma ve tıklama davranışı tek yerde kalıyor.
+ *
+ * Konum ekran dışına taşmayacak şekilde kırpılıyor: sekme çubuğu pencerenin
+ * sağ kenarına yakınsa menü sola kayıyor, alt kenara yakınsa yukarı. Kırpma bir
+ * ara yalnızca ana menüdeydi: uzun bir listenin altındaki satırda "Gruba taşı"
+ * açılınca son girdiler pencerenin dışında kalıyordu.
  */
 function MenuPanel({
-  ref,
   entries,
   pos,
   onClose,
   onBack,
 }: {
-  ref?: React.Ref<HTMLDivElement>;
   entries: MenuEntry[];
   pos: { x: number; y: number };
   onClose: () => void;
@@ -135,6 +123,18 @@ function MenuPanel({
   );
   const timer = useRef<number | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+
+  const [at, setAt] = useState({ x: pos.x, y: pos.y });
+  useLayoutEffect(() => {
+    const rect = panelRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const fit = (value: number, size: number, room: number) =>
+      Math.max(EDGE_GAP, Math.min(value, room - size - EDGE_GAP));
+    setAt({
+      x: fit(pos.x, rect.width, window.innerWidth),
+      y: fit(pos.y, rect.height, window.innerHeight),
+    });
+  }, [pos.x, pos.y, entries]);
 
   useEffect(
     () => () => {
@@ -155,7 +155,7 @@ function MenuPanel({
       // Sağda yer yoksa sola aç: sabit bir tahmini genişlikle karar veriyoruz,
       // gerçek genişlik ölçülene kadar menü zaten çizilmemiş olurdu.
       const estimated = 220;
-      const flip = panelRect.right + estimated > window.innerWidth - 6;
+      const flip = panelRect.right + estimated > window.innerWidth - EDGE_GAP;
       setOpen({
         index,
         x: flip ? panelRect.left - estimated + 4 : panelRect.right - 4,
@@ -232,12 +232,8 @@ function MenuPanel({
         className="ctx-menu"
         role="menu"
         onKeyDown={onKeyDown}
-        ref={(node) => {
-          panelRef.current = node;
-          if (typeof ref === "function") ref(node);
-          else if (ref && typeof ref === "object") (ref as { current: HTMLDivElement | null }).current = node;
-        }}
-        style={{ left: pos.x, top: pos.y }}
+        ref={panelRef}
+        style={{ left: at.x, top: at.y }}
       >
         {entries.map((entry, index) => {
           if (entry.kind === "separator") return <div className="ctx-sep" key={index} />;

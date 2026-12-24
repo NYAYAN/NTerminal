@@ -1,12 +1,16 @@
 import {
+  addMainGroup,
   addSessionGroup,
   emptyMeta,
   putInGroup,
+  removeMainGroup,
   removeSessionGroup,
   renameSession,
   setBoardFolders,
+  updateMainGroup,
   updateSessionGroup,
   type AgentMeta,
+  type MainGroup,
   type SessionGroup,
 } from "../lib/agentMeta";
 import { groupProjects, sessionOwners } from "../lib/agentSessions";
@@ -17,7 +21,14 @@ import { t, tp } from "../lib/i18n";
 import { api, onMcpCall } from "../lib/ipc";
 import { groupLabel, tabLabel } from "../lib/labels";
 import { canCloseTab, canDeleteGroup } from "../lib/tabs";
-import { boardKey, buildBoard, folderGroupKey, type BoardFolderView } from "../lib/sessionBoard";
+import {
+  boardKey,
+  buildBoard,
+  folderGroupKey,
+  placeOnBoard,
+  type Board,
+  type BoardFolderView,
+} from "../lib/sessionBoard";
 import { SYSTEM_THEME, THEMES } from "../lib/themes";
 import type { TerminalSession } from "../terminal/TerminalSession";
 import type { AgentSession, Appearance, Behavior, GitInfo, Group, McpCall, Settings, TabState } from "../types";
@@ -287,16 +298,23 @@ async function agents() {
   return { ...state, sessions: state.scan.sessions };
 }
 
-/** "Tüm sessionlar"daki klasörler, panelin süzgeçleri olmadan. */
-function sessionFolders(all: readonly AgentSession[], meta: AgentMeta): BoardFolderView[] {
+/** "Tüm sessionlar" paneli, süzgeçleri olmadan. */
+function sessionBoard(all: readonly AgentSession[], meta: AgentMeta): Board {
   const board = { ...emptyMeta().board, showHidden: true };
-  return buildBoard(all, { ...meta, board }, "").folders;
+  return buildBoard(all, { ...meta, board }, "");
 }
 
-function folderByKey(all: readonly AgentSession[], meta: AgentMeta, key: string): BoardFolderView {
+function folderByKey({ folders }: Board, key: string): BoardFolderView {
   return (
-    sessionFolders(all, meta).find((folder) => folder.key === key) ??
-    fail("No such folder. Call list_session_folders.")
+    folders.find((folder) => folder.key === key) ??
+    fail(`No such folder: ${key}. Call list_session_folders.`)
+  );
+}
+
+function mainGroup(meta: AgentMeta, id: string): MainGroup {
+  return (
+    meta.mainGroups.find((main) => main.id === id) ??
+    fail("No such main group. Call list_session_folders.")
   );
 }
 
@@ -445,39 +463,84 @@ export const TOOLS: Record<string, Tool> = {
 
   async list_session_folders() {
     const { sessions: all, meta } = await agents();
-    return sessionFolders(all, meta).map((folder) => ({
-      folder: folder.key,
-      name: folder.label,
-      path: folder.path,
-      favorite: folder.prefs.favorite === true,
-      hidden: folder.prefs.hidden === true,
-      sessions: folder.sessions.length,
-      groups: folder.groups.map(({ group, sessions: mine }) => ({
-        id: group.id,
-        name: group.name,
-        sessions: mine.length,
+    const { nodes, folders } = sessionBoard(all, meta);
+    return {
+      main_groups: nodes.flatMap(({ id, main }) => (main ? [{ id, name: main.name }] : [])),
+      folders: folders.map((folder) => ({
+        folder: folder.key,
+        name: folder.label,
+        path: folder.path,
+        main_group_id: folder.main,
+        favorite: folder.prefs.favorite === true,
+        hidden: folder.prefs.hidden === true,
+        sessions: folder.sessions.length,
+        groups: folder.groups.map(({ group, sessions: mine }) => ({
+          id: group.id,
+          name: group.name,
+          sessions: mine.length,
+        })),
       })),
-    }));
+    };
   },
 
   async update_session_folder(args) {
     const { sessions: all, meta, changeMeta } = await agents();
-    const { key } = folderByKey(all, meta, args.folder);
-    const { name, favorite, hidden } = args;
-    if (name === undefined && favorite === undefined && hidden === undefined) fail("Nothing to change.");
+    const board = sessionBoard(all, meta);
+    const { key } = folderByKey(board, args.folder);
+    const { name, favorite, hidden, main_group_id } = args;
+    if ([name, favorite, hidden, main_group_id].every((value) => value === undefined)) fail("Nothing to change.");
+    const main = main_group_id && mainGroup(meta, main_group_id).id;
     changeMeta((m) =>
-      setBoardFolders(m, [key], {
+      setBoardFolders(main ? placeOnBoard(m, board.order, [key], { where: "into", id: main }) : m, [key], {
         ...(name === undefined ? {} : { name }),
         ...(favorite === undefined ? {} : { favorite }),
         ...(hidden === undefined ? {} : { hidden }),
+        ...(main_group_id === "" ? { main: "" } : {}),
       }),
     );
     return "Updated.";
   },
 
+  async create_main_group(args) {
+    const { sessions: all, meta, changeMeta } = await agents();
+    const board = sessionBoard(all, meta);
+    const name = nameOf(args.name);
+    // Biri bile yanlışsa ana grup hiç açılmıyor.
+    const keys = [...new Set((args.folders ?? []) as string[])].map((key) => folderByKey(board, key).key);
+    const same = meta.mainGroups.find((main) => main.name === name);
+    if (same) {
+      changeMeta((m) => placeOnBoard(m, board.order, keys, { where: "into", id: same.id }));
+      return { id: same.id, existing: true };
+    }
+    const id = newId("mgr");
+    changeMeta((m) => addMainGroup(m, { id, name, collapsed: false }, keys));
+    return { id };
+  },
+
+  async rename_main_group(args) {
+    const { meta, changeMeta } = await agents();
+    const { id } = mainGroup(meta, args.id);
+    const name = nameOf(args.name);
+    changeMeta((m) => updateMainGroup(m, id, { name }));
+    return "Renamed.";
+  },
+
+  async delete_main_group(args) {
+    const { meta, changeMeta } = await agents();
+    const { id, name } = mainGroup(meta, args.id);
+    await confirm({
+      title: t("board.deleteMain"),
+      message: t("board.deleteMainMessage", { name }),
+      confirmLabel: t("confirm.delete"),
+      danger: true,
+    });
+    changeMeta((m) => removeMainGroup(m, id));
+    return "Deleted.";
+  },
+
   async create_session_group(args) {
     const { sessions: all, meta, changeMeta } = await agents();
-    const folder = folderByKey(all, meta, args.folder);
+    const folder = folderByKey(sessionBoard(all, meta), args.folder);
     const name = nameOf(args.name);
     // İstek yinelenirse ikinci kopya oluşmasın.
     const same = folder.groups.find(({ group }) => group.name === name)?.group;

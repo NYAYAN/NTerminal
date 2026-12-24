@@ -2846,15 +2846,94 @@ button.hit-head:hover {
   font-size: 0.8462rem;
 }
 
+/* Alttaki boşluk bırakma yeri: klasör ana gruptan çıkıp en sona gidiyor. */
 .board-tree {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 4px 0 8px;
+  padding: 4px 0 20px;
+}
+
+/* Ana grubun içi bir basamak girintili. */
+.board-kids {
+  --board-indent: 16px;
+}
+
+.board-main,
+.board-folder,
+.board-sub {
+  position: relative;
 }
 
 .board-folder.off {
   opacity: 0.55;
+}
+
+.board-main.dragging,
+.board-folder.dragging,
+.board-sub.dragging,
+.board-row.dragging {
+  opacity: 0.45;
+}
+
+/* Bırakma yeri: araya çizgi, içine çerçeve. İkisi de sözde öğe: eklenen bir öğe
+   ya da kenarlık satırları kaydırırdı, WebKit de sürüklemeyi iptal ederdi. */
+.board-tree [data-drop="before"]::before,
+.board-tree [data-drop="after"]::after,
+.board-tree [data-into]::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* Çizgi düzeyin girintisinden başlıyor: ana grubun içi mi dışı mı belli olsun. */
+.board-tree [data-drop="before"]::before,
+.board-tree [data-drop="after"]::after {
+  left: calc(8px + var(--board-line, 0px) + var(--board-indent, 0px));
+  right: 8px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.board-tree [data-drop="before"]::before {
+  top: -1px;
+}
+
+.board-tree [data-drop="after"]::after {
+  bottom: -1px;
+}
+
+.board-sub {
+  --board-line: 16px;
+}
+
+.board-tree [data-into]::after {
+  inset: 0 5px;
+  border-radius: var(--radius);
+  background: var(--accent-soft, color-mix(in srgb, var(--accent) 14%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+/* Klasörün başlığına bırakılan session gruptan çıkıyor; hedef yalnızca başlık. */
+.board-tree .board-folder[data-into]::after {
+  bottom: auto;
+  height: 25px;
+}
+
+/* Birden çoğu sürüklenirken imlecin yanındaki yazı. Seçim yapılınca çiziliyor,
+   sürükleme başlarken eklenmiyor (yukarıdaki gerekçe). */
+.board-ghost {
+  position: fixed;
+  top: 0;
+  left: -400px;
+  padding: 3px 9px;
+  border-radius: var(--radius);
+  background: var(--accent-solid);
+  color: var(--accent-fg);
+  font-size: 0.8462rem;
+  white-space: nowrap;
 }
 
 .board-head {
@@ -2863,7 +2942,21 @@ button.hit-head:hover {
   align-items: center;
   gap: 6px;
   min-height: 25px;
-  padding: 0 14px 0 6px;
+  margin: 0 6px;
+  padding: 0 8px 0 var(--board-indent, 0px);
+  border-radius: 5px;
+}
+
+.board-head[data-picked] {
+  background: var(--accent-soft, color-mix(in srgb, var(--accent) 14%, transparent));
+}
+
+.board-tree .agents-hint {
+  padding: 1px 12px 5px calc(27px + var(--board-indent, 0px));
+}
+
+.board-sub > .agents-hint {
+  padding-left: calc(48px + var(--board-indent, 0px));
 }
 
 .board-head .rename-input {
@@ -2902,7 +2995,7 @@ button.hit-head:hover {
 }
 
 .board-group {
-  padding-left: 22px;
+  padding-left: calc(16px + var(--board-indent, 0px));
 }
 
 .board-head > .rename-input {
@@ -2948,7 +3041,7 @@ button.hit-head:hover {
   gap: 7px;
   height: 22px;
   margin: 0 6px;
-  padding: 0 8px 0 12px;
+  padding: 0 8px 0 calc(12px + var(--board-indent, 0px));
   border-radius: 5px;
   color: var(--text);
   font-size: 0.9231rem;
@@ -2956,7 +3049,7 @@ button.hit-head:hover {
 }
 
 .board-nested .board-row {
-  padding-left: 28px;
+  padding-left: calc(28px + var(--board-indent, 0px));
 }
 
 .board-row:hover {
@@ -3008,14 +3101,15 @@ button.hit-head:hover {
   padding: 3px 5px;
 }
 
+/* Birden çok satır seçiliyken düğmeler hepsinde birden çıkmıyor. */
 .board-row:hover .board-actions,
-.board-row[aria-pressed="true"] .board-actions,
+.board:not([data-multi]) .board-row[aria-pressed="true"] .board-actions,
 .board-row:focus-within .board-actions {
   width: auto;
 }
 
 .board-row:hover .board-time,
-.board-row[aria-pressed="true"] .board-time,
+.board:not([data-multi]) .board-row[aria-pressed="true"] .board-time,
 .board-row:focus-within .board-time {
   display: none;
 }
@@ -3046,7 +3140,7 @@ button.hit-head:hover {
   flex: none;
   display: flex;
   gap: 12px;
-  padding: 1px 12px 1px 32px;
+  padding: 1px 12px 1px calc(32px + var(--board-indent, 0px));
 }
 
 .board-foot {

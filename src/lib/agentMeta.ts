@@ -40,6 +40,12 @@ export interface AgentMeta {
   board: BoardPrefs;
   /** Paneldeki klasör (`boardKey`) → kullanıcının seçimleri. */
   boardFolders: Record<string, BoardFolder>;
+  /** Panelde klasörleri toplayan ana gruplar. */
+  mainGroups: MainGroup[];
+  /** Elle sıralanmış panel: klasör anahtarları ve ana grup kimlikleri. Boşsa ada göre. */
+  boardOrder: string[];
+  /** Session gruplarının elle verilen sırası; listede olmayanlar sonda. */
+  groupOrder: string[];
 }
 
 export interface BoardPrefs {
@@ -64,6 +70,14 @@ export interface BoardFolder {
   /** "Grupsuz" bölümü daraltılmış. */
   looseClosed?: boolean;
   name?: string;
+  /** İçinde durduğu ana grup. */
+  main?: string;
+}
+
+export interface MainGroup {
+  id: string;
+  name: string;
+  collapsed: boolean;
 }
 
 export const BOARD_WIDTH = { min: 260, max: 480, initial: 340 };
@@ -102,6 +116,9 @@ export function emptyMeta(): AgentMeta {
       hideApp: false,
     },
     boardFolders: {},
+    mainGroups: [],
+    boardOrder: [],
+    groupOrder: [],
   };
 }
 
@@ -159,6 +176,14 @@ export function sanitizeMeta(raw: unknown): AgentMeta {
     const folder = isRecord(v) ? cleanFolder(v) : {};
     return Object.keys(folder).length > 0 ? folder : null;
   });
+  if (Array.isArray(raw.mainGroups)) {
+    meta.mainGroups = raw.mainGroups
+      .filter(isRecord)
+      .filter((g) => typeof g.id === "string" && typeof g.name === "string")
+      .map((g) => ({ id: String(g.id), name: String(g.name), collapsed: g.collapsed === true }));
+  }
+  meta.boardOrder = strings(raw.boardOrder);
+  meta.groupOrder = strings(raw.groupOrder);
   return meta;
 }
 
@@ -168,7 +193,12 @@ function cleanFolder(raw: Record<string, unknown> | BoardFolder): BoardFolder {
     if (raw[flag] === true) out[flag] = true;
   }
   if (typeof raw.name === "string" && raw.name.trim()) out.name = raw.name.trim();
+  if (typeof raw.main === "string" && raw.main) out.main = raw.main;
   return out;
+}
+
+function strings(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === "string") : [];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -256,7 +286,11 @@ export function removeSessionGroup(meta: AgentMeta, id: string): AgentMeta {
   const members = Object.fromEntries(
     Object.entries(meta.members).filter(([, member]) => member !== id),
   );
-  return { ...mapGroups(meta, (list) => list.filter((g) => g.id !== id)), members };
+  return {
+    ...mapGroups(meta, (list) => list.filter((g) => g.id !== id)),
+    members,
+    groupOrder: meta.groupOrder.filter((other) => other !== id),
+  };
 }
 
 function mapGroups(meta: AgentMeta, change: (list: SessionGroup[]) => SessionGroup[]): AgentMeta {
@@ -294,4 +328,44 @@ export function setBoardFolders(
     else delete boardFolders[key];
   }
   return { ...meta, boardFolders };
+}
+
+/** Ana grup açar, verilen klasörleri içine alır. */
+export function addMainGroup(
+  meta: AgentMeta,
+  added: MainGroup,
+  folders: readonly string[],
+): AgentMeta {
+  const next = {
+    ...meta,
+    mainGroups: [...meta.mainGroups, added],
+    // Elle sıralanmış panelde en üste: sırada olmayan en sona düşer, gözden kaçardı.
+    boardOrder: meta.boardOrder.length > 0 ? [added.id, ...meta.boardOrder] : meta.boardOrder,
+  };
+  return setBoardFolders(next, folders, { main: added.id });
+}
+
+export function updateMainGroup(
+  meta: AgentMeta,
+  id: string,
+  patch: Partial<Omit<MainGroup, "id">>,
+): AgentMeta {
+  return {
+    ...meta,
+    mainGroups: meta.mainGroups.map((g) => (g.id === id ? { ...g, ...patch } : g)),
+  };
+}
+
+/** Ana grubu siler; klasörleri en üst düzeye dönüyor. */
+export function removeMainGroup(meta: AgentMeta, id: string): AgentMeta {
+  const inside = Object.keys(meta.boardFolders).filter((key) => meta.boardFolders[key].main === id);
+  return setBoardFolders(
+    {
+      ...meta,
+      mainGroups: meta.mainGroups.filter((g) => g.id !== id),
+      boardOrder: meta.boardOrder.filter((other) => other !== id),
+    },
+    inside,
+    { main: "" },
+  );
 }

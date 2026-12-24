@@ -237,7 +237,7 @@ src/                          arayüz (React + TypeScript)
   lib/links.ts                  çıktıda bağlantı bulma, hücre indeksi eşlemesi
   lib/suggest.ts                komut önerisi sıralaması ve kabul dizisi
   lib/agents.ts                 AI araçları: komuttan tanıma, sürdürme komutu
-  lib/sessionBoard.ts           "Tüm sessionlar" paneli: klasör ağacı, arama, son çalıştırılanlar
+  lib/sessionBoard.ts           "Tüm sessionlar" paneli: klasör ağacı, ana gruplar, elle sıra, arama
   lib/agentSessions.ts          bir session hangi grupta, hangi sırada, hangi sekmede
 src-tauri/
   src/pty.rs                    ConPTY oturumları, çıktı toplama
@@ -306,6 +306,8 @@ sıraya göre hesaplanıyor, ama öğeyi diziden çıkarmak sonraki indeksleri b
 kaydırıyor. Bu düzeltme `reorder()` içinde, tek noktada; sekme çubuğu ve kenar
 çubuğu aynı fonksiyonu çağırıyor. İki ayrı kod yolu olsa düzeltme birinde
 yanlış kalırdı — testler ileri/geri/uç durumları ayrı ayrı doğruluyor.
+"Tüm sessionlar" paneli ayrı: orada süzgeç yüzünden görünen sıra eksik, o yüzden
+yer sıra numarasıyla değil komşunun kimliğiyle veriliyor (`placeOnBoard`).
 
 **Favoriler geçmişten ayrı depoda.** Aynı yerde tutulsa favoriler geçmiş
 sınırı aşıldığında ya da kullanıcı "bu sekmenin geçmişini temizle" dediğinde

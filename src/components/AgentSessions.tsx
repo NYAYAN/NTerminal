@@ -27,6 +27,7 @@ import { baseName, formatAgo } from "../lib/format";
 import { tp, useT } from "../lib/i18n";
 import { groupLabel } from "../lib/labels";
 import { pickFolder } from "../lib/pickFolder";
+import { inOrder } from "../lib/sessionBoard";
 import { useAgents } from "../store/useAgents";
 import { newId, useStore } from "../store/useStore";
 import type { AgentSession, Group } from "../types";
@@ -133,7 +134,8 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
   ).length;
   const tools = toolCounts(shown, tool);
   const recent = recentSessions(list, meta.links, running);
-  const sessionGroups = meta.groups[groupId] ?? [];
+  // Sırası "Tüm sessionlar"da elle verilebiliyor.
+  const sessionGroups = inOrder(meta.groups[groupId] ?? [], meta.groupOrder, (group) => group.id);
   const { groups, ungrouped } = splitByGroup(list, sessionGroups, meta.members);
   // Grup birden çok projeye yayılıyorsa satırda projenin adı da yazıyor.
   const mixed = new Set(list.map((session) => session.rootKey)).size > 1;
@@ -226,7 +228,7 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
       hasApp: apps.includes(session.tool),
       renamed: !!meta.names[key],
       groups: sessionGroups,
-      member: meta.members[key] ?? null,
+      within: [meta.members[key] ?? null],
       open: () => void open(session, groupId),
       openInApp: () => void openInApp(session),
       rename: () => setEditing(rowId),

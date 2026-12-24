@@ -2289,8 +2289,29 @@ terminalin oturumu.
     açıkken liste 20 sn'de bir tazeleniyor.
   - Aynı adlı klasörlerin yanında yolu yazıyor (proje D:'den C:'ye taşınmıştı);
     `.claude/worktrees/<ad>` projesine sayılıyor.
-  - SessionBoard'dan alınmayanlar: sürükleyerek sıralama, alt gruplar, çoklu
-    seçim, klasör birleştirme, kopya session, arşiv.
+  - SessionBoard'dan alınmayanlar: klasör birleştirme, kopya session, arşiv.
+- **Ana grup ve sürükle-bırak** (0.4.23; `useBoardDrag.ts`, `useBoardPick.ts`).
+  İSTEK: "Sürükle bırak yapabilmeliyiz … ana grup oluşturup, bir kaç grubu altına
+  taşıyabilmeliyim. Örnek olarak scratch diye bir kaç grup var". Kararlar:
+  - Ana grup KLASÖR toplar ve tek düzeydir. Üyelik `BoardFolder.main`da, sıra
+    `boardOrder`da (klasörler ve ana gruplar tek listede); boşken ada göre. Başlığa
+    bırakmak yer seçmek değil: ada göre dizili panel öyle kalıyor.
+  - Session'ın sırası elle verilmiyor (en son çalıştırılan üstte); önerildi, kabul
+    edildi.
+  - Session yalnızca kendi klasöründe taşınıyor. Başka klasörün grubuna konunca grup
+    iki klasörde birden çıkıyordu (denendi).
+  - `dragstart`ta DOM değişmiyor, işaretler sözde öğe: WebKit yerleşim kayınca
+    sürüklemeyi iptal ediyor. "3 session seçili" yazısı o yüzden seçim yapılınca,
+    ekranın dışında çiziliyor.
+  - Sürerken liste bekletiliyor (20 sn'lik tazeleme tutulan satırı kaldırabilir) ve
+    `dragend` öğenin kendisinden dinleniyor: satır DOM'dan kalkınca olay belgeye
+    çıkmıyor (WebView2'de ölçüldü).
+  - Alt menü pencerenin altından taşıyordu, kırpma artık `MenuPanel`de; listenin son
+    satırlarında "Yeni ana grup…"a ulaşılamıyordu.
+  - 0.4.22 ve öncesi bu alanları tanımıyor: eski sürüm dosyayı yazarsa ana gruplar ve
+    sıra düşer.
+  - Windows'ta gerçek fareyle denendi (ayrı veri klasörü, 24 klasör, 548 session).
+    **Denenmedi:** macOS.
 - **Hangi araç.** Önce komut metni, anında; takma ad, betik ve entegrasyonsuz
   sekme için ön plandaki süreçler (`agent_running`). Yoklama yalnızca bir araç ya
   da tanınmayan yeni bir komut çalışırken; boşta zamanlayıcı yok.
@@ -2384,6 +2405,9 @@ Kullanımı ve izinler `docs/ozellikler.md`de. Kod: `mcp.rs` (kapı), `mcp_tools
   anahtar bile yanlışsa hiçbiri taşınmıyor. Claude uygulamasının `local_…` kimliği
   kabul edilmiyor, istemci onu kayıt dosyasındaki `cliSessionId`den çeviriyor.
   Örnek bir SessionBoard kaydı gerçek sessionlarla, yalnızca bu araçlarla aktarıldı.
+- **Ana gruplar** (0.4.23): üç araç ve `update_session_folder`da `main_group_id`.
+  `list_session_folders` artık dizi değil `{ main_groups, folders }`: boş ana grup
+  klasörlerin içinde görünmezdi.
 
 **Doğrulama.** `mcp_tests.rs`, `mcpTools.test.ts`, `mcpPanel.test.tsx`,
 `ConfirmDialog.test.tsx`. Windows'ta gerçek pencerede, ayrı veri klasörüyle: Claude

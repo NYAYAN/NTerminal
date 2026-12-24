@@ -33,21 +33,46 @@ export function copyLabel(t: Translate, command: string): string {
   return t("agents.copyCommand", { command: command.slice(0, command.lastIndexOf(" ")) });
 }
 
-export interface SessionMenuActions {
+/** Taşınabilecek session grupları ve taşımanın kendisi. */
+export interface MoveActions {
+  groups: readonly SessionGroup[];
+  /** Taşınanların şu an içinde olduğu gruplar; tek session'da bir tane. */
+  within: readonly (string | null)[];
+  move: (group: string | null) => void;
+  moveToNew: () => void;
+}
+
+/** "Gruba taşı" alt menüsü. */
+export function moveMenu(t: Translate, { groups, within, move, moveToNew }: MoveActions): MenuEntry {
+  return {
+    kind: "submenu",
+    label: t("menu.moveToGroup"),
+    entries: [
+      ...groups.map((group) => ({
+        kind: "check" as const,
+        label: group.name,
+        checked: within.every((id) => id === group.id),
+        run: () => move(group.id),
+      })),
+      ...(groups.some((group) => within.includes(group.id))
+        ? [{ kind: "item" as const, label: t("agents.leaveGroup"), run: () => move(null) }]
+        : []),
+      ...(groups.length > 0 ? [{ kind: "separator" as const }] : []),
+      { kind: "item", label: t("agents.newGroupEntry"), run: moveToNew },
+    ],
+  };
+}
+
+export interface SessionMenuActions extends MoveActions {
   /** Bir sekmede açık: "sürdür" yerine o sekmeye git. */
   here: boolean;
   /** Aracın masaüstü uygulaması kurulu. */
   hasApp: boolean;
   renamed: boolean;
-  /** Taşınabileceği session grupları ve şu an içinde olduğu. */
-  groups: readonly SessionGroup[];
-  member: string | null;
   open: () => void;
   openInApp: () => void;
   rename: () => void;
   resetName: () => void;
-  move: (group: string | null) => void;
-  moveToNew: () => void;
 }
 
 export function sessionMenu(
@@ -55,8 +80,6 @@ export function sessionMenu(
   session: AgentSession,
   actions: SessionMenuActions,
 ): MenuEntry[] {
-  const { groups } = actions;
-  const member = groups.find((group) => group.id === actions.member);
   const item = (label: string, run: () => void): MenuEntry => ({ kind: "item", label, run });
   return [
     item(t(actions.here ? "agents.goToTab" : "agents.resume"), actions.open),
@@ -66,21 +89,7 @@ export function sessionMenu(
     { kind: "separator" },
     item(t("menu.rename"), actions.rename),
     ...(actions.renamed ? [item(t("menu.resetName"), actions.resetName)] : []),
-    {
-      kind: "submenu",
-      label: t("menu.moveToGroup"),
-      entries: [
-        ...groups.map((group) => ({
-          kind: "check" as const,
-          label: group.name,
-          checked: group === member,
-          run: () => actions.move(group.id),
-        })),
-        ...(member ? [item(t("agents.leaveGroup"), () => actions.move(null))] : []),
-        ...(groups.length > 0 ? [{ kind: "separator" as const }] : []),
-        item(t("agents.newGroupEntry"), actions.moveToNew),
-      ],
-    },
+    moveMenu(t, actions),
     { kind: "separator" },
     ...copyCommands(session).map((command) =>
       item(copyLabel(t, command), () => copyCommand(t, command)),

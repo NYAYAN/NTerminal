@@ -825,14 +825,27 @@ sekmelere döndürür. Komut paletinde de var (**Tüm sessionlar**).
 - **Klasörler.** Sağ tıkla favoriye ekleme, gizleme, ad verme ve session grubu açma.
   Yıldız düğmesi yalnızca favorileri gösterir, yanındaki düğme hepsini daraltıp
   genişletir. Gizlenenler ⋯ menüsünden geri getirilir.
+- **Ana grup.** Birkaç klasörü tek başlık altında toplar, örneğin bütün scratch
+  klasörlerini. ⋯ menüsünden *Yeni ana grup* ile ya da klasöre sağ tıklayıp
+  *Ana gruba taşı › Yeni ana grup…* ile açılır. Klasörü başlığının üstüne bırakınca
+  içine girer. Ana grubu silmek klasörleri ve sessionları silmez.
+- **Sıralamak.** Klasörler, ana gruplar ve session grupları sürüklenerek sıralanır;
+  çizgi, bırakınca nereye gideceğini gösterir. Hiç sıralanmamış panel ada göredir,
+  ⋯ menüsündeki *Klasörleri ada göre sırala* oraya döndürür. Sessionların sırası
+  elle değişmez: en son çalıştırılan üsttedir.
+- **Session'ı gruplamak.** Kendi klasöründeki bir gruba sürükleyin. *Grupsuz*'a ya da
+  klasörün başlığına bırakmak gruptan çıkarır. Başka klasöre taşınamaz, çünkü klasör
+  sessionın çalıştığı yerdir.
+- **Birkaçını birden.** Ctrl (macOS'ta ⌘) tek tek, Shift aralık seçer; sürüklemek ve
+  sağ tık menüsü seçilenlerin hepsine uygulanır. Esc seçimi bırakır.
 - **Son çalıştırılanlar** üstte sabit durur: beş session, *Daha fazla* beşer açar,
   *Grupla* klasörlerine toplar.
 - **Arama** session adında, klasörde ve git dalında; "cetele" yazınca "Çetele" de
   bulunur.
 
-Masaüstü ve IDE sessionları burada görünür; ⋯ menüsünden gizlenebilir. Verilen adlar
-ve session grupları sekmelerin altındaki bölümle ortaktır. Panel sağ kenarından
-boyutlanır.
+Sürükleyerek yapılan her şey sağ tık menüsünde de var. Masaüstü ve IDE sessionları
+burada görünür; ⋯ menüsünden gizlenebilir. Verilen adlar ve session grupları
+sekmelerin altındaki bölümle ortaktır. Panel sağ kenarından boyutlanır.
 
 ## Kabuk entegrasyonu
 
@@ -956,7 +969,7 @@ kayıtlı tuttuğu için sessizce değişen bir port bağlantıyı koparırdı.
 | İzin | Varsayılan | Neyi kapsıyor |
 |---|---|---|
 | Okuma | açık | Gruplar ve sekmeler, terminal çıktısı, geçmiş, favoriler, AI sessionları, git durumu ve farkı, dosya listesi, arama ve okuma, ayarlar |
-| Değiştirme | kapalı | Grup ve sekme işlemleri, session grupları (açma, taşıma, ad verme, klasörü favori yapma ve gizleme), favoriler, geçmişten silme, git (stage, commit, push, stash, geri alma), dosya yazma, görünüm ve terminal ayarları |
+| Değiştirme | kapalı | Grup ve sekme işlemleri, session grupları ve ana gruplar (açma, taşıma, ad verme, klasörü favori yapma ve gizleme), favoriler, geçmişten silme, git (stage, commit, push, stash, geri alma), dosya yazma, görünüm ve terminal ayarları |
 | Komut çalıştırma | kapalı | Komut çalıştırma, girdi gönderme, durdurma, kabuğu yeniden başlatma, AI sessionı açma. *Her seferinde sor* seçilebilir |
 
 **Her zaman sorulanlar.** Silme, sekme ve grup kapatma, dosyayı geri alma, stash
@@ -967,7 +980,8 @@ Enter onaylamaz: pencere siz yazarken de açılabilir.
 
 **Neler istenebilir.** "Çetele'de yeni sekme aç, testleri çalıştır, hata varsa
 söyle", "dün çalıştırdığım docker komutunu bul, favorilere ekle", "bu projenin
-sessionlarını konularına göre grupla", "SessionBoard'daki gruplarımı buraya aktar".
+sessionlarını konularına göre grupla", "scratch klasörlerini bir ana gruba topla",
+"SessionBoard'daki gruplarımı buraya aktar".
 
 **Yapamadıkları.** Kendi izinlerini, sekme kapatma onayını, kayıt silen sınırları
 ve kabuk profillerini değiştiremez; güncelleme ve yedek alma ona kapalı. Ortam

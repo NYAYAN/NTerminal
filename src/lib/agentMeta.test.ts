@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  addMainGroup,
   addSessionGroup,
   BOARD_WIDTH,
   emptyMeta,
@@ -8,11 +9,13 @@ import {
   setBoardFolders,
   linkSession,
   putInGroup,
+  removeMainGroup,
   removeSessionGroup,
   renameSession,
   sanitizeMeta,
   setFolder,
   setTool,
+  updateMainGroup,
   updateSessionGroup,
 } from "./agentMeta";
 
@@ -106,15 +109,45 @@ describe("tüm sessionlar paneli", () => {
     expect(meta.boardFolders).toEqual({});
   });
 
+  it("ana grup klasörleri içine alıyor; silinince onlar en üst düzeye dönüyor", () => {
+    let meta = addMainGroup(emptyMeta(), grup("m1"), ["/a", "/b"]);
+    meta = addMainGroup(updateMainGroup(meta, "m1", { name: "Scratch" }), grup("m2"), ["/c"]);
+    expect(meta.mainGroups.map((main) => main.name)).toEqual(["Scratch", "m2"]);
+    // Elle sıra yokken yeni grup sıra başlatmıyor; varken en üste geliyor.
+    expect(meta.boardOrder).toEqual([]);
+    meta = addMainGroup({ ...meta, boardOrder: ["m1", "/a"] }, grup("m3"), []);
+    expect(meta.boardOrder).toEqual(["m3", "m1", "/a"]);
+
+    meta = removeMainGroup(setBoardFolders(meta, ["/a"], { favorite: true }), "m1");
+    expect(meta.mainGroups.map((main) => main.id)).toEqual(["m2", "m3"]);
+    expect(meta.boardOrder).toEqual(["m3", "/a"]);
+    expect(meta.boardFolders).toEqual({ "/a": { favorite: true }, "/c": { main: "m2" } });
+  });
+
+  it("silinen session grubu sıradan da çıkıyor", () => {
+    const meta = addSessionGroup({ ...emptyMeta(), groupOrder: ["s2", "s1"] }, "g1", grup("s1"));
+    expect(removeSessionGroup(meta, "s1").groupOrder).toEqual(["s2"]);
+  });
+
   it("kaydedilip geri okunuyor; bozuk alan varsayılana dönüyor", () => {
     let meta = setBoard(emptyMeta(), { width: 300, grouped: true, hideApp: true });
     meta = addSessionGroup(meta, "folder:/a", { ...grup("s1"), folder: "/a" });
     meta = setBoardFolders(meta, ["/a"], { favorite: true });
+    meta = addMainGroup({ ...meta, boardOrder: ["/a"], groupOrder: ["s1"] }, grup("m1"), ["/a"]);
     expect(sanitizeMeta(JSON.parse(JSON.stringify(meta)))).toEqual(meta);
 
-    const bozuk = sanitizeMeta({ board: { width: 9000 }, boardFolders: { "/a": { open: 1 }, "/b": 3 } });
+    const bozuk = sanitizeMeta({
+      board: { width: 9000 },
+      boardFolders: { "/a": { open: 1, main: 4 }, "/b": 3 },
+      mainGroups: [{ id: "m1", name: "Bir", collapsed: "evet" }, { id: 2, name: "x" }, null],
+      boardOrder: ["m1", 5, null],
+      groupOrder: "s1",
+    });
     expect(bozuk.board).toEqual({ ...emptyMeta().board, width: BOARD_WIDTH.max });
     expect(bozuk.boardFolders).toEqual({});
+    expect(bozuk.mainGroups).toEqual([{ id: "m1", name: "Bir", collapsed: false }]);
+    expect(bozuk.boardOrder).toEqual(["m1"]);
+    expect(bozuk.groupOrder).toEqual([]);
   });
 });
 

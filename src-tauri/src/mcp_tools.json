@@ -55,7 +55,7 @@
   {
     "name": "list_session_folders",
     "permission": "read",
-    "description": "List the project folders of the \"All sessions\" panel with their session groups. Session groups organize AI sessions and are not the tab groups of get_state.",
+    "description": "List the project folders of the \"All sessions\" panel with their session groups, and the main groups that hold several folders under one heading. Session groups organize AI sessions and are not the tab groups of get_state.",
     "inputSchema": { "type": "object", "properties": {} }
   },
   {
@@ -224,16 +224,55 @@
   {
     "name": "update_session_folder",
     "permission": "write",
-    "description": "Name a folder of the \"All sessions\" panel, or mark it as favorite or hidden. The folder on disk does not change.",
+    "description": "Name a folder of the \"All sessions\" panel, mark it as favorite or hidden, or put it in a main group. The folder on disk does not change.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "folder": { "type": "string", "description": "Folder key from list_session_folders." },
         "name": { "type": "string", "description": "Empty restores the folder's own name." },
         "favorite": { "type": "boolean" },
-        "hidden": { "type": "boolean" }
+        "hidden": { "type": "boolean" },
+        "main_group_id": { "type": "string", "description": "Main group to put the folder in. Empty takes it out." }
       },
       "required": ["folder"]
+    }
+  },
+  {
+    "name": "create_main_group",
+    "permission": "write",
+    "description": "Create a main group in the \"All sessions\" panel, a heading that holds several folders, and put folders in it. When a main group with this name exists, the folders go into that one.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "folders": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Folder keys from list_session_folders."
+        }
+      },
+      "required": ["name"]
+    }
+  },
+  {
+    "name": "rename_main_group",
+    "permission": "write",
+    "description": "Rename a main group.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "id": { "type": "string" }, "name": { "type": "string" } },
+      "required": ["id", "name"]
+    }
+  },
+  {
+    "name": "delete_main_group",
+    "permission": "write",
+    "confirm": true,
+    "description": "Delete a main group; its folders and sessions are kept. The user confirms in the app.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "id": { "type": "string" } },
+      "required": ["id"]
     }
   },
   {

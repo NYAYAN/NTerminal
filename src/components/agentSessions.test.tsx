@@ -412,6 +412,13 @@ describe("gruplar", () => {
     expect(names(part("Tüm sessionlar"))).toEqual(["Başlık s1", "Başlık s2"]);
   });
 
+  it("'Tüm sessionlar'da verilen sıra burada da geçerli", () => {
+    seed(many(1), { groups: { app: [grup("g1", "Ödeme"), grup("g2", "Giriş")] }, groupOrder: ["g2"] });
+    render(<AgentSessions showGroup={false} />);
+    const shown = [...document.querySelectorAll(".agents-group-name")].map((el) => el.textContent);
+    expect(shown.slice(0, 2)).toEqual(["Giriş", "Ödeme"]);
+  });
+
   it("bir grubun session grupları ötekinde görünmüyor", () => {
     seed(many(1), { groups: { web: [grup("g1", "Ödeme")] } });
     render(<AgentSessions showGroup={false} />);
