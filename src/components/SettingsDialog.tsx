@@ -27,6 +27,7 @@ import { defaultPromptColors } from "../lib/promptColors";
 import { SECTIONS, searchSettings, type Section } from "../lib/settingsIndex";
 import { LIMITS, terminalFontSize } from "../lib/settingsLimits";
 import { sessions, useStore, type UpdateInstall } from "../store/useStore";
+import { useMcp } from "../store/useMcp";
 import type {
   Appearance,
   Behavior,
@@ -51,6 +52,7 @@ import {
   ClockIcon,
   InfoIcon,
   KeyboardIcon,
+  PlugIcon,
   LayersIcon,
   ProfileIcon,
   SearchIcon,
@@ -60,6 +62,7 @@ import {
   TerminalIcon,
 } from "./Icons";
 import { HealthPanel } from "./HealthPanel";
+import { McpPanel } from "./McpPanel";
 import { NumberField } from "./NumberField";
 import { RangeStepper } from "./RangeStepper";
 import { SettingHint, SettingHints } from "./SettingHint";
@@ -90,6 +93,7 @@ const SECTION_ICONS: Record<Section, (props: { size?: number }) => React.ReactEl
   profiles: ProfileIcon,
   groups: LayersIcon,
   keys: KeyboardIcon,
+  mcp: PlugIcon,
   backup: ArchiveIcon,
   about: InfoIcon,
 };
@@ -103,6 +107,7 @@ const SECTION_DESC: Record<Section, MsgKey> = {
   profiles: "settings.descProfiles",
   groups: "settings.descGroups",
   keys: "settings.descKeys",
+  mcp: "settings.descMcp",
   backup: "settings.descBackup",
   about: "settings.descAbout",
 };
@@ -612,7 +617,8 @@ export function SettingsDialog() {
         danger: true,
       })
       .then((ok) => {
-        if (ok) void store().resetSettings();
+        // Sıfırlama MCP sunucusunu da kapatıyor; açık bölüm yeni hâli göstersin.
+        if (ok) void store().resetSettings().then(() => useMcp.getState().load());
       });
   };
 
@@ -2048,6 +2054,8 @@ export function SettingsDialog() {
               ))}
             </>
           )}
+
+          {section === "mcp" && <McpPanel />}
 
           {section === "backup" && <BackupPanel />}
 

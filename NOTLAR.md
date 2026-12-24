@@ -2350,6 +2350,59 @@ ne yaptığı paketinden okundu, kimlik çevirisi gerçek kayıtlarda sayıldı.
 **Denenmedi:** gerçek Codex, Gemini, Grok ve Qwen kurulumu (biçimler kaynak
 kodlarından); Codex uygulamasını açmak; Windows ve Linux'ta uygulama.
 
+### 1.41 MCP sunucusu
+
+**İSTEK:** "Bir de MCP yapısı kuralım, N-Terminal'de her şey kontrol edilebilir
+hale gelsin. Ayarlara MCP yapılandırmasını da ekle."
+
+Kullanımı ve izinler `docs/ozellikler.md`de. Kod: `mcp.rs` (kapı), `mcp_tools.json`
+(araç listesi), `store/mcpTools.ts` (araçların kendisi), `McpPanel.tsx`.
+
+- **Uygulamanın içinde HTTP, ayrı bir stdio programı değil.** Sekmeler arayüzün
+  deposunda yaşıyor; stdio programı yine çalışan uygulamaya bağlanmak zorundaydı.
+- **HTTP elle yazıldı.** Tek adres ve istek başına bir bağlantı var; sunucu
+  kütüphanesi yeni bağımlılık olurdu. İki protokol dönemi destekleniyor: 2026-07-28
+  (`_meta`, `server/discover`) ve `initialize`li eskiler.
+- **Kapı Rust'ta, iş arayüzde.** Token, izin ve argüman denetiminden geçmeyen çağrı
+  webview'e hiç ulaşmıyor. Sunucu, arayüz dinleyicisini kurunca başlıyor
+  (`mcp_ready`): Tauri olayları tamponsuz, erken çağrı kaybolurdu.
+- **İzinler `settings.json`da değil.** O dosya dışa aktarılıyor ve MCP'nin ayar
+  aracından değişiyor; MCP kendi iznini açabilirdi.
+- **MCP'nin onayı kullanıcının onayından farklı** (`ConfirmRequest.guarded`): odak
+  Vazgeç'te, Enter onaylamıyor. Pencere kullanıcı terminale yazarken açılabiliyor ve
+  olağan onayda o Enter silmeyi onaylardı. Açık bir onay varken yenisi sorulmuyor,
+  çünkü `askConfirm` öncekini iptal ediyor.
+- **Ev klasörü dosya kökü sayılmıyor.** Yeni sekme çoğu zaman orada açılıyor;
+  sayılsaydı `.ssh` ve kabuk açılış dosyaları açılırdı.
+- **Token'ın değeri "token" sözcüğünü taşıyor** (`nterminal_token_…`): PSReadLine böyle satırları kendi geçmiş
+  dosyasına yazmıyor (2.0.0'da ölçüldü: `MemoryOnly`). bash ve zsh'in kendi geçmişinde
+  böyle bir süzgeç yok; bağlantı komutu orada açık durur.
+
+**Doğrulama.** `mcp_tests.rs`, `mcpTools.test.ts`, `mcpPanel.test.tsx`,
+`ConfirmDialog.test.tsx`. Windows'ta gerçek pencerede, ayrı veri klasörüyle: Claude
+Code 2.1.355 bağlandı ve 35 aracı gördü, yanlış token 401 aldı. Aynı HTTP
+üzerinden bir betikle 35 aracın hepsi çağrıldı (push yerel bir uzak depoya); onay,
+ret, Enter, 40 saniyelik zaman aşımı, token yenileme ve kapatma da denendi. Komuta
+yazılan token veri klasöründe yalnızca `mcp.json`da kaldı.
+**Denenmedi:** Claude'un araçları bir sohbette kendisinin çağırması (deneme ortamında
+giriş yoktu), `open_session` ile gerçek bir session (yalnızca olmayan kimlik),
+PowerShell dışındaki kabuklar, macOS ve Linux.
+
+### 1.42 Ayarlar penceresi sıkılaştı (Premium ve Kokpit)
+
+**İSTEK:** "Ayarlar tasarımını daha da profesyonel compact hale getirmek mümkün mü",
+"Renkli simgeler kalsın", "Bağlantı komutu kopyala, yenile gibi butonlar … büyük
+olmamış mı", "Jeton yerine de Token yaz".
+
+14 px arayüzde pencere 1036×700'den 840×609'a, satır 46'dan 34 px'e indi. Yalnızca
+Görünüm, Kısayollar ve Hakkında kayıyor. Seçili bölüm dolgulu değil, hafif vurgulu; satır içi
+düğmeler alt çubuktakilerden küçük. Klasik değişmedi.
+
+- **Açılır menü genişliği en uzun seçenekten** (21.5rem): 21rem'de üç İngilizce ve bir
+  Türkçe seçenek kesiliyordu. Yeni uzun seçenek eklenirse yeniden ölçülmeli.
+- **Doğrulama.** Başsız tarayıcıda, sahte arka uçla: on bir bölüm iki dilde (taşma ve
+  kesilen metin ölçüldü), Premium açık tema ve Klasik örnekle. **Denenmedi:** macOS.
+
 ## 2. Açık işler
 
 Sıra önerisi yukarıdan aşağı.
@@ -2653,6 +2706,17 @@ Bkz. §1.40.
   betiği: takma adla ya da `cmd`de açılınca tanınmıyor, komut metninden tanınıyor.
 - **Aynı klasörde iki Codex, Gemini ya da Qwen sekmesi** varken araç içinde `/new`
   yazılırsa yeni kaydın hangi sekmede olduğu bilinemiyor; sekme eskisini gösteriyor.
+
+### 2.11 MCP'nin açık uçları
+
+Bkz. §1.41.
+
+- **bash ve zsh geçmişi token'ı saklıyor.** N-Terminal'in kendi kayıtları
+  yıldızlıyor, kabuğun dosyasına karışmıyor. Çare token'ı yenilemek.
+- **`run_command` tek satır.** Çok satırlı komut için kabukların yapıştırma kipi
+  ayrı ayrı denenmeli.
+- **`cmd`de sonuç gelmiyor**, komut sonu bildirilmiyor (§ kabuk entegrasyonu).
+- **macOS ve Linux'ta denenmedi.**
 
 ---
 

@@ -35,6 +35,7 @@ import { matchCombo, prettyCombo } from "./lib/keys";
 import { isMac } from "./lib/platform";
 import { DELETE_SUGGESTION_KEY } from "./lib/suggest";
 import { applyWindowTheme } from "./lib/windowTheme";
+import { startMcp } from "./store/mcpTools";
 import { startAgents } from "./store/useAgents";
 import { UPDATE_CHECK_INTERVAL_MS, flushAllState, useStore } from "./store/useStore";
 
@@ -123,6 +124,11 @@ export function App() {
   // çalıştırılan bir oturum da grubuna bağlanmalı.
   useEffect(() => {
     if (ready && !bootError) return startAgents();
+  }, [ready, bootError]);
+
+  // Depo dolmadan dinlenmiyor: ilk çağrı boş bir grup listesi görürdü.
+  useEffect(() => {
+    if (ready && !bootError) return startMcp();
   }, [ready, bootError]);
 
   // Menü çubuğu / bildirim alanı simgesinin menüsü de arayüz dilini izlesin.

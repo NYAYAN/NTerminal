@@ -6,6 +6,7 @@ import { setLanguage } from "../lib/i18n";
 import { defaultFontStack, setPlatform } from "../lib/platform";
 import { LIMITS } from "../lib/settingsLimits";
 import { useStore } from "../store/useStore";
+import { useMcp } from "../store/useMcp";
 import { zincirKorumasi } from "../test/timeoutChain";
 import { SettingsDialog } from "./SettingsDialog";
 
@@ -111,6 +112,15 @@ beforeEach(() => {
     ],
     activeGroupId: "g1",
   });
+  // MCP bölümü durumunu Rust'tan alıyor; burada Rust yok.
+  useMcp.setState({
+    status: {
+      config: { enabled: false, port: 47821, read: true, write: false, run: "off" },
+      running: false,
+      url: "",
+      error: null,
+    },
+  });
 });
 
 afterEach(async () => {
@@ -134,7 +144,7 @@ describe("ayarlar penceresi", () => {
     expect(container.querySelector(".tabs-strip"), "yatay şerit kalmış").toBe(null);
   });
 
-  it("on bölüm listeleniyor", () => {
+  it("on bir bölüm listeleniyor", () => {
     const { container } = render(<SettingsDialog />);
     expect(navLabels(container)).toEqual([
       "Genel",
@@ -145,6 +155,7 @@ describe("ayarlar penceresi", () => {
       "Profiller",
       "Gruplar",
       "Kısayollar",
+      "MCP",
       "Yedekleme",
       "Hakkında",
     ]);

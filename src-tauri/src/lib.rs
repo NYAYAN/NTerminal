@@ -6,6 +6,7 @@ mod files;
 mod git;
 mod history;
 mod instance;
+mod mcp;
 mod model;
 mod nodever;
 mod osinfo;
@@ -164,7 +165,9 @@ fn tray_labels(app: tauri::AppHandle, show: String, quit: String) -> CmdResult<(
 }
 
 #[tauri::command]
-fn settings_reset(state: State<AppState>) -> CmdResult<Settings> {
+fn settings_reset(state: State<AppState>, mcp: State<mcp::Mcp>) -> CmdResult<Settings> {
+    // Once MCP: "tum ayarlari sifirla" diyen biri sunucuyu acik birakmasin.
+    mcp.reset()?;
     let mut fresh = Settings::default();
     fresh.profiles = shells::detect_profiles();
     fresh.default_profile_id = fresh
@@ -199,6 +202,11 @@ fn profiles_detect() -> Vec<Profile> {
 
 #[tauri::command]
 fn workspace_save(state: State<AppState>, workspace: Workspace) -> CmdResult<()> {
+    let mut workspace = workspace;
+    // Sekmenin son komutu MCP baglanti komutu olabilir (bkz. `mcp::mask`).
+    for tab in workspace.groups.iter_mut().flat_map(|g| g.tabs.iter_mut()) {
+        tab.last_command = tab.last_command.as_deref().map(mcp::mask);
+    }
     store::save_workspace(&state.paths, &workspace).map_err(fail)?;
     *state.workspace.lock() = workspace;
     Ok(())
@@ -391,7 +399,7 @@ fn agent_meta_save(state: State<AppState>, meta: serde_json::Value) -> CmdResult
 #[tauri::command]
 async fn scrollback_save(state: State<'_, AppState>, tab_id: String, data: String) -> CmdResult<()> {
     let paths = state.paths.clone();
-    tauri::async_runtime::spawn_blocking(move || store::save_scrollback(&paths, &tab_id, &data))
+    tauri::async_runtime::spawn_blocking(move || store::save_scrollback(&paths, &tab_id, &mcp::mask(&data)))
         .await
         .map_err(fail)?
         .map_err(fail)
@@ -423,6 +431,8 @@ async fn scrollback_prune(state: State<'_, AppState>, keep: Vec<String>) -> CmdR
 
 #[tauri::command]
 fn history_add(state: State<AppState>, entry: NewHistoryEntry) -> CmdResult<HistoryEntry> {
+    let mut entry = entry;
+    entry.command = mcp::mask(&entry.command);
     state.history.add(entry).map_err(fail)
 }
 
@@ -477,6 +487,9 @@ fn favorites_list(state: State<AppState>) -> Vec<Favorite> {
 
 #[tauri::command]
 fn favorites_add(state: State<AppState>, favorite: NewFavorite) -> CmdResult<Favorite> {
+    let mut favorite = favorite;
+    // Favoriler disa aktariliyor; MCP jetonu oraya gecmesin.
+    favorite.command = mcp::mask(&favorite.command);
     state.favorites.add(favorite).map_err(fail)
 }
 
@@ -486,6 +499,8 @@ fn favorites_update(
     id: String,
     patch: FavoritePatch,
 ) -> CmdResult<Option<Favorite>> {
+    let mut patch = patch;
+    patch.command = patch.command.as_deref().map(mcp::mask);
     state.favorites.update(&id, patch).map_err(fail)
 }
 
@@ -509,6 +524,90 @@ fn favorites_reorder(state: State<AppState>, ids: Vec<String>) -> CmdResult<()> 
 #[tauri::command]
 fn favorites_mark_used(state: State<AppState>, id: String) -> CmdResult<()> {
     state.favorites.mark_used(&id).map_err(fail)
+}
+
+// ------------------------------------------------------------------ mcp
+
+#[tauri::command]
+fn mcp_status(mcp: State<mcp::Mcp>) -> mcp::Status {
+    mcp.status()
+}
+
+/// `async`: portu kapatip acmak eski dinleyicinin bitmesini bekliyor.
+#[tauri::command]
+async fn mcp_configure(mcp: State<'_, mcp::Mcp>, config: mcp::Config) -> CmdResult<mcp::Status> {
+    mcp.configure(config)
+}
+
+/// Baglanti komutunu ya da jetonu panoya koyar; deger arayuze donmuyor.
+#[tauri::command]
+async fn mcp_copy(mcp: State<'_, mcp::Mcp>, what: String) -> CmdResult<()> {
+    let text = mcp.clip(&what)?;
+    tauri::async_runtime::spawn_blocking(move || platform::copy_secret(text))
+        .await
+        .map_err(fail)?
+        .map_err(fail)
+}
+
+#[tauri::command]
+fn mcp_renew_token(mcp: State<mcp::Mcp>) -> CmdResult<()> {
+    mcp.renew_token()
+}
+
+/// Arayuz cagri dinleyicisini kurdu: sunucu artik baslayabilir.
+#[tauri::command]
+async fn mcp_ready(mcp: State<'_, mcp::Mcp>) -> CmdResult<()> {
+    mcp.ready();
+    Ok(())
+}
+
+/// Bir arac cagrisinin sonucu.
+#[tauri::command]
+fn mcp_reply(mcp: State<mcp::Mcp>, id: u64, ok: bool, text: String) {
+    mcp.reply(id, if ok { Ok(text) } else { Err(text) });
+}
+
+/// Onay bekleniyor: gizli pencere gorunsun, gorev cubugu uyarsin.
+///
+/// Odak ALINMIYOR: kullanici o an baska bir uygulamada yaziyor olabilir.
+#[tauri::command]
+fn mcp_attention(app: tauri::AppHandle) -> CmdResult<()> {
+    let Some(main) = app.get_webview_window("main") else { return Ok(()) };
+    if !main.is_visible().unwrap_or(true) || main.is_minimized().unwrap_or(false) {
+        tray::show_main(&app);
+    }
+    main.request_user_attention(Some(tauri::UserAttentionType::Critical)).map_err(fail)
+}
+
+/// Yolu denetler ve gercek halini doner; kurallar `mcp::allowed_path`.
+#[tauri::command]
+async fn mcp_resolve_path(state: State<'_, AppState>, roots: Vec<String>, path: String) -> CmdResult<String> {
+    let data = state.paths.root.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        mcp::allowed_path(&roots, &path, &data, dirs::home_dir().as_deref())
+            .map(|p| p.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(fail)?
+}
+
+/// Denetlenmis yola yazar; yazilan yolu doner.
+#[tauri::command]
+async fn mcp_write_file(
+    state: State<'_, AppState>,
+    roots: Vec<String>,
+    path: String,
+    text: String,
+    overwrite: bool,
+) -> CmdResult<String> {
+    let data = state.paths.root.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let target = mcp::allowed_path(&roots, &path, &data, dirs::home_dir().as_deref())?;
+        mcp::write_file(&target, &text, overwrite)?;
+        Ok(target.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(fail)?
 }
 
 // -------------------------------------------------------- import/export
@@ -1485,6 +1584,18 @@ pub fn run() {
     // Pencerenin boyutu ve yeri veri klasorunde (bkz. window_state.rs).
     let window_recorder = window_state::Recorder::new(data_paths.root.join(window_state::FILE));
     let window_file = data_paths.root.join(window_state::FILE);
+    // Pencere `setup`tan once kuruluyor; arayuzun ilk cagrisi yonetilmeyen bir
+    // duruma carpmasin diye MCP burada hazirlaniyor, tutamagi sonra geliyor.
+    let mcp_app = std::sync::Arc::new(std::sync::OnceLock::<tauri::AppHandle>::new());
+    let mcp_target = mcp_app.clone();
+    let mcp_server = mcp::Mcp::new(
+        &data_paths.root,
+        Box::new(move |call| {
+            use tauri::Emitter;
+            let app = mcp_target.get().ok_or("uygulama henuz hazir degil")?;
+            app.emit_to("main", mcp::CALL_EVENT, call).map_err(fail)
+        }),
+    );
 
     let state = AppState {
         paths: data_paths,
@@ -1507,6 +1618,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(state)
         .manage(update::Pending::default())
+        .manage(mcp_server)
         .setup(move |app| {
             // Ilk cizimden once: pencere varsayilan boyutta gorunup sonra
             // ziplamasin. Yapilandirmadaki pencere bu noktada kurulmus oluyor.
@@ -1520,6 +1632,9 @@ pub fn run() {
             // Windows Installer / oturum kapatma istegi: tao'ya ulasmadan
             // yakalaniyor ve duzgun kapaniliyor (bkz. session_end.rs).
             session_end::install(app.handle());
+            // MCP cagrilari YALNIZCA ana pencereye; sunucu arayuz hazir
+            // olunca basliyor (`mcp_ready`).
+            let _ = mcp_app.set(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -1609,6 +1724,15 @@ pub fn run() {
             git_fingerprint,
             node_env,
             tray_labels,
+            mcp_status,
+            mcp_configure,
+            mcp_copy,
+            mcp_renew_token,
+            mcp_ready,
+            mcp_reply,
+            mcp_attention,
+            mcp_resolve_path,
+            mcp_write_file,
         ])
         .on_window_event(move |window, event| {
             // Ana pencerenin boyutu, yeri, buyutulmus hali (bkz. window_state.rs).

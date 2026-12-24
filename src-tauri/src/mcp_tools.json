@@ -1,0 +1,436 @@
+[
+  {
+    "name": "get_state",
+    "permission": "read",
+    "description": "List groups and tabs with their ids, folders, git branch, whether a command is running, and which tab is active. Call this first.",
+    "inputSchema": { "type": "object", "properties": {} }
+  },
+  {
+    "name": "read_output",
+    "permission": "read",
+    "description": "Read the last lines of a tab's terminal, including scrollback.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": { "type": "string" },
+        "lines": { "type": "integer", "minimum": 1, "maximum": 2000, "description": "Default 200." }
+      },
+      "required": ["tab_id"]
+    }
+  },
+  {
+    "name": "list_history",
+    "permission": "read",
+    "description": "Search the command history, newest first.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": { "type": "string" },
+        "tab_id": { "type": "string" },
+        "group_id": { "type": "string" },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 200, "description": "Default 50." }
+      }
+    }
+  },
+  {
+    "name": "list_favorites",
+    "permission": "read",
+    "description": "List saved favorite commands.",
+    "inputSchema": { "type": "object", "properties": {} }
+  },
+  {
+    "name": "list_sessions",
+    "permission": "read",
+    "description": "List AI coding sessions (Claude Code, Codex and others) found on this computer, most recent first.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": { "type": "string", "description": "Matches the title or folder." },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 200, "description": "Default 50." }
+      }
+    }
+  },
+  {
+    "name": "git_status",
+    "permission": "read",
+    "description": "Git branch, ahead/behind counts, changed files, unpushed commits and stashes for a tab's folder.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "tab_id": { "type": "string" } },
+      "required": ["tab_id"]
+    }
+  },
+  {
+    "name": "git_diff",
+    "permission": "read",
+    "description": "Diff of one changed file against HEAD. Use a path from git_status.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "tab_id": { "type": "string" }, "file": { "type": "string" } },
+      "required": ["tab_id", "file"]
+    }
+  },
+  {
+    "name": "list_files",
+    "permission": "read",
+    "description": "List files under a tab's folder.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": { "type": "string" },
+        "query": { "type": "string", "description": "Only paths containing this text." },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 2000, "description": "Default 500." }
+      },
+      "required": ["tab_id"]
+    }
+  },
+  {
+    "name": "search_files",
+    "permission": "read",
+    "description": "Search inside the files of a tab's folder.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": { "type": "string" },
+        "query": { "type": "string" },
+        "case_sensitive": { "type": "boolean" },
+        "whole_word": { "type": "boolean" },
+        "regex": { "type": "boolean" }
+      },
+      "required": ["tab_id", "query"]
+    }
+  },
+  {
+    "name": "read_file",
+    "permission": "read",
+    "description": "Read a text file inside the folder of an open tab.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": { "type": "string" },
+        "path": { "type": "string", "description": "Absolute, or relative to the tab's folder." },
+        "offset": { "type": "integer", "minimum": 1, "description": "First line, starting at 1." },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 5000, "description": "Number of lines. Default 1000." }
+      },
+      "required": ["tab_id", "path"]
+    }
+  },
+  {
+    "name": "get_settings",
+    "permission": "read",
+    "description": "Read appearance, terminal and language settings and the list of shell profiles.",
+    "inputSchema": { "type": "object", "properties": {} }
+  },
+  {
+    "name": "create_group",
+    "permission": "write",
+    "description": "Create a tab group.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "default_cwd": { "type": "string", "description": "Folder new tabs start in." }
+      },
+      "required": ["name"]
+    }
+  },
+  {
+    "name": "update_group",
+    "permission": "write",
+    "description": "Rename a group or change its color (#rrggbb), default folder, collapsed or favorite state.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "group_id": { "type": "string" },
+        "name": { "type": "string" },
+        "color": { "type": "string" },
+        "default_cwd": { "type": "string" },
+        "collapsed": { "type": "boolean" },
+        "favorite": { "type": "boolean" }
+      },
+      "required": ["group_id"]
+    }
+  },
+  {
+    "name": "delete_group",
+    "permission": "write",
+    "confirm": true,
+    "description": "Delete a group and close all its tabs. The user confirms in the app.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "group_id": { "type": "string" } },
+      "required": ["group_id"]
+    }
+  },
+  {
+    "name": "open_tab",
+    "permission": "write",
+    "description": "Open a new tab and switch to it. The user may be asked when the folder is not one that is already open.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "group_id": { "type": "string", "description": "Default: the active group." },
+        "cwd": { "type": "string" },
+        "profile_id": { "type": "string", "description": "Shell profile from get_settings." },
+        "name": { "type": "string" }
+      }
+    }
+  },
+  {
+    "name": "update_tab",
+    "permission": "write",
+    "description": "Rename a tab, lock or unlock it, or move it to another group or position.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": { "type": "string" },
+        "name": { "type": "string", "description": "Empty text returns to the automatic name." },
+        "locked": { "type": "boolean" },
+        "group_id": { "type": "string" },
+        "index": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["tab_id"]
+    }
+  },
+  {
+    "name": "activate_tab",
+    "permission": "write",
+    "description": "Switch to a tab.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "tab_id": { "type": "string" } },
+      "required": ["tab_id"]
+    }
+  },
+  {
+    "name": "close_tab",
+    "permission": "write",
+    "confirm": true,
+    "description": "Close a tab and end what runs in it. The user confirms in the app.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "tab_id": { "type": "string" } },
+      "required": ["tab_id"]
+    }
+  },
+  {
+    "name": "save_favorite",
+    "permission": "write",
+    "description": "Save a command as a favorite.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "command": { "type": "string" },
+        "label": { "type": "string" },
+        "note": { "type": "string" },
+        "folder": { "type": "string", "description": "Favorites folder name." },
+        "cwd": { "type": "string", "description": "Folder the command runs in." }
+      },
+      "required": ["command"]
+    }
+  },
+  {
+    "name": "delete_favorite",
+    "permission": "write",
+    "confirm": true,
+    "description": "Delete a favorite. The user confirms in the app.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "id": { "type": "string" } },
+      "required": ["id"]
+    }
+  },
+  {
+    "name": "delete_history",
+    "permission": "write",
+    "confirm": true,
+    "description": "Delete history entries by id. The user confirms in the app.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "ids": { "type": "array", "items": { "type": "string" } } },
+      "required": ["ids"]
+    }
+  },
+  {
+    "name": "update_settings",
+    "permission": "write",
+    "description": "Change appearance and terminal settings. Only fields listed as editable by get_settings are accepted.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "appearance": { "type": "object" },
+        "behavior": { "type": "object" },
+        "language": { "type": "string", "enum": ["tr", "en"] }
+      }
+    }
+  },
+  {
+    "name": "git_stage",
+    "permission": "write",
+    "description": "Stage or unstage changed files.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": { "type": "string" },
+        "files": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Paths from git_status. Default: all changes."
+        },
+        "unstage": { "type": "boolean" }
+      },
+      "required": ["tab_id"]
+    }
+  },
+  {
+    "name": "git_commit",
+    "permission": "write",
+    "description": "Commit the staged changes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "tab_id": { "type": "string" }, "message": { "type": "string" } },
+      "required": ["tab_id", "message"]
+    }
+  },
+  {
+    "name": "git_push",
+    "permission": "write",
+    "confirm": true,
+    "description": "Push the current branch. The user confirms in the app.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "tab_id": { "type": "string" } },
+      "required": ["tab_id"]
+    }
+  },
+  {
+    "name": "git_stash",
+    "permission": "write",
+    "description": "Stash all changes, or apply a stash from git_status. Pop also removes it when it applies cleanly.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": { "type": "string" },
+        "action": { "type": "string", "enum": ["push", "apply", "pop"] },
+        "id": { "type": "string", "description": "Required for apply and pop." },
+        "message": { "type": "string", "description": "For push." },
+        "include_untracked": { "type": "boolean", "description": "For push. Default true." }
+      },
+      "required": ["tab_id", "action"]
+    }
+  },
+  {
+    "name": "git_stash_drop",
+    "permission": "write",
+    "confirm": true,
+    "description": "Delete a stash. The user confirms in the app.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "tab_id": { "type": "string" }, "id": { "type": "string" } },
+      "required": ["tab_id", "id"]
+    }
+  },
+  {
+    "name": "git_revert",
+    "permission": "write",
+    "confirm": true,
+    "description": "Discard the changes in one file; an untracked file is deleted. The user confirms in the app.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "tab_id": { "type": "string" }, "file": { "type": "string" } },
+      "required": ["tab_id", "file"]
+    }
+  },
+  {
+    "name": "write_file",
+    "permission": "write",
+    "description": "Write a text file inside the folder of an open tab. The parent folder must exist.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": { "type": "string" },
+        "path": { "type": "string", "description": "Absolute, or relative to the tab's folder." },
+        "text": { "type": "string", "description": "The whole new content." },
+        "overwrite": { "type": "boolean", "description": "Required to replace an existing file." }
+      },
+      "required": ["tab_id", "path", "text"]
+    }
+  },
+  {
+    "name": "show_file",
+    "permission": "write",
+    "description": "Open a file in the app's file viewer.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": { "type": "string" },
+        "path": { "type": "string" },
+        "line": { "type": "integer", "minimum": 1 }
+      },
+      "required": ["tab_id", "path"]
+    }
+  },
+  {
+    "name": "run_command",
+    "permission": "run",
+    "description": "Run a one-line command in a tab and return its output and exit code. A command that takes longer keeps running and is reported as still running; follow it with read_output.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": { "type": "string" },
+        "command": { "type": "string" },
+        "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 45, "description": "How long to wait for the result. Default 45." }
+      },
+      "required": ["tab_id", "command"]
+    }
+  },
+  {
+    "name": "send_input",
+    "permission": "run",
+    "description": "Type text into the program running in a tab. Enter is pressed unless enter is false.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": { "type": "string" },
+        "text": { "type": "string" },
+        "enter": { "type": "boolean" }
+      },
+      "required": ["tab_id", "text"]
+    }
+  },
+  {
+    "name": "stop_command",
+    "permission": "run",
+    "description": "Send Ctrl+C to a tab.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "tab_id": { "type": "string" } },
+      "required": ["tab_id"]
+    }
+  },
+  {
+    "name": "restart_tab",
+    "permission": "run",
+    "confirm": true,
+    "description": "End the shell of a tab and start a new one. The user confirms in the app when a command is running.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "tab_id": { "type": "string" } },
+      "required": ["tab_id"]
+    }
+  },
+  {
+    "name": "open_session",
+    "permission": "run",
+    "description": "Continue an AI session from list_sessions in a new tab, or switch to the tab it is already open in.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tool": { "type": "string", "enum": ["claude", "codex", "gemini", "grok", "qwen"] },
+        "id": { "type": "string" },
+        "group_id": { "type": "string", "description": "Default: the active group." }
+      },
+      "required": ["tool", "id"]
+    }
+  }
+]

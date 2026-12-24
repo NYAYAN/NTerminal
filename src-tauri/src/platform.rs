@@ -158,6 +158,25 @@ pub fn clipboard_text() -> Result<Option<String>, arboard::Error> {
     }
 }
 
+/// Gizli bir metni panoya koyar.
+///
+/// Windows'un pano gecmisine (Win+V), bulut esitlemesine ve macOS'un pano
+/// yoneticilerine girmesin diye isaretli.
+pub fn copy_secret(text: String) -> Result<(), arboard::Error> {
+    #[cfg(target_os = "macos")]
+    use arboard::SetExtApple;
+    #[cfg(windows)]
+    use arboard::SetExtWindows;
+
+    let mut clipboard = arboard::Clipboard::new()?;
+    let set = clipboard.set();
+    #[cfg(windows)]
+    let set = set.exclude_from_history().exclude_from_cloud().exclude_from_monitoring();
+    #[cfg(target_os = "macos")]
+    let set = set.exclude_from_history();
+    set.text(text)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

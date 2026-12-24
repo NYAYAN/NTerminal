@@ -17,6 +17,7 @@ export type Section =
   | "profiles"
   | "groups"
   | "keys"
+  | "mcp"
   | "backup"
   | "about";
 
@@ -29,6 +30,7 @@ export const SECTIONS: { id: Section; key: MsgKey }[] = [
   { id: "profiles", key: "settings.profiles" },
   { id: "groups", key: "settings.groups" },
   { id: "keys", key: "settings.keys" },
+  { id: "mcp", key: "settings.mcp" },
   // Yedekleme: içe / dışa aktarım. Önceden Ayarlar'ın alt çubuğundan açılan
   // ayrı bir pencereydi (gerekçe `BackupPanel` başında).
   { id: "backup", key: "settings.backup" },
@@ -280,6 +282,15 @@ export const SETTINGS_INDEX: SettingEntry[] = [
 
   // ------------------------------------------------------------- kısayollar
   { section: "keys", key: "settings.keysHeading", hint: "settings.keysHint" },
+
+  // -------------------------------------------------------------------- mcp
+  { section: "mcp", group: "mcp.server", key: "mcp.enabled", hint: "mcp.enabledHint" },
+  { section: "mcp", group: "mcp.server", key: "mcp.port", hint: "mcp.portHint" },
+  { section: "mcp", group: "mcp.permissions", key: "mcp.read", hint: "mcp.readHint" },
+  { section: "mcp", group: "mcp.permissions", key: "mcp.write", hint: "mcp.writeHint" },
+  { section: "mcp", group: "mcp.permissions", key: "mcp.run", hint: "mcp.runHint" },
+  { section: "mcp", group: "mcp.connection", key: "mcp.claude", hint: "mcp.claudeHint" },
+  { section: "mcp", group: "mcp.connection", key: "mcp.token", hint: "mcp.tokenHint" },
 
   // -------------------------------------------------------------- yedekleme
   // İki kip düğmesi `BackupPanel` içinde `data-setting` taşıyor; aramada

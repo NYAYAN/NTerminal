@@ -1390,6 +1390,7 @@ export const MESSAGES = {
   "settings.profiles": ["Profiller", "Profiles"],
   "settings.groups": ["Gruplar", "Groups"],
   "settings.keys": ["Kısayollar", "Shortcuts"],
+  "settings.mcp": ["MCP", "MCP"],
   "settings.backup": ["Yedekleme", "Backup"],
   "settings.about": ["Hakkında", "About"],
   "settings.savedInstantly": [
@@ -1467,6 +1468,10 @@ export const MESSAGES = {
   "settings.descKeys": [
     "Her eylemin klavye kısayolu.",
     "The keyboard shortcut for every action.",
+  ],
+  "settings.descMcp": [
+    "Claude Code gibi AI istemcilerinin N-Terminal'i kontrol etmesi.",
+    "Let AI clients such as Claude Code control N-Terminal.",
   ],
   "settings.descBackup": [
     "Ayarları, grupları ve geçmişi bir dosyaya yedekleyin ya da bir yedekten geri yükleyin.",
@@ -2127,6 +2132,91 @@ export const MESSAGES = {
   "unit.agoDay": ["{n} gün önce", "{n} d ago"],
   "unit.agoMonth": ["{n} ay önce", "{n} mo ago"],
   "unit.agoYear": ["{n} yıl önce", "{n} y ago"],
+
+  // --------------------------------------------------------------------- mcp
+  "mcp.server": ["Sunucu", "Server"],
+  "mcp.enabled": ["MCP sunucusunu çalıştır", "Run the MCP server"],
+  "mcp.enabledHint": [
+    "Yalnızca bu bilgisayardan ve token'la bağlanılabilir.",
+    "Only reachable from this computer, with the token.",
+  ],
+  "mcp.status": ["Durum", "Status"],
+  "mcp.running": ["Çalışıyor", "Running"],
+  "mcp.stopped": ["Kapalı", "Stopped"],
+  "mcp.failed": ["Açılamadı", "Could not start"],
+  "mcp.portInUse": [
+    "Bu portu başka bir program kullanıyor. Farklı bir port seçin.",
+    "Another program is using this port. Choose a different one.",
+  ],
+  "mcp.port": ["Port", "Port"],
+  "mcp.portHint": [
+    "Port değişince istemcileri yeniden bağlamak gerekir.",
+    "Clients must be reconnected after the port changes.",
+  ],
+  "mcp.permissions": ["İzinler", "Permissions"],
+  "mcp.read": ["Okuma", "Read"],
+  "mcp.readHint": [
+    "Sekmeler, terminal çıktısı, geçmiş, favoriler, AI sessionları, git durumu, ayarlar ve açık sekmelerin klasörlerindeki dosyalar.",
+    "Tabs, terminal output, history, favorites, AI sessions, git status, settings and files in the folders of open tabs.",
+  ],
+  "mcp.write": ["Değiştirme", "Edit"],
+  "mcp.writeHint": [
+    "Grup, sekme, favori, git, dosya ve ayar değişiklikleri. Silme, kapatma, geri alma ve push için uygulama her zaman sorar.",
+    "Changes to groups, tabs, favorites, git, files and settings. The app always asks before deleting, closing, reverting or pushing.",
+  ],
+  "mcp.run": ["Komut çalıştırma", "Run commands"],
+  "mcp.runOff": ["Kapalı", "Off"],
+  "mcp.runAsk": ["Her seferinde sor", "Ask every time"],
+  "mcp.runOn": ["Sormadan çalıştır", "Run without asking"],
+  "mcp.runHint": [
+    "Sormadan çalıştır seçilirse bağlı istemci bu bilgisayarda onayınız olmadan komut çalıştırabilir.",
+    "With run without asking, a connected client can run commands on this computer without your approval.",
+  ],
+  "mcp.connection": ["Bağlantı", "Connection"],
+  "mcp.claude": ["Claude Code", "Claude Code"],
+  "mcp.copyCommand": ["Bağlantı komutunu kopyala", "Copy connect command"],
+  "mcp.claudeHint": [
+    "Kopyalanan komutu bir terminalde bir kez çalıştırın. Komut token'ı içerir.",
+    "Run the copied command once in a terminal. It contains the token.",
+  ],
+  "mcp.token": ["Token", "Token"],
+  "mcp.copyToken": ["Kopyala", "Copy"],
+  "mcp.renewToken": ["Yenile", "Renew"],
+  "mcp.tokenHint": [
+    "Diğer istemcilerde Authorization: Bearer başlığıyla kullanılır. Yenilenince eski token'la bağlanılamaz.",
+    "For other clients, sent as the Authorization: Bearer header. Renewing invalidates the old token.",
+  ],
+  "mcp.renewTitle": ["Token yenilensin mi?", "Renew the token?"],
+  "mcp.renewMessage": [
+    "Bağlı istemcilerin bağlantısı kesilir; yeni token'la yeniden bağlanmaları gerekir.",
+    "Connected clients lose access until they reconnect with the new token.",
+  ],
+  "mcp.renewed": ["Token yenilendi", "Token renewed"],
+  "mcp.copied": ["Panoya kopyalandı", "Copied to clipboard"],
+  "mcp.askNote": [
+    "Bağlı bir MCP istemcisi istiyor. {n} saniye içinde yanıt verilmezse reddedilir.",
+    "Requested by a connected MCP client. Declined if not answered within {n} seconds.",
+  ],
+  "mcp.allow": ["İzin ver", "Allow"],
+  "mcp.askRunTitle": ["Komut çalıştırılsın mı?", "Run this command?"],
+  "mcp.askRun": ["\"{name}\" sekmesinde çalışacak:", "It will run in the \"{name}\" tab:"],
+  "mcp.askInputTitle": ["Terminale yazılsın mı?", "Type into the terminal?"],
+  "mcp.askInput": ["\"{name}\" sekmesine yazılacak:", "It will be typed into the \"{name}\" tab:"],
+  "mcp.askStopTitle": ["Komut durdurulsun mu?", "Stop the command?"],
+  "mcp.askStop": ["\"{name}\" sekmesine Ctrl+C gönderilecek.", "Ctrl+C will be sent to the \"{name}\" tab."],
+  "mcp.askRestartTitle": ["Kabuk yeniden başlatılsın mı?", "Restart the shell?"],
+  "mcp.askRestart": [
+    "\"{name}\" sekmesinde çalışan her şey sonlanacak.",
+    "Everything running in the \"{name}\" tab will end.",
+  ],
+  "mcp.askSessionTitle": ["Session açılsın mı?", "Open this session?"],
+  "mcp.askFolderTitle": ["Klasöre izin verilsin mi?", "Allow this folder?"],
+  "mcp.askFolder": [
+    "Bu klasör açık sekmelerde yok; izin verilirse içindeki dosyalara da erişilebilir:",
+    "This folder is not open in any tab; allowing it also gives access to its files:",
+  ],
+  "mcp.askPushTitle": ["Push yapılsın mı?", "Push the branch?"],
+  "mcp.askPush": ["{branch} dalındaki commit'ler uzak depoya gönderilecek:", "Commits on {branch} will be sent to the remote:"],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type MsgKey = keyof typeof MESSAGES;

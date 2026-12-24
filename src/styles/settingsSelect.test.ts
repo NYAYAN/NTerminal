@@ -31,8 +31,8 @@ const SETTINGS = ':root[data-design="premium"] .modal.settings .modal-body';
 describe("ayarlardaki açılır menüler", () => {
   it("satırlarda hepsi aynı genişlikte; dar pencerede sütuna sığıyor", () => {
     const body = ruleBody(`${SETTINGS} > .section > .field > select`);
-    // 25rem en uzun seçeneği alıyor: 12px kökte 300px.
-    expect(body).toMatch(/(?:^|[\s;{])width:\s*25rem;/);
+    // 21.5rem en uzun seçeneği alıyor: 14px kökte 301px.
+    expect(body).toMatch(/(?:^|[\s;{])width:\s*21\.5rem;/);
     expect(body).toMatch(/max-width:\s*100%;/);
   });
 

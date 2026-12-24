@@ -20,6 +20,7 @@ export function ConfirmDialog() {
   const t = useT();
   const request = useStore((s) => s.ui.confirm);
   const okRef = useRef<HTMLButtonElement | null>(null);
+  const cancelRef = useRef<HTMLButtonElement | null>(null);
   const modalRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
   const messageId = useId();
@@ -34,10 +35,12 @@ export function ConfirmDialog() {
    */
   useEffect(() => {
     if (!request) return;
-    okRef.current?.focus();
+    // MCP'nin sorusunda odak "Vazgeç"te (bkz. `ConfirmRequest.guarded`).
+    const start = request.guarded ? cancelRef : okRef;
+    start.current?.focus();
     const onFocusIn = (event: FocusEvent) => {
       const modal = modalRef.current;
-      if (modal && focusEscaped(event.target, modal)) okRef.current?.focus();
+      if (modal && focusEscaped(event.target, modal)) start.current?.focus();
     };
     document.addEventListener("focusin", onFocusIn);
     return () => document.removeEventListener("focusin", onFocusIn);
@@ -53,8 +56,10 @@ export function ConfirmDialog() {
         event.stopPropagation();
         resolveConfirm(request.id, false);
       } else if (event.key === "Enter") {
-        event.preventDefault();
         event.stopPropagation();
+        // Korumalı soruda Enter odaktaki düğmenin: onaylamak için önce ona geçilmeli.
+        if (request.guarded) return;
+        event.preventDefault();
         resolveConfirm(request.id, true);
       }
     };
@@ -88,12 +93,17 @@ export function ConfirmDialog() {
           <p className="confirm-message" id={messageId}>
             {request.message}
           </p>
+          {request.code && <pre className="confirm-code">{request.code}</pre>}
           {request.detail && <p className="confirm-detail dim">{request.detail}</p>}
         </div>
 
         <div className="modal-foot">
           <span className="spacer" />
-          <button className="outline" onClick={() => resolveConfirm(request.id, false)}>
+          <button
+            ref={cancelRef}
+            className="outline"
+            onClick={() => resolveConfirm(request.id, false)}
+          >
             {request.cancelLabel ?? t("common.cancel")}
           </button>
           <button

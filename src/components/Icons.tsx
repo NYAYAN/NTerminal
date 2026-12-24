@@ -788,6 +788,17 @@ export function ArchiveIcon(props: IconProps) {
   );
 }
 
+/** MCP — fiş. */
+export function PlugIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M5.6 1.9 V5 M10.4 1.9 V5" />
+      <path d="M3.6 5 H12.4 V7.4 C12.4 9.8 10.5 11.4 8 11.4 C5.5 11.4 3.6 9.8 3.6 7.4 Z" />
+      <path d="M8 11.4 V14.2" />
+    </Svg>
+  );
+}
+
 /** Kısayollar — klavye. */
 export function KeyboardIcon(props: IconProps) {
   return (

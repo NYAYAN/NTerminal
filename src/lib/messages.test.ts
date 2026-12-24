@@ -165,6 +165,7 @@ describe("büyük harf düzeni", () => {
     "Ctrl", "Alt", "Shift", "Esc", "Tab", "Enter", "Option", "Meta",
     "Ayarlar", "Profiller", "Davranış", "Settings", "Profiles", "Behavior",
     "Komut", "İstemi", "Prompt", "Command",
+    "AI", "Claude", "Code", "N-Terminal'i",
     // Geliştiricinin adı (Hakkında bölümü). Soyadın büyük yazılması Türkçe
     // yazışma geleneği, başlık stili değil.
     "Nurullah", "YAYAN",

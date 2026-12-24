@@ -6980,6 +6980,19 @@ button.pop-group {
   line-height: 1.5;
 }
 
+.confirm-code {
+  max-height: 180px;
+  margin: 9px 0 0;
+  padding: 7px 9px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-family: var(--mono-font);
+  font-size: 0.9231rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .confirm-detail {
   margin: 9px 0 0;
   font-size: 0.8846rem;
@@ -7342,6 +7355,30 @@ button.pop-group {
   /* Denetim sutunundan bilgi sutununun sonuna: ekranda kalan ipuclari
      (calismiyor uyarisi, telif satiri) dugme sutununun altini da kullansin. */
   grid-column: 2 / -1;
+}
+
+/* MCP bolumu: durum satiri ve icerigi kadar genis dugmeler. */
+.mcp-status,
+.mcp-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mcp-status > i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+
+.mcp-status > i.on {
+  background: var(--ok);
+}
+
+.mcp-status > i.err {
+  background: var(--err);
 }
 
 /* Ayarin SU AN calismadigini soyleyen ipucu. Soluk gri yetmiyordu: bu satir

@@ -216,3 +216,29 @@ describe("odak ve erişilebilirlik", () => {
     expect(byId("aria-describedby")).toBe("İleti");
   });
 });
+
+describe("MCP istemcisinin açtırdığı soru", () => {
+  it("odak Vazgeç'te ve Enter onaylamıyor", async () => {
+    render(<ConfirmDialog />);
+    let answer: boolean | null = null;
+    void useStore
+      .getState()
+      .askConfirm({ title: "T", message: "M", code: "rm -rf x", guarded: true })
+      .then((ok) => (answer = ok));
+    await act(async () => {});
+
+    const cancel = screen.getByText("Vazgeç");
+    expect(document.activeElement).toBe(cancel);
+    expect(screen.getByText("rm -rf x").tagName).toBe("PRE");
+
+    // Yakalanmayan Enter'ı tarayıcı odaktaki düğmeye tıklama olarak veriyor.
+    const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    await act(async () => void cancel.dispatchEvent(event));
+    expect(event.defaultPrevented).toBe(false);
+    expect(answer).toBeNull();
+
+    fireEvent.click(cancel);
+    await act(async () => {});
+    expect(answer).toBe(false);
+  });
+});

@@ -242,6 +242,14 @@ export interface ConfirmRequest {
   confirmLabel?: string;
   cancelLabel?: string;
   danger?: boolean;
+  /** Olduğu gibi gösterilen metin (çalıştırılacak komut, yol). */
+  code?: string;
+  /**
+   * Soruyu kullanıcı değil bir MCP istemcisi başlattı: odak "Vazgeç"te ve
+   * Enter onaylamıyor. Pencere yazarken açılabiliyor; o sırada basılan Enter
+   * bir silmeyi onaylamasın.
+   */
+  guarded?: boolean;
 }
 
 export interface UiState {
@@ -622,7 +630,8 @@ interface Store {
   /** Hiçbir gruba ait olmayan sekme; kova yoksa kuruluyor. */
   addLooseTab: (opts?: { profileId?: string; cwd?: string | null }) => string | null;
   updateGroup: (id: string, patch: Partial<Group>) => void;
-  deleteGroup: (id: string) => Promise<void>;
+  /** `confirm: false`: onayı çağıran (MCP) kendisi sordu. */
+  deleteGroup: (id: string, options?: { confirm?: boolean }) => Promise<void>;
   setActiveGroup: (id: string) => void;
   moveGroup: (id: string, direction: -1 | 1) => void;
   /** Grubu belirli bir konuma taşır; sürükle-bırak bunu kullanıyor. */
@@ -1377,7 +1386,7 @@ export const useStore = create<Store>((set, get) => ({
     get().schedulePersist();
   },
 
-  async deleteGroup(id) {
+  async deleteGroup(id, options) {
     const { groups } = get();
     if (groups.length <= 1) {
       get().toast(t("store.lastGroup"), "err");
@@ -1395,7 +1404,7 @@ export const useStore = create<Store>((set, get) => ({
     // Onay BURADA, cagiran bilesende degil: silme yolu birden fazla olabilir
     // (menu, kisayol, komut paleti) ve onayin her birinde tekrarlanmasi
     // kacinilmaz olarak birinde atlanmasiyla sonuclanir.
-    const ok = await get().askConfirm({
+    const ok = options?.confirm === false || await get().askConfirm({
       title: t("confirm.deleteGroupTitle"),
       message:
         group.tabs.length === 0

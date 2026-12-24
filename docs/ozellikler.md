@@ -5,6 +5,7 @@ neden öyle davranıyor. Kısa tanıtım ve kurulum için [README](../README.md)
 
 - [Ne yapar](#ne-yapar)
 - [Kabuk entegrasyonu](#kabuk-entegrasyonu)
+- [MCP: uygulamayı dışarıdan kontrol etmek](#mcp-uygulamayı-dışarıdan-kontrol-etmek)
 - [Tema okunabilirliği](#tema-okunabilirliği)
 - [Veri dosyaları](#veri-dosyaları)
 - [Ayarları başka makineye taşımak](#ayarları-başka-makineye-taşımak)
@@ -938,6 +939,50 @@ okunuyor: `OSC 133;B` ile işaretlenen noktadan imlece kadar olan metin. Bu,
 tuş vuruşlarını saymanın aksine satır düzenlemeye, tamamlamaya ve satır
 kaydırmasına dayanıklı.
 
+## MCP: uygulamayı dışarıdan kontrol etmek
+
+*Ayarlar › MCP* açılınca Claude Code gibi bir MCP istemcisi çalışan
+N-Terminal'i kontrol edebilir: sekme açar, komut çalıştırıp çıktısını okur,
+geçmişte arar, git değişikliklerini görür. Varsayılan **kapalı**.
+
+**Bağlamak.** Sunucuyu açın, *Bağlantı komutunu kopyala*'ya basın ve komutu bir
+terminalde bir kez çalıştırın. Başka istemcilerde adres
+`http://127.0.0.1:47821/mcp`, kimlik başlığı `Authorization: Bearer <token>`.
+Port doluysa sunucu başka porta geçmez, durum satırında söyler: istemci adresi
+kayıtlı tuttuğu için sessizce değişen bir port bağlantıyı koparırdı.
+
+**İzinler.** Değişiklik bağlantı yenilenmeden geçerli olur.
+
+| İzin | Varsayılan | Neyi kapsıyor |
+|---|---|---|
+| Okuma | açık | Gruplar ve sekmeler, terminal çıktısı, geçmiş, favoriler, AI sessionları, git durumu ve farkı, dosya listesi, arama ve okuma, ayarlar |
+| Değiştirme | kapalı | Grup ve sekme işlemleri, favoriler, geçmişten silme, git (stage, commit, push, stash, geri alma), dosya yazma, görünüm ve terminal ayarları |
+| Komut çalıştırma | kapalı | Komut çalıştırma, girdi gönderme, durdurma, kabuğu yeniden başlatma, AI sessionı açma. *Her seferinde sor* seçilebilir |
+
+**Her zaman sorulanlar.** Silme, sekme ve grup kapatma, dosyayı geri alma, stash
+silme ve push; sekme kapatma onayı "Hiçbir zaman" olsa da. Açık sekmelerde olmayan
+bir klasörde sekme açmak da soruluyor (komutlar sormadan çalışabiliyorsa
+sorulmaz). Soru 40 saniye yanıtsız kalırsa reddedilir. Odak *Vazgeç*'tedir ve
+Enter onaylamaz: pencere siz yazarken de açılabilir.
+
+**Yapamadıkları.** Kendi izinlerini, sekme kapatma onayını, kayıt silen sınırları
+ve kabuk profillerini değiştiremez; güncelleme ve yedek alma ona kapalı. Ortam
+değişkenlerinin adını görür, değerini görmez. Dosya araçları yalnızca açık
+sekmelerin klasörlerinde çalışır; ev klasörü ve üstü, `.git` ve uygulamanın veri
+klasörü kapalıdır.
+
+Komut izni açıksa bu dosya sınırları bir engel değildir: komut çalıştırabilen bir
+istemci, sizin hesabınızla yapılabilen her şeyi yapabilir. Değiştirme izni de
+projedeki betikleri değiştirebilir. İzinleri güvendiğiniz istemciye verin.
+
+**Token.** Rastgele üretilir ve `mcp.json`da durur; ayar dosyasına ve dışa
+aktarıma girmez. Bağlantı komutu terminalde çalıştırılınca token N-Terminal'in
+geçmişine, ekran kaydına ve favorilerine yıldızlanmış yazılır. *Yenile* eski
+token'ı geçersiz kılar. *Tüm ayarları sıfırla* sunucuyu da kapatır.
+
+`cmd` çıkış kodu ve komut sonu bildirmediği için orada `run_command` sonucu
+beklemez, ekranın son satırlarını döner.
+
 ## Tema okunabilirliği
 
 Geleneksel terminal paletleri açık zeminde okunamayan renkler içeriyor. Resmî
@@ -977,6 +1022,7 @@ Varsayılan konum `%APPDATA%\NTerminal`:
 | `workspace.json` | Gruplar (favori işareti dahil), sekmeler, kilit durumu, çalışma dizinleri |
 | `history.jsonl` | Komut geçmişi (append-only günlük) |
 | `favorites.json` | Favori komutlar |
+| `mcp.json` | MCP sunucusunun izinleri ve token'ı; dışa aktarılmaz |
 | `agent-sessions.json` | Sessions bölümündeki adlar, session grupları, seçilen ana klasörler ve hangi sessionın hangi grupta çalıştırıldığı |
 | `scrollback/<sekme>.ansi` | Sekme başına kaydedilmiş ekran çıktısı |
 | `shell-integration/` | Kabuğa yüklenen betikler |
@@ -1069,11 +1115,12 @@ Gruplarda *birleştir*, gelen grupları mevcutların yanına ekler; ad çakış�
 
 ## Ayarlar penceresi
 
-Dokuz bölüm, dikey gezinme: **Genel** (dil, görünüm kipi), **Görünüm** (tema,
+On bir bölüm, dikey gezinme: **Genel** (dil, görünüm kipi), **Görünüm** (tema,
 terminal yazı tipi, **arayüz yazı tipi**, imleç), **Terminal** (kopyala/yapıştır,
 bağlantılar, komut önerisi),
 **Oturum** (devamlılık, sekme kapatma onayı), **Geçmiş**, **Profiller**,
-**Gruplar**, **Kısayollar**, **Hakkında**.
+**Gruplar**, **Kısayollar**, **MCP** (bkz.
+[MCP](#mcp-uygulamayı-dışarıdan-kontrol-etmek)), **Yedekleme**, **Hakkında**.
 
 **Hakkında.** Sürüm ve veri dosyalarının yanında geliştirici bilgileri de burada:
 ad, kaynak deposunun adresi (yanındaki düğme varsayılan tarayıcıda açıyor) ve

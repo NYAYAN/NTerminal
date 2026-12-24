@@ -226,6 +226,7 @@ src/                          arayüz (React + TypeScript)
   terminal/TerminalSession.ts   xterm ↔ PTY ↔ geçmiş bağlayıcısı, OSC durum makinesi
   store/useStore.ts             gruplar, sekmeler, ayarlar; oturum kayıt defteri
   store/useAgents.ts            "Sessions" bölümü: hangi sekmede hangi AI aracı açık
+  store/mcpTools.ts             MCP araçlarının arayüz yarısı: depo eylemleri ve onaylar
   components/                   kenar çubuğu, sekmeler, geçmiş, favoriler, ayarlar
   lib/contrast.ts               palet okunabilirlik süzgeci (WCAG karşıtlık)
   lib/labels.ts                 sekme adı / kabuk kodu / ikincil satır mantığı
@@ -246,10 +247,27 @@ src-tauri/
   src/store.rs                  settings/workspace kalıcılığı (atomik yazma)
   src/shells.rs                 kurulu kabukların tespiti
   src/agents.rs                 Claude, Codex, Gemini, Grok, Qwen kayıtlarının okuyucuları
+  src/mcp.rs                    MCP sunucusu: HTTP, token, izinler, dosya sınırı
+  src/mcp_tools.json            MCP araçlarının adı, izni ve argüman şeması
   src/procs.rs                  ön plandaki süreçler: ad, komut satırı, klasör
   shell-integration/            PowerShell / bash / cmd betikleri
 scripts/                        MSVC ortamı, dev, build, test sarmalayıcıları
 ```
+
+### MCP aracı eklemek
+
+1. `src-tauri/src/mcp_tools.json`: ad, `permission` (`read`, `write`, `run`),
+   İngilizce açıklama, argüman şeması. Geri alınamaz iş için `"confirm": true`.
+2. `src/store/mcpTools.ts` `TOOLS`: aynı adla işlev. Deponun var olan eylemini
+   çağırın; geri alınamaz işte önce `confirm(...)`. Argüman türlerini Rust şemaya
+   göre denetlemiş oluyor (`check_args`; bilinmeyen alan da ret).
+3. Dosya yolu alan araç yolu `mcpResolvePath`tan geçirmeli.
+
+İki listenin aynı olduğunu `mcpTools.test.ts` denetliyor. Çağrı 60 saniyede
+istemci tarafında düşüyor; onay ve bekleme birlikte 50 saniyeyi geçmemeli.
+
+Elle denemek için geliştirme örneğini ayrı bir `NTERMINAL_DATA_DIR` ile açın ve
+kurulu uygulamanınkinden farklı bir port seçin.
 
 ### Neden bazı kararlar böyle
 

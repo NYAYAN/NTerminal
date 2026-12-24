@@ -29,6 +29,9 @@ import type {
   ImageData,
   ImportOptions,
   ImportResult,
+  McpCall,
+  McpConfig,
+  McpStatus,
   NewFavorite,
   NewHistoryEntry,
   NodeEnv,
@@ -326,6 +329,23 @@ export const api = {
    * devrediliyor, yani başarılı çağrı hiç DÖNMÜYOR.
    */
   applyUpdate: () => invoke<void>("update_apply"),
+
+  mcpStatus: () => invoke<McpStatus>("mcp_status"),
+  mcpConfigure: (config: McpConfig) => invoke<McpStatus>("mcp_configure", { config }),
+  /** Bağlantı komutunu ya da jetonu panoya koyar; değer arayüze dönmüyor. */
+  mcpCopy: (what: "command" | "token") => invoke<void>("mcp_copy", { what }),
+  mcpRenewToken: () => invoke<void>("mcp_renew_token"),
+  /** Çağrı dinleyicisi kuruldu; sunucu açık bırakılmışsa şimdi başlıyor. */
+  mcpReady: () => invoke<void>("mcp_ready"),
+  mcpReply: (id: number, ok: boolean, text: string) =>
+    invoke<void>("mcp_reply", { id, ok, text }),
+  /** Onay bekleniyor: gizli pencereyi gösterir, görev çubuğunu uyarır. */
+  mcpAttention: () => invoke<void>("mcp_attention"),
+  /** Yolun gerçek hâli; `roots` dışındaysa hata (kurallar `mcp.rs` `allowed_path`). */
+  mcpResolvePath: (roots: string[], path: string) =>
+    invoke<string>("mcp_resolve_path", { roots, path }),
+  mcpWriteFile: (roots: string[], path: string, text: string, overwrite: boolean) =>
+    invoke<string>("mcp_write_file", { roots, path, text, overwrite }),
 };
 
 // PTY çıktısı ham bayt (bkz. `ptySpawn`): terminal akışı geçerli UTF-8 olmak
@@ -371,6 +391,13 @@ export function onPtyExit(
   return listen<PtyExitEvent>(`pty:exit:${id}`, (event) => {
     handler(event.payload.code);
   });
+}
+
+/** Rust'taki `CALL_EVENT` ile aynı (`mcp.rs`). */
+export const MCP_CALL_EVENT = "mcp:call";
+
+export function onMcpCall(handler: (call: McpCall) => void): Promise<UnlistenFn> {
+  return listen<McpCall>(MCP_CALL_EVENT, (event) => handler(event.payload));
 }
 
 /** Rust'taki `OPEN_FILE_EVENT` ile aynı: fark penceresi ana pencereye dosya açtırıyor. */

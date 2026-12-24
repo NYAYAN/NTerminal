@@ -921,3 +921,30 @@ export interface AgentRunning {
   /** Aracın çalışma klasörünün anahtarı; okunamadıysa null. */
   folderKey: string | null;
 }
+
+/** MCP'nin komut çalıştırma izni: kapalı, her seferinde sor, sormadan. */
+export type McpRun = "off" | "ask" | "on";
+
+export interface McpConfig {
+  enabled: boolean;
+  port: number;
+  read: boolean;
+  write: boolean;
+  run: McpRun;
+}
+
+/** Rust'tan gelen araç çağrısı; jeton, izin ve argüman türleri denetlenmiş. */
+export interface McpCall {
+  id: number;
+  tool: string;
+  args: Record<string, unknown>;
+  run: McpRun;
+}
+
+export interface McpStatus {
+  config: McpConfig;
+  running: boolean;
+  url: string;
+  /** Sunucu açılamadıysa sebebi (ör. port dolu). */
+  error: string | null;
+}

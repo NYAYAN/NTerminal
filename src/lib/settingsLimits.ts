@@ -38,6 +38,7 @@ export const LIMITS = {
   scrollback: { min: 500, max: 200_000, fallback: 10_000 },
   scrollbackSaveLines: { min: 0, max: 20_000, fallback: 2_000 },
   historyLimit: { min: 100, max: 500_000, fallback: 50_000 },
+  mcpPort: { min: 1024, max: 65_535, fallback: 47_821 },
 } as const satisfies Record<string, Limit>;
 
 /** Sayıyı aralığa çeker; sayı değilse `fallback`. */
