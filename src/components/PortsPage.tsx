@@ -102,6 +102,8 @@ export function PortsPage() {
   );
   const isOpen = (part: Part) => searching || part === only || !closed.includes(part);
   const rows = parts.filter(isOpen).flatMap((part) => items[part]);
+  // Başlık ve satırlar; boş bölümün "açık port yok"u da bir satır.
+  const lines = parts.map((part) => (isOpen(part) ? 1 + Math.max(1, items[part].length) : 1));
   // İlk okuma bitmeden "açık port yok" yazmasın.
   const loaded = ports !== null && projects !== null;
 
@@ -242,10 +244,11 @@ export function PortsPage() {
         <div className="ports-body">
           <div className={wide ? "ports-list" : "ports-list narrow"}>
             {loaded &&
-              parts.map((part) => (
+              parts.map((part, at) => (
                 <PortTable
                   key={part}
                   part={part}
+                  top={lines.slice(0, at).reduce((sum, count) => sum + count, 0)}
                   items={items[part]}
                   open={isOpen(part)}
                   wide={wide}

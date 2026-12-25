@@ -2327,7 +2327,7 @@ terminalin oturumu.
     sıra düşer.
   - Windows'ta gerçek fareyle denendi (ayrı veri klasörü, 24 klasör, 548 session).
     **Denenmedi:** macOS.
-- **Daraltma, renk ve silme** (0.4.23'ten sonra). İSTEK: "sessions kısmında son
+- **Daraltma, renk ve silme** (0.4.25). İSTEK: "sessions kısmında son
   çalıştırılan ve gruplanmamış sekmeleri aç kapa yapabilmeliyim … tüm sessionları
   göster iconu aslında sessions yazan yerin yanında olması gerekiyor … grupları
   renklendirmeler … sessionları silebilmeliyim … Son oturumlar için göster gizle".
@@ -2344,7 +2344,7 @@ terminalin oturumu.
   - Hepsi tek `SHFileOperationW` çağrısında (ayrı ayrı çağrı 90–170 ms tutuyor). Kilitli
     dosyada çağrı orada DURUYOR (0x20), kalanlar tek tek deneniyor. Neyin silindiğini
     dönen kod değil disk söylüyor: hata verse de bir kısmı gitmiş oluyor.
-- **Alt gruplar** (0.4.23'ten sonra). İSTEK: "session gruplarının altına alt grup …
+- **Alt gruplar** (0.4.25). İSTEK: "session gruplarının altına alt grup …
   ana grup kapanınca alt grupları ve sessionları da gizlensin". Kullanıcı bunu grup
   adının başına boşluk koyarak taklit ediyordu; ana grup kapanınca onlar kapanmıyordu.
   - Üst grup `SessionGroup.parent`ta, gruplar yine düz listede. Okuyan her yer
@@ -2461,11 +2461,11 @@ Kullanımı ve izinler `docs/ozellikler.md`de. Kod: `mcp.rs` (kapı), `mcp_tools
 - **Ana gruplar** (0.4.23): üç araç ve `update_session_folder`da `main_group_id`.
   `list_session_folders` artık dizi değil `{ main_groups, folders }`: boş ana grup
   klasörlerin içinde görünmezdi.
-- **Portlar, projeler ve silme** (0.4.23'ten sonra): `list_ports`, `list_projects`,
+- **Portlar, projeler ve silme** (0.4.25): `list_ports`, `list_projects`,
   `run_project`, `delete_sessions`; `rename_*` araçları renk de alıyor. `run_project`
   yalnızca projenin listelenen komutlarını çalıştırıyor. `delete_sessions` panelin
   silmesini kullanıyor (`useAgents.remove`), yalnızca onayı değişiyor.
-- **Alt gruplar** (0.4.23'ten sonra): `create_session_group`ta `parent_id`,
+- **Alt gruplar** (0.4.25): `create_session_group`ta `parent_id`,
   `list_session_folders`ta grubun `parent_id`si. Aynı ad kuralı artık aynı YERE bakıyor:
   iki grubun altında da "Taslak" olabilir.
 
@@ -2535,6 +2535,9 @@ Kullanımı `docs/ozellikler.md`de. Kod: `ports.rs`, `projects.rs`, `winproc.rs`
   saniyede. Bekleme başlamadan önce başlamış bir okuma saymıyor, orada eski sürecin
   portu görünebiliyor. Yeniden başlarken eski port satırda tutuluyor: satır "Projeler"e
   inip geri çıkıyordu. "Durduruluyor" da durduktan sonra başlayan bir okumayı bekliyor.
+- **Yeni kayan satıra tıklama sayılmıyor** (`useSettled`, 300 ms). Duran sunucunun satırı
+  "Projeler"e inince alttakiler bir satır yukarı geliyor; art arda durdururken o anda
+  basılan "Durdur" ötekini durduruyordu (gerçek pencerede üç denemede iki kez).
 - **Son derleme geçmişten** (`findBuilds`): uygulama yeniden açılınca da biliniyor, elle
   çalıştırılan da sayılıyor.
 - **Son çıktı xterm'in belleğinden** (`outputTail`), saniyede bir, yalnızca seçili satırın.

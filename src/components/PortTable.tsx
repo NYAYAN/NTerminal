@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from "react";
+import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from "react";
 
 import { formatAgo, formatFullDate } from "../lib/format";
 import { useT } from "../lib/i18n";
@@ -62,6 +62,9 @@ const COLUMNS: Record<Part, Columns> = {
   system: PROGRAM,
 };
 
+/** Yeri değişen satıra bu kadar süre (ms) fareyle basılamıyor. */
+const SETTLE_MS = 300;
+
 interface RowProps {
   item: PortItem;
   wide: boolean;
@@ -78,6 +81,7 @@ interface RowProps {
  */
 export function PortTable({
   part,
+  top,
   items,
   open,
   counted,
@@ -86,6 +90,8 @@ export function PortTable({
   ...row
 }: {
   part: Part;
+  /** Üstündeki satır ve başlık sayısı. */
+  top: number;
   items: PortItem[];
   open: boolean;
   /** Süzgeç ekranda değilken satır sayısı başlıkta. */
@@ -123,8 +129,14 @@ export function PortTable({
       </thead>
       {open && (
         <tbody>
-          {items.map((item) => (
-            <Row key={item.key} item={item} selected={item.key === selected} {...row} />
+          {items.map((item, at) => (
+            <Row
+              key={item.key}
+              item={item}
+              place={top + at}
+              selected={item.key === selected}
+              {...row}
+            />
           ))}
           {items.length === 0 && (
             <tr>
@@ -139,9 +151,28 @@ export function PortTable({
   );
 }
 
-function Row(props: RowProps) {
+/**
+ * Farenin altına yeni kayan satıra tıklamak sayılmıyor.
+ *
+ * ÖLÇÜLEN HATA: sunucuları art arda durdururken ilk satır bölümünden çıkıyor,
+ * alttakiler bir satır yukarı geliyordu; tam o anda basılan "Durdur" başka bir
+ * sunucuyu durduruyordu (üç denemede iki kez). Klavyenin tıklaması (`detail`
+ * sıfır) odaktaki satıra gidiyor, onun hedefi kaymıyor.
+ */
+function useSettled(place: number): (event: MouseEvent) => void {
+  const movedAt = useRef(0);
+  useLayoutEffect(() => {
+    movedAt.current = performance.now();
+  }, [place]);
+  return (event) => {
+    if (event.detail > 0 && performance.now() - movedAt.current < SETTLE_MS) event.stopPropagation();
+  };
+}
+
+function Row({ place, ...props }: RowProps & { place: number }) {
   const t = useT();
   const { item, wide, selected, onSelect, onMenu } = props;
+  const settled = useSettled(place);
   const { tabId, part } = item;
   const { text, mono } = commandText(item, t);
   const command = (
@@ -152,6 +183,7 @@ function Row(props: RowProps) {
   return (
     <tr
       className={selected ? "ports-row sel" : "ports-row"}
+      onClickCapture={settled}
       onClick={() => onSelect(item)}
       onDoubleClick={tabId ? () => goToTab(tabId) : undefined}
       onContextMenu={(e) => onMenu(e, itemMenu(item))}

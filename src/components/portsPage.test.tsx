@@ -389,6 +389,37 @@ describe("projeler", () => {
     }
   });
 
+  /** Art arda durdururken üstteki satır gidiyor, alttaki farenin altına kayıyor. */
+  it("farenin altına yeni kayan satıra basılmıyor; yerine oturunca ve klavyeyle basılıyor", async () => {
+    const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
+    try {
+      const api = port(8080, { tabId: "api", folder: API });
+      h.ports = [h.ports[0], api];
+      useStore.setState({ running: { web: true, api: true } });
+      const { stop } = await page();
+      const mouse = (name: string) => fireEvent.click(button(row(name), "Durdur"), { detail: 1 });
+      clock.mockReturnValue(2000);
+      mouse("Web");
+      expect(stop.mock.calls).toEqual([["web"]]);
+      // Yeri değişmeyen satır tazelenmeyle beklemeye girmiyor.
+      await read([h.ports[0], { ...api }]);
+      mouse("Api");
+      expect(stop.mock.calls).toEqual([["web"], ["api"]]);
+
+      await read([api]);
+      expect([names(part("N-Terminal")), names(part("Projeler"))]).toEqual([["Api"], ["Web"]]);
+      mouse("Api");
+      expect(stop).toHaveBeenCalledTimes(2);
+      fireEvent.click(button(row("Api"), "Durdur"));
+      expect(stop).toHaveBeenCalledTimes(3);
+      clock.mockReturnValue(2300);
+      mouse("Api");
+      expect(stop).toHaveBeenCalledTimes(4);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("portu açılmamış çalışan proje yerinde duruyor, durdurulabiliyor", async () => {
     h.ports = [];
     await page();
