@@ -28,6 +28,42 @@ fn wsl_yol_cevrimi() {
     assert_eq!(wsl_mount_path(std::path::Path::new("\\\\sunucu\\pay\\x.sh")), None);
 }
 
+/// `pty_write` bir sekmenin bekleyen yazmalarini tek cagrida aliyor (NOTLAR
+/// §2.13). Terminale yine tek tek, sirayla varmalilar: birlesirlerse Esc ile
+/// ardindan gelen harf Alt+harf okunuyor.
+#[test]
+fn bekleyen_yazmalar_sirayla_ve_ayri_ayri_yaziliyor() {
+    #[derive(Clone, Default)]
+    struct Kayit(Arc<Mutex<Vec<String>>>);
+    impl Write for Kayit {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            let parca = String::from_utf8_lossy(buf).into_owned();
+            if parca == "boz" {
+                return Err(std::io::ErrorKind::BrokenPipe.into());
+            }
+            self.0.lock().push(parca);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let kayit = Kayit::default();
+    let writer: Writer = Arc::new(Mutex::new(Box::new(kayit.clone())));
+    let yaz = |parcalar: &[&str]| {
+        write_each(&writer, &parcalar.iter().map(|p| p.to_string()).collect::<Vec<_>>())
+    };
+
+    yaz(&["\u{1b}[A", "a", "\r"]).unwrap();
+    assert_eq!(*kayit.0.lock(), ["\u{1b}[A", "a", "\r"]);
+
+    // Hata cagirana donuyor; ardindakiler yazilmiyor, arada bosluk kalmasin.
+    kayit.0.lock().clear();
+    assert!(yaz(&["b", "boz", "c"]).is_err());
+    assert_eq!(*kayit.0.lock(), ["b"]);
+}
+
 /// WSL isaret anahtarini ancak WSLENV'de adi gecerse Linux tarafina tasiyor.
 /// Tasimazsa betik isaretleri anahtarsiz gonderir, arayuz hepsini atar ve WSL
 /// sekmesi duz terminale duser.

@@ -53,6 +53,16 @@ import type {
 } from "../types";
 import type { AgentMeta } from "./agentMeta";
 import type { BoardImport } from "./boardImport";
+import { WriteQueue } from "./writeQueue";
+
+/**
+ * Sekmeye giden bütün yazmalar bu sıradan: `invoke`ların birbirine göre sırası
+ * yok (bkz. `writeQueue.ts`). Yeni bir yazma komutu da buraya eklenmeli.
+ */
+const writes = new WriteQueue({
+  text: (id, data) => invoke<void>("pty_write", { id, data }),
+  key: (id, data) => invoke<boolean>("pty_write_key", { id, data }),
+});
 
 export const api = {
   bootstrap: () => invoke<Bootstrap>("app_bootstrap"),
@@ -84,14 +94,19 @@ export const api = {
     const channel = new Channel<ArrayBuffer | Uint8Array>((message) => {
       onData(message instanceof Uint8Array ? message : new Uint8Array(message));
     });
+    // Aynı kimliğin eski oturumuna yazılıp bekleyenler yenisine gitmesin.
+    writes.drop(spec.id);
     return invoke<SpawnResult>("pty_spawn", { spec, onData: channel });
   },
-  ptyWrite: (id: string, data: string) => invoke<void>("pty_write", { id, data }),
+  ptyWrite: (id: string, data: string) => writes.text(id, data),
   // Yazıldıysa true; satır okuyan programa tuş gitmiyor (bkz. `lineKey`).
-  ptyWriteKey: (id: string, data: string) => invoke<boolean>("pty_write_key", { id, data }),
+  ptyWriteKey: (id: string, data: string) => writes.key(id, data),
   ptyResize: (id: string, cols: number, rows: number) =>
     invoke<void>("pty_resize", { id, cols, rows }),
-  ptyKill: (id: string) => invoke<boolean>("pty_kill", { id }),
+  ptyKill: (id: string) => {
+    writes.drop(id);
+    return invoke<boolean>("pty_kill", { id });
+  },
   ptyAlive: (id: string) => invoke<boolean>("pty_alive", { id }),
   ptyPid: (id: string) => invoke<number | null>("pty_pid", { id }),
   // Tam ekran çubuğu (`KeyBar`) programın adını buradan okuyor.

@@ -2922,21 +2922,88 @@ Bkz. §1.43.
 - **Uygulama yeniden açılınca** hiç gösterilmemiş sekmenin "Son çıktı"sı yok: kabuğu
   sekmeye ilk gidişte doğuyor.
 
-### 2.13 Birkaç milisaniye arayla giden yazmalar sıra değiştirebiliyor
+### 2.13 Birkaç milisaniye arayla giden yazmalar sıra değiştiriyordu — ÇÖZÜLDÜ
 
-`pty_write` `async` + `spawn_blocking`: her yazma ayrı bir iş parçacığında aynı kilidi
-bekliyor, önce gelen önce almayabiliyor. §1.44'ün ölçümünde bulundu, iki iletişim yolunda
-da var. Numaralı yazmalarla:
+Art arda gönderilen yazmalar terminale yer değiştirmiş varabiliyordu. §1.44'ün ölçümünde
+bulundu; iki iletişim yolunda da, 0.4.25 ve öncesinde de vardı. Elle yazmada (10-33 ms
+arayla 480 yazma) görülmedi.
 
-| Yazmaların arası | Sırası bozulan |
-|---|---|
-| 10, 20, 33 ms (elle yazma, tuş tekrarı) | 480'de 0 |
-| 4 ms | 300'de 3-20 (makine doluyken çok) |
-| aynı anda | 1000'de ~115 |
+**Kök neden.** `invoke` çağrılarının birbirine göre sırası yok ve sıra iki yerde bozuluyor:
 
-Elle yazmada görünmüyor. Etkileyebileceği yerler: metni harf harf çok hızlı yazan araçlar
-(parola yöneticisinin otomatik yazması, metin genişletici), programın sorularına terminalin
-art arda verdiği yanıtlar, fare hareketi bildirimleri. Bu üçü tek tek DENENMEDİ.
+- **Rust'ta, çoğu.** `pty_write` `async`: her çağrı ayrı bir görev, yazma da ayrı bir iş
+  parçacığında oturumun kilidini bekliyor. Önce gelen önce almayabiliyor.
+- **Tarayıcının istek katmanında, azı** (400-1000 yazmada 0-6). Çağrı uygulamanın ana iş
+  parçacığına zaten yer değiştirmiş varıyor, hep art arda gelen ilk birkaç istekte. Olası
+  sebep 5 saniyede bir giden CORS ön isteği; kanıtlanmadı.
+
+**Çözüm** ([`lib/writeQueue.ts`](src/lib/writeQueue.ts)). Bir sekmenin aynı anda en fazla
+bir yazma çağrısı yolda. O dönene kadar gelenler bekliyor, hepsi bir sonraki çağrıda dizi
+olarak gidiyor; Rust her birini ayrı yazıyor (`pty::write_each`). Sırada kimse yoksa yazma
+çağrıldığı anda çıkıyor.
+
+Kararlar:
+
+- **Kuyruk arayüzde, Rust'ta değil.** Rust'taki bir kuyruk ancak varış sırasını koruyabilir,
+  o da bozuk. Çağrıya numara verip Rust'ta dizmek, hiç gelmeyen numara için süre sınırı
+  isterdi; tek bir kayıp numara sekmeyi yazılamaz yapardı.
+- **Yazma başına bir çağrı değil.** Denendi: yavaş sayfada fare hareketi ve tekerlek
+  birikiyor, ardından basılan tuş 0,3-1,1 saniyede varıyordu.
+- **Tek metinde birleştirmek de değil.** Yazmanın sınırı programa anlam taşıyor: Esc ile `a`
+  aynı yazmada `Alt+A`.
+- **Esc'ten sonrası bir sonraki çağrıya kalıyor.** `x`, Esc, `a` aynı çağrıda ayrı ayrı
+  yazılınca bile program 60 denemenin 55'inde `Alt+A` gördü; bu kuralla hiç.
+- **Sekme kapanırken ve aynı kimlikle yeniden açılırken bekleyenler bırakılıyor**, çağıranları
+  hata alıyor. Yeni oturum eskisinin yoldaki yazmasını beklemiyor.
+
+**Aynı yolda ikinci hata, o da gitti.** Bekleyen her yazma Rust'ta bir iş parçacığı
+tutuyordu ve tavan (tokio, 512) bütün sekmelere ortak: girdisini okumayan bir programa 600
+yazma gidince ÖTEKİ sekmeye basılan tuşlar da gitmiyordu. Artık sekme başına en fazla bir
+yazma bekliyor.
+
+**Ölçüldü** (25 Aralık 2026, Windows 11; geliştirme derlemesi, arayüz gömülü, gerçek CSP;
+gerçek pencerede, xterm'in girdisinden):
+
+| | Önce | Sonra |
+|---|---|---|
+| Aynı anda 1000 numaralı yazma (5 tur), yer değiştiren | 30-58 | 0 |
+| 4 ms arayla 300 (5 tur) | 3-6 | 0 |
+| 1 ms ve 4 ms arayla 2000 | 99 ve 50 | 0 |
+| Ok, Enter, Tab: aynı anda 1000 (3 tur), 4 ms arayla 300 (5 tur) | 180-922 ve 15-142 | 0 |
+| Fare hareketi: 7 ms arayla 80 bildirim (5 tur) | 4-10 | 0 |
+| Terminalin art arda 256 yanıtı (3 tur) | 10-20 | 0 |
+| Otomatik yazma benzetimi: ad, Tab, parola, Enter (40 kez) | 30'u bozuk | 0 |
+| Tarayıcının gerçek tuş olayı, beklemeden 400 harf (5 tur) | 5'i bozuk | 0 |
+| Tuşun ekrana dönmesi, ortanca (100 ve 33 ms arayla) | 23,3 ve 28,2 ms | 24,1 ve 28,7 ms |
+| Aynısı, arkadaki sekmede kesintisiz çıktı akarken | 17,2 ve 31,0 ms | 19,9 ve 28,9 ms |
+| Fare hareketinin ardından basılan tuşun programa varması, ortanca | 9,6 ms | 11,2 ms |
+| Aynısı, yavaş sayfada | 12,4 ms | 22,2 ms |
+| 1 MB yapıştırma | 4,9-5,0 s | 4,6-4,7 s |
+| Bir sekme tıkalıyken uygulamanın iş parçacığı | 540 | 35 |
+| O sırada öteki sekmeye basılan 40 tuş | 8 sn'de hiçbiri | hepsi |
+
+Tuş süreleri iki sürüm dönüşümlü, çıktı akarken olanı aynı anda ölçülerek. Makine o sırada
+doluydu; boşken eski sürüm 17 ms. "Yavaş sayfa": arayüzün ana iş parçacığı altı kat
+yavaşlatıldı, bildirimler 7 ms arayla. Oradaki fark sıranın bedeli: tuş, yoldaki çağrının
+dönmesini bekliyor.
+
+Ayrıca gerçek pencerede: tıkalı sekme arayüzden kapandı (10 ms), yazma sürerken kapatılan
+sekmenin ardından yeni çağrı çıkmadı; ikisinde de geride süreç ya da iş parçacığı kalmadı.
+Girdisini okumayan program uyanınca bekleyen 768 KB ile ardındaki 600 yazmayı eksiksiz ve
+sırayla aldı. Yeniden başlatılan sekmeye yazılan 300 parça yeni kabuğa sırayla vardı. Komut
+kutusu ve Ctrl+C çalışıyor. Testler: `writeQueue.test.ts`, `pty_tests.rs`.
+
+**Sınırları.**
+
+- Sıra `api.ptyWrite`ın sırası. Sayfadan doğrudan `invoke("pty_write")` çağıran bir ölçüm
+  kuyruğu atlar ve hâlâ ters sıra görür; `data` artık metin değil, metin dizisi.
+- `pty_write_bytes`in arayüzde çağıranı yok; eklenirse kuyruğa girmeli (test bakıyor).
+- Yanıtı hiç dönmeyen bir yazma çağrısı, sekme kapatılana ya da yeniden başlatılana dek o
+  sekmenin yazmasını durdurur. Bilinen tek yolu (yedek iletişim yolunda, JSON'da taşınamayan
+  yarım emoji) kapalı: yarım emoji gönderilmeden atılıyor.
+- Emoji iki ayrı yazma olarak gelirse kayboluyor. Öncesinde de öyleydi; yanındaki metin
+  etkilenmiyor.
+- Gerçek bir parola yöneticisi ve metin genişletici denenmedi. macOS, Linux ve sürüm
+  derlemesinde ölçülmedi.
 
 ---
 

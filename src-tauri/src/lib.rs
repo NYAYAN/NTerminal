@@ -242,17 +242,23 @@ fn pty_spawn(
         .map_err(fail)
 }
 
-/// Kabuga yazma.
+/// Kabuga yazma: `data`nin ogeleri verilen sirayla, her biri AYRI yaziliyor
+/// (bkz. `pty::write_each`).
 ///
 /// `async` + `spawn_blocking`: PTY master'a yazmak on plandaki program girdiyi
 /// okumuyorsa (takilmis `ssh`, yanit vermeyen TUI) kuyruk bosalana kadar
 /// bloklar. Es zamanli komut ana is parcaciginda kosar ve buyuk bir
 /// yapistirma pencereyi dondururdu; tutamac (`pty::Writer`) global kilitten
 /// bagimsiz oldugu icin bu arada `kill` ve `resize` calismaya devam ediyor.
+///
+/// CAGRILARIN SIRASI BURADA KORUNMUYOR: her cagri ayri bir gorev, ayni anda
+/// gelen ikisinden hangisinin once yazacagi belirsiz. Sirayi arayuz kuruyor:
+/// bir sekmenin ayni anda tek yazma cagrisi yolda (`src/lib/writeQueue.ts`,
+/// NOTLAR §2.13). Bu komut ve asagidaki ikisi yalnizca oradan cagrilmali.
 #[tauri::command]
-async fn pty_write(state: State<'_, AppState>, id: String, data: String) -> CmdResult<()> {
+async fn pty_write(state: State<'_, AppState>, id: String, data: Vec<String>) -> CmdResult<()> {
     let writer = state.pty.writer(&id).map_err(fail)?;
-    tauri::async_runtime::spawn_blocking(move || pty::write_to(&writer, data.as_bytes()))
+    tauri::async_runtime::spawn_blocking(move || pty::write_each(&writer, &data))
         .await
         .map_err(fail)?
         .map_err(fail)
@@ -275,7 +281,8 @@ async fn pty_write_key(state: State<'_, AppState>, id: String, data: String) -> 
 }
 
 /// Arayuzun ham bayt gondermesi gereken durumlar icin (ornek: pano icerigi
-/// gecerli UTF-8 olmayan bir baytla geldiyse) base64 kabul eden yazma.
+/// gecerli UTF-8 olmayan bir baytla geldiyse) base64 kabul eden yazma. Bugun
+/// arayuzde cagirani yok; eklenirse oteki ikisiyle ayni siraya girmeli.
 #[tauri::command]
 async fn pty_write_bytes(
     state: State<'_, AppState>,

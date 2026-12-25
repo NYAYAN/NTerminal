@@ -236,11 +236,23 @@ pub type Writer = Arc<Mutex<Box<dyn Write + Send>>>;
 
 /// Oturumun yazma ucuna yazar ve bosaltir. `writer()` ile alinan tutamacla
 /// `sessions` kilidinin disinda cagrilmali.
+///
+/// Kilit yazmalari yalnizca BOLUNMEKTEN koruyor, siralamiyor: bekleyenlerden
+/// hangisinin once alacagi belirsiz. Sirasi onemli yazmalar biri donmeden
+/// oteki cagrilmadan gelmeli (bkz. lib.rs `pty_write`).
 pub fn write_to(writer: &Writer, data: &[u8]) -> Result<()> {
     let mut w = writer.lock();
     w.write_all(data)?;
     w.flush()?;
     Ok(())
+}
+
+/// Yazmalari verilen sirayla, her birini AYRI yazar; ilk hatada duruyor.
+///
+/// Tek parcada birlestirilmiyorlar: yazmanin siniri programa anlam tasiyabilir
+/// (Esc ile ardindan gelen harf ayni yazmada Alt+harf okunuyor).
+pub fn write_each(writer: &Writer, parts: &[String]) -> Result<()> {
+    parts.iter().try_for_each(|part| write_to(writer, part.as_bytes()))
 }
 
 struct Session {

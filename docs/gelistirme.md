@@ -233,6 +233,7 @@ src/                          arayüz (React + TypeScript)
   lib/contrast.ts               palet okunabilirlik süzgeci (WCAG karşıtlık)
   lib/labels.ts                 sekme adı / kabuk kodu / ikincil satır mantığı
   lib/ipc.ts                    Rust komutlarının tek geçiş noktası
+  lib/writeQueue.ts             sekme başına yazma sırası: aynı anda tek yazma çağrısı yolda
   lib/i18n.ts                   dil motoru (t, çoğul, dil değişince yeniden çizim)
   lib/messages.ts               arayüz metinleri: [Türkçe, English]
   lib/panes.ts                  bölme ızgarası ve görünüm kipi mantığı
@@ -441,6 +442,12 @@ npm test
   - **Bağlam menüsü** — alt menünün üzerine gelince/tıklayınca açılması, başka
     satıra geçince kapanması, alt menüden seçimin TÜM menüyü kapatması, devre
     dışı alt menünün açılmaması.
+  - **Yazma sırası** — aynı sekmeye aynı anda ve 4 ms arayla giden numaralı
+    yazmaların sırası, yazmaları rastgele sırayla bitiren sahte bir arka uca
+    karşı; bekleyenlerin tek çağrıda ama ayrı ayrı yazılması, sık gelen
+    olayların birikmemesi, tıkanan sekmenin ötekini, kapatmayı ve
+    boyutlandırmayı bekletmemesi, kapanan sekmenin bekleyen yazmalarının
+    gitmemesi.
   - **Git paneli (commit, push, stash)** — saf kurallar (`gitStage`, `gitStash`),
     satır kutusunun üç hâli, yazma kuyruğunun sırası ve hata sonrası tazeleme,
     satırların varsayılan kapalı gelmesi ve farkın yalnızca açılınca istenmesi,
