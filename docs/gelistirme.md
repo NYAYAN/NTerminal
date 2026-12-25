@@ -412,7 +412,8 @@ npm test
     sırasını bozmaması.
   - **Sözlük hijyeni** — kullanılmayan anahtar bırakılmıyor (bu test yazıldığında
     sekiz ölü anahtar buldu) ve çoğul kökleri gerçekten `tp()` ile çağrılıyor.
-  - **Tauri yapılandırması** — `dragDropEnabled` kapalı, CSP `script-src 'self'`.
+  - **Tauri yapılandırması** — `dragDropEnabled` kapalı, CSP `script-src 'self'`,
+    `connect-src` yalnızca uygulamanın kendi iletişim yolu.
   - **Sabit kodlanmış metin taraması** — yorumlar ve `{...}` ifadeleri
     çıkarıldıktan sonra kalan JSX metni ile `placeholder`/`title`/`label`
     değerleri taranıyor; iki sözcükten uzun olanlar sözlüğe taşınmamış sayılıyor.

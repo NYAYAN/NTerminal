@@ -189,6 +189,31 @@ describe("tauri yapılandırması", () => {
     expect(csp).toContain("script-src 'self'");
     expect(csp).not.toContain("unsafe-eval");
   });
+
+  it("CSP `connect-src` Tauri'nin hızlı yolunu açıyor, başka adres tanımıyor", () => {
+    /*
+     * BULUNAN (0.4.25'in üretim hâli denenirken): CSP'de `connect-src` yoktu,
+     * yani `default-src 'self'` geçerliydi ve arayüzün Rust'a attığı `fetch`
+     * (Windows'ta `http://ipc.localhost`, macOS'ta `ipc:`) engelleniyordu.
+     * Tauri ilk engelde sessizce postMessage yedeğine geçiyor: terminal
+     * çıktısı ham bayt yerine JSON sayı dizisi olarak, `eval` ile geliyor.
+     * Her şey çalıştığı için belirti yok; geliştirmede (Vite, CSP yok) hiç
+     * olmuyor. 3 MB çıktı 1,4 s yerine 0,23 s (ölçüm NOTLAR §1.44).
+     *
+     * Liste birebir: uzak bir adres ya da `*`, sayfaya sızan bir betiğin
+     * terminal içeriğini dışarı gönderebilmesi demek.
+     */
+    const connect = CONFIG.app.security.csp
+      .split(";")
+      .map((d) => d.trim())
+      .find((d) => d.startsWith("connect-src"));
+    expect(connect, "CSP'de connect-src yok").toBeDefined();
+    expect(connect!.split(/\s+/).slice(1).sort()).toEqual([
+      "'self'",
+      "http://ipc.localhost",
+      "ipc:",
+    ]);
+  });
 });
 
 /**

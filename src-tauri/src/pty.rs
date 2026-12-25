@@ -268,12 +268,14 @@ trait EventSink: Clone + Send + 'static {
 /// PTY ciktisini arayuze tasiyan kanal: HAM BAYT, base64 ve JSON yok.
 ///
 /// `ipc::Channel` buyuk yuku `fetch` ile ozel protokolden ham olarak
-/// geciriyor (kucuk yuk eval ile, esik Tauri'nin). Eski yol Tauri olayiydi:
-/// her parca base64 dize olarak JSON'a, oradan bir JS kaynagina gomuluyor ve
-/// arayuzde geri cozuluyordu - bayt basina uc kopya. Kanal ayrica `pty_spawn`
-/// cagrisinin ARGUMANI: arayuz onu spawn'dan once kuruyor, yani "dinleyici
-/// spawn'dan sonra kuruldu, ilk istem dustu" yarisi (eski `onPtyData`)
-/// yapisal olarak kalkti. Cikis olayi seyrek; olay olarak kaliyor.
+/// geciriyor (kucuk yuk eval ile, esik Tauri'nin). Kurulu surumde `fetch`
+/// CSP'deki `connect-src`e bagli: o dusunce ham bayt JSON'a donuyor (NOTLAR
+/// §1.44). Eski yol Tauri olayiydi: her parca base64 dize olarak JSON'a, oradan
+/// bir JS kaynagina gomuluyor ve arayuzde geri cozuluyordu - bayt basina uc
+/// kopya. Kanal ayrica `pty_spawn` cagrisinin ARGUMANI: arayuz onu spawn'dan
+/// once kuruyor, yani "dinleyici spawn'dan sonra kuruldu, ilk istem dustu"
+/// yarisi (eski `onPtyData`) yapisal olarak kalkti. Cikis olayi seyrek; olay
+/// olarak kaliyor.
 ///
 /// ## Olculen hiz - ve tavanin nerede oldugu
 ///

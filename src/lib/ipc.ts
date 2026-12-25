@@ -77,7 +77,8 @@ export const api = {
    * başına üç kopya kalktı). Hıza etkisi ölçüldü ve YOK: satır ağırlıklı
    * çıktının tavanı macOS çekirdeğinin PTY'yi satır satır teslim etmesi
    * (ölçümler `pty::DataChannel` başında). Küçük parçalar eval ile, büyükler
-   * `fetch` ile geliyor; ikisi de `ArrayBuffer`.
+   * `fetch` ile geliyor; ikisi de `ArrayBuffer`. Kurulu sürümde `fetch` için
+   * CSP'de `connect-src` gerekiyor (NOTLAR §1.44).
    */
   ptySpawn: (spec: SpawnSpec, onData: (bytes: Uint8Array) => void) => {
     const channel = new Channel<ArrayBuffer | Uint8Array>((message) => {

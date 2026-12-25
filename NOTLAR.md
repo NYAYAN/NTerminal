@@ -2556,6 +2556,45 @@ satır sayısı aynı kaldı. Başsız tarayıcıda, sahte arka uçla: 760, 1100
 tasarım, iki tema, iki dil, 12 ve 14 piksel yazı.
 **Denenmedi:** macOS ve Linux; gerçek `docker compose`.
 
+### 1.44 Kurulu sürümde Tauri'nin hızlı yolu kapalıydı
+
+**Bulundu** (0.4.25'in üretim hâli denenirken; önceki sürümlerde de var). CSP'de
+`connect-src` yoktu, `default-src 'self'` Tauri'nin özel protokolünü
+(`http://ipc.localhost`, macOS'ta `ipc:`) engelliyordu. Tauri ilk engelde postMessage
+yedeğine geçiyor ve sayfa boyunca orada kalıyor: 1 KB'tan büyük terminal parçası
+`ArrayBuffer` yerine JSON sayı dizisi, `eval` ile. Belirtisi yok, her şey çalışıyor;
+geliştirmede hiç olmuyor çünkü Vite CSP göndermiyor. Düzeltme CSP'ye
+`connect-src 'self' ipc: http://ipc.localhost`; `tauriConfig.test.ts` listeyi birebir
+tutuyor.
+
+**Ölçüldü** (25 Aralık 2026, Windows 11). İki derleme aynı anda, yan yana; arada fark
+yalnızca CSP. Değerler ortanca:
+
+| | Yedek yol (önce) | Hızlı yol (sonra) |
+|---|---|---|
+| 3 MB terminal çıktısının gelmesi | 1,4 s | 0,23 s |
+| O sırada ana iş parçacığının meşguliyeti | 130 ms | 45 ms |
+| 440 KB metin dosyası okuma | 78 ms | 28 ms |
+| 12 MB görsel okuma | 2,1 s | 0,7 s |
+| Yazılan tuşun ekrana dönmesi | 16 ms | 16 ms |
+| Küçük çağrı (`pty_alive`) | 0,3-0,8 ms | 1,3-2,5 ms |
+| Açılış, arayüz çizilene kadar | 114 ms | 130 ms |
+
+Küçük çağrı uzuyor (`fetch`, 5 saniyede bir ön istek) ama tuş gecikmesinde görünmüyor:
+orada süreyi ConPTY ve 6 ms'lik birleştirme belirliyor. **Kapsam:** geliştirme derlemesi,
+arayüz gömülü. Yedek yolun Rust'taki JSON yazımı orada olduğundan yavaş, yani kurulu
+sürümde süre farkı daha küçük olmalı; ana iş parçacığı farkı tarayıcıda, derlemeden
+bağımsız. Sürüm derlemesinde ve macOS'ta ölçülmedi.
+
+**Doğrulama.** Gerçek pencerede, arayüz gömülü, `tauri.conf.json`daki CSP ile: istekler
+200 dönüyor, engellenen yok; terminal, Portlar (başlat, durdur), dosyadaki fark, ayrı fark
+penceresi, Tüm sessionlar. Pencere kapanınca ve oturum sonu iletisinde son kayıt yazılıyor
+(12 ms). Makine %83 doluyken numaralı 30.000 satır iki yolda da eksiksiz geldi.
+**Açıklanamayan:** bir denemede, Rust testleri de koşarken, 5.070 satırlık `Get-Content`
+çıktısının kaydında art arda iki satır yoktu. Yinelenmedi: iki ayarda toplam 36 tur ve ham
+veride 100.000 satır. Kanal iletileri numaralı, düşen bir ileti akışı durdururdu; kayıp
+taşımadan gelmiş görünmüyor.
+
 ## 2. Açık işler
 
 Sıra önerisi yukarıdan aşağı.
@@ -2882,6 +2921,22 @@ Bkz. §1.43.
 - **Bir grupta en çok 12 proje**, üç düzey derinlik (`projects.rs`).
 - **Uygulama yeniden açılınca** hiç gösterilmemiş sekmenin "Son çıktı"sı yok: kabuğu
   sekmeye ilk gidişte doğuyor.
+
+### 2.13 Birkaç milisaniye arayla giden yazmalar sıra değiştirebiliyor
+
+`pty_write` `async` + `spawn_blocking`: her yazma ayrı bir iş parçacığında aynı kilidi
+bekliyor, önce gelen önce almayabiliyor. §1.44'ün ölçümünde bulundu, iki iletişim yolunda
+da var. Numaralı yazmalarla:
+
+| Yazmaların arası | Sırası bozulan |
+|---|---|
+| 10, 20, 33 ms (elle yazma, tuş tekrarı) | 480'de 0 |
+| 4 ms | 300'de 3-20 (makine doluyken çok) |
+| aynı anda | 1000'de ~115 |
+
+Elle yazmada görünmüyor. Etkileyebileceği yerler: metni harf harf çok hızlı yazan araçlar
+(parola yöneticisinin otomatik yazması, metin genişletici), programın sorularına terminalin
+art arda verdiği yanıtlar, fare hareketi bildirimleri. Bu üçü tek tek DENENMEDİ.
 
 ---
 
