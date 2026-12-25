@@ -253,8 +253,8 @@ export interface ConfirmRequest {
 }
 
 export interface UiState {
-  /** "Tüm sessionlar" paneli, sekme sütununun yerinde. */
-  sessionsOpen: boolean;
+  /** Sekme sütununun yerinde duran: "Tüm sessionlar" ve portlar onun yerine açılıyor. */
+  column: "tabs" | "sessions" | "ports";
   historyOpen: boolean;
   historyScope: HistoryScope;
   panelMode: SidePanelMode;
@@ -697,6 +697,8 @@ interface Store {
   isFavorite: (command: string) => boolean;
 
   setUi: (patch: Partial<UiState>) => void;
+  /** Sekme sütununun yerine paneli açar; o panel açıksa sekmelere döner. */
+  toggleColumn: (column: "sessions" | "ports") => void;
   /** Onay penceresini açar; kullanıcı karar verene kadar bekler. */
   askConfirm: (request: Omit<ConfirmRequest, "id">) => Promise<boolean>;
   loadSuggestHistory: () => Promise<void>;
@@ -1082,7 +1084,7 @@ export const useStore = create<Store>((set, get) => ({
   nodeEnv: null,
   appInputSink: null,
   ui: {
-    sessionsOpen: false,
+    column: "tabs",
     historyOpen: false,
     historyScope: "tab",
     panelMode: "history",
@@ -2369,6 +2371,10 @@ export const useStore = create<Store>((set, get) => ({
   },
 
   // --------------------------------------------------------------------- UI
+
+  toggleColumn(column) {
+    set((s) => ({ ui: { ...s.ui, column: s.ui.column === column ? "tabs" : column } }));
+  },
 
   setUi(patch) {
     set({ ui: { ...get().ui, ...patch } });

@@ -226,6 +226,7 @@ src/                          arayüz (React + TypeScript)
   terminal/TerminalSession.ts   xterm ↔ PTY ↔ geçmiş bağlayıcısı, OSC durum makinesi
   store/useStore.ts             gruplar, sekmeler, ayarlar; oturum kayıt defteri
   store/useAgents.ts            "Sessions" bölümü: hangi sekmede hangi AI aracı açık
+  store/usePorts.ts             "Portlar ve projeler": projeyi sekmede başlatma, durdurma
   store/mcpTools.ts             MCP araçlarının arayüz yarısı: depo eylemleri ve onaylar
   components/                   kenar çubuğu, sekmeler, geçmiş, favoriler, ayarlar
   lib/contrast.ts               palet okunabilirlik süzgeci (WCAG karşıtlık)
@@ -239,6 +240,7 @@ src/                          arayüz (React + TypeScript)
   lib/agents.ts                 AI araçları: komuttan tanıma, sürdürme komutu
   lib/sessionBoard.ts           "Tüm sessionlar" paneli: klasör ağacı, ana gruplar, elle sıra, arama
   lib/agentSessions.ts          bir session hangi grupta, hangi sırada, hangi sekmede
+  lib/projects.ts               hangi komut başlatıyor ya da derliyor, hangi port hangi projenin
 src-tauri/
   src/pty.rs                    ConPTY oturumları, çıktı toplama
   src/history.rs                komut geçmişi deposu (JSONL günlük)
@@ -250,6 +252,8 @@ src-tauri/
   src/mcp.rs                    MCP sunucusu: HTTP, token, izinler, dosya sınırı
   src/mcp_tools.json            MCP araçlarının adı, izni ve argüman şeması
   src/procs.rs                  ön plandaki süreçler: ad, komut satırı, klasör
+  src/ports.rs                  dinlenen TCP portları ve hangi sekmeden açıldıkları
+  src/projects.rs               klasörlerdeki projeler ve komutları (yalnızca dosyadan)
   shell-integration/            PowerShell / bash / cmd betikleri
 scripts/                        MSVC ortamı, dev, build, test sarmalayıcıları
 ```

@@ -912,6 +912,9 @@ export interface AgentScan {
   sessions: AgentSession[];
 }
 
+/** Oturumu gösteren çift; arka uca yol değil bu gidiyor. */
+export type SessionRef = Pick<AgentSession, "tool" | "id">;
+
 /** Bir sekmenin ön planında çalışan AI aracı. */
 export interface AgentRunning {
   tabId: string;
@@ -920,6 +923,33 @@ export interface AgentRunning {
   sessionId: string | null;
   /** Aracın çalışma klasörünün anahtarı; okunamadıysa null. */
   folderKey: string | null;
+}
+
+/** Bir sürecin dinlediği port. */
+export interface OpenPort {
+  port: number;
+  /** Ağdaki başka cihazlar da erişebiliyor. */
+  exposed: boolean;
+  pid: number;
+  /** Sürecin adı; okunamıyorsa boş. */
+  process: string;
+  /** Portu açan sekme. */
+  tabId: string | null;
+  /** Sürecin çalıştırdığı proje. */
+  folder: string | null;
+  /** N-Terminal'in kendisi (MCP sunucusu). */
+  own: boolean;
+  /** İşletim sisteminin süreci. */
+  system: boolean;
+}
+
+/** Klasördeki dosyalardan tanınan proje. */
+export interface Project {
+  path: string;
+  /** Başlatan ve derleyenlerin en uygunu önce. */
+  commands: string[];
+  /** Bulunduğu istek klasörleri (sıra numaraları). */
+  sources: number[];
 }
 
 /** MCP'nin komut çalıştırma izni: kapalı, her seferinde sor, sormadan. */

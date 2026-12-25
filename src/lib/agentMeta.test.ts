@@ -5,6 +5,7 @@ import {
   addSessionGroup,
   BOARD_WIDTH,
   emptyMeta,
+  forgetSessions,
   setBoard,
   setBoardFolders,
   linkSession,
@@ -15,6 +16,7 @@ import {
   sanitizeMeta,
   setFolder,
   setTool,
+  togglePart,
   updateMainGroup,
   updateSessionGroup,
 } from "./agentMeta";
@@ -90,6 +92,17 @@ describe("çalıştırıldığı grup", () => {
   });
 });
 
+it("silinen oturumdan geriye bir şey kalmıyor, ötekiler olduğu gibi", () => {
+  const other = "codex:x";
+  let meta = addSessionGroup(emptyMeta(), "g1", grup("s1"));
+  for (const key of [KEY, other]) {
+    meta = linkSession(putInGroup(renameSession(meta, key, "ad"), key, "s1"), key, "g1", 5);
+  }
+  const left = forgetSessions(meta, [KEY]);
+  for (const map of [left.names, left.links, left.members]) expect(Object.keys(map)).toEqual([other]);
+  expect(left.groups).toEqual(meta.groups);
+});
+
 describe("ana klasör", () => {
   it("grup başına bir tane; kaldırılınca yalnızca o grubunki gidiyor", () => {
     let meta = setFolder(setFolder(emptyMeta(), "g1", "/w"), "g2", "/x");
@@ -157,7 +170,28 @@ describe("diskten okunan belge", () => {
     meta = putInGroup(renameSession(meta, KEY, "ad"), KEY, "s1");
     meta = setTool(linkSession(meta, KEY, "g1", 5), "g1", "gemini");
     meta = { ...setFolder(meta, "g1", "/w"), open: true, height: 260, showApp: true };
+    meta = togglePart(togglePart(meta, "recentClosed", "g1"), "looseClosed", "g2");
+    meta = { ...meta, showRecent: false };
     expect(sanitizeMeta(JSON.parse(JSON.stringify(meta)))).toEqual(meta);
+  });
+
+  it("renk yalnızca `#rrggbb`: stile yazılıyor", () => {
+    const renk = "#58a6ff";
+    let meta = addSessionGroup(emptyMeta(), "g1", { ...grup("s1"), color: renk });
+    meta = addMainGroup(meta, { ...grup("m1"), color: renk }, []);
+    meta = setBoardFolders(meta, ["/a"], { color: renk });
+    expect(sanitizeMeta(JSON.parse(JSON.stringify(meta)))).toEqual(meta);
+
+    for (const color of ["red", "#fff", "url(x)", 5, null]) {
+      const bozuk = sanitizeMeta({
+        groups: { g1: [{ ...grup("s1"), color }] },
+        mainGroups: [{ ...grup("m1"), color }],
+        boardFolders: { "/a": { color } },
+      });
+      expect(bozuk.groups.g1).toEqual([grup("s1")]);
+      expect(bozuk.mainGroups).toEqual([grup("m1")]);
+      expect(bozuk.boardFolders).toEqual({});
+    }
   });
 
   it("bölüm kapalı başlıyor; 0.4.18'in kendiliğinden yazdığı 'açık' seçim sayılmıyor", () => {

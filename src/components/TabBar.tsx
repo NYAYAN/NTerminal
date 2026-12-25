@@ -4,8 +4,8 @@ import { api } from "../lib/ipc";
 import {
   groupLabel,
   hasCustomTitle,
-  isClaudeCommand,
   resolveProfile,
+  runsClaude,
   shellBadge,
   tabLabel,
   tabSubtitle,
@@ -16,6 +16,7 @@ import { prettyCombo } from "../lib/keys";
 import { hiddenCount } from "../lib/tabOverflow";
 import { dropIndex, isLocked } from "../lib/tabs";
 import { readableAccent } from "../lib/themes";
+import { useAgents } from "../store/useAgents";
 import { sessions, useStore } from "../store/useStore";
 import type { TabState } from "../types";
 import { ContextMenu, useContextMenu, type MenuEntry } from "./ContextMenu";
@@ -32,6 +33,7 @@ export function TabBar() {
   const groups = useStore((s) => s.groups);
   const activeGroupId = useStore((s) => s.activeGroupId);
   const running = useStore((s) => s.running);
+  const runs = useAgents((s) => s.runs);
   const exited = useStore((s) => s.exited);
   const profiles = useStore((s) => s.settings.profiles);
   const defaultProfileId = useStore((s) => s.settings.defaultProfileId);
@@ -369,7 +371,7 @@ export function TabBar() {
                   ::before ve ::after'ı kendisi kullanıyor (gerekçe global.css'te). */}
               {drop && <span className="tab-drop-line" aria-hidden="true" />}
               {/* Rozet ayarından bağımsız; gerekçe GroupSidebar'da. */}
-              {running[tab.id] && isClaudeCommand(tab.lastCommand) ? (
+              {runsClaude(tab, running[tab.id], runs[tab.id]) ? (
                 <span className="tab-badge claude" title={t("tab.claudeRunningTitle")}>
                   <ClaudeIcon />
                 </span>

@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AgentRunning, AgentScan, AgentSession, AgentTool, Group, TabState } from "../types";
+import type {
+  AgentRunning,
+  AgentScan,
+  AgentSession,
+  AgentTool,
+  Group,
+  SessionRef,
+  TabState,
+} from "../types";
 
 /**
  * "Sessions" bölümünün deposu: hangi sekmede hangi araç ve hangi oturum açık,
@@ -21,6 +29,7 @@ const h = vi.hoisted(() => ({
   metaSave: vi.fn(async (_meta: unknown) => {}),
   apps: [] as AgentTool[],
   openApp: vi.fn(async (_tool: AgentTool, _id: string) => {}),
+  remove: vi.fn(async (refs: SessionRef[]) => refs),
 }));
 
 vi.mock("../lib/ipc", () => ({
@@ -39,6 +48,7 @@ vi.mock("../lib/ipc", () => ({
       agentMetaSave: (meta: unknown) => h.metaSave(meta),
       agentApps: async () => h.apps,
       agentOpenApp: (tool: AgentTool, id: string) => h.openApp(tool, id),
+      agentDelete: (refs: SessionRef[]) => h.remove(refs),
     } as Record<string, unknown>,
     { get: (target, prop) => target[prop as string] ?? (async () => undefined) },
   ),
@@ -294,6 +304,15 @@ describe("sekmede çalışan araç", () => {
     await vi.advanceTimersByTimeAsync(20_000);
     expect(run("t1")).toBeUndefined();
   });
+
+  it("iç içe açılan kabukta dakikalar sonra başlayan araç da bulunuyor", async () => {
+    await basla();
+    await komut("t1", "bash");
+    await vi.advanceTimersByTimeAsync(60_000);
+    h.running = [{ tabId: "t1", tool: "claude", sessionId: A, folderKey: "/w/app" }];
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(run("t1")?.tool).toBe("claude");
+  });
 });
 
 describe("oturumun bağı", () => {
@@ -535,6 +554,71 @@ describe("masaüstü uygulamasında açmak", () => {
     window.dispatchEvent(new Event("focus"));
     await vi.advanceTimersByTimeAsync(0);
     expect(useAgents.getState().apps).toEqual(["claude"]);
+  });
+});
+
+describe("silmek", () => {
+  const S = session(A);
+  const ask = vi.fn(async (_request: { message: string; detail?: string }) => true);
+  const remove = (...list: AgentSession[]) => useAgents.getState().remove(list);
+  const listed = () => useAgents.getState().scan?.sessions.map((item) => item.id);
+
+  beforeEach(() => {
+    ask.mockClear().mockResolvedValue(true);
+    h.remove.mockClear();
+    useStore.setState({ askConfirm: ask });
+  });
+
+  it("sorduktan sonra; adı da unutuluyor, liste tazeleniyor", async () => {
+    scan(S, session(B));
+    h.meta = { names: { [`claude:${A}`]: "Ödeme", [`claude:${B}`]: "Giriş" } };
+    await basla();
+    h.remove.mockImplementationOnce(async (refs) => {
+      scan(session(B));
+      return refs;
+    });
+    expect(await remove(S)).toEqual([`claude:${A}`]);
+    expect(ask.mock.calls[0][0].message).toContain('"Ödeme" silinecek');
+    expect(h.remove).toHaveBeenCalledExactlyOnceWith([{ tool: "claude", id: A }]);
+    expect(meta().names).toEqual({ [`claude:${B}`]: "Giriş" });
+    expect(listed()).toEqual([B]);
+  });
+
+  it("vazgeçilince dokunulmuyor", async () => {
+    scan(S);
+    await basla();
+    ask.mockResolvedValue(false);
+    expect(await remove(S)).toEqual([]);
+    expect(h.remove).not.toHaveBeenCalled();
+  });
+
+  it("bir sekmede ya da başka yerde açık olan silinmiyor", async () => {
+    const other = session(B, { open: "elsewhere" });
+    const closed = session("c", { origin: "app" });
+    scan(S, other, closed);
+    await basla();
+    await komut("t1", `claude --resume ${A}`);
+    await remove(S, other);
+    expect(ask, "silinecek bir şey yokken soruldu").not.toHaveBeenCalled();
+    expect(useStore.getState().ui.toast?.text).toContain("Açık session silinemez");
+
+    await remove(S, other, closed);
+    expect(ask.mock.calls[0][0].detail).toBe(
+      "Açık olan 2 session silinmeyecek. Masaüstü uygulamasının kendi listesindeki satır kalır.",
+    );
+    expect(h.remove).toHaveBeenCalledExactlyOnceWith([{ tool: "claude", id: "c" }]);
+  });
+
+  it("çöpe taşınamayan yerinde, düzeniyle; kaç tane olduğu söyleniyor", async () => {
+    scan(S, session(B));
+    h.meta = { names: { [`claude:${A}`]: "Ödeme" } };
+    await basla();
+    h.remove.mockResolvedValueOnce([{ tool: "claude", id: B }]);
+    await remove(S, session(B));
+    expect(meta().names).toEqual({ [`claude:${A}`]: "Ödeme" });
+    expect(useStore.getState().ui.toast?.text).toBe("1 session silinemedi");
+    h.remove.mockRejectedValueOnce("ev klasoru bulunamadi");
+    expect(await remove(S)).toEqual([]);
   });
 });
 

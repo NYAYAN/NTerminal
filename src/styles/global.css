@@ -2553,13 +2553,14 @@ button.hit-head:hover {
   padding: 0 4px;
   border: none;
   background: transparent;
-  color: var(--text-dim);
+  /* `--ink`: session grubunun rengi, zeminde okunur hâliyle. */
+  color: var(--ink, var(--text-dim));
   text-align: left;
 }
 
 .agents-toggle:hover:not(:disabled) {
   background: transparent;
-  color: var(--text);
+  color: var(--ink, var(--text));
 }
 
 .agents-toggle svg {
@@ -2644,14 +2645,6 @@ button.hit-head:hover {
   border-radius: var(--radius);
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
-}
-
-.agents-label {
-  margin: 0;
-  padding: 3px 4px 3px 8px;
-  color: var(--text-dim);
-  font-size: 0.8077rem;
-  font-weight: 600;
 }
 
 .agent-row {
@@ -2972,7 +2965,7 @@ button.hit-head:hover {
   justify-content: flex-start;
   border: none;
   background: transparent;
-  color: var(--text);
+  color: var(--ink, var(--text));
   text-align: left;
 }
 
@@ -2982,7 +2975,7 @@ button.hit-head:hover {
 
 .board-toggle svg {
   flex: none;
-  color: var(--text-dim);
+  color: var(--ink, var(--text-dim));
 }
 
 .board-label {
@@ -3153,6 +3146,140 @@ button.hit-head:hover {
   color: var(--text-dim);
   font-size: 0.8077rem;
   white-space: nowrap;
+}
+
+/* Portlar ve projeler. Solda satırın asıl işi (portu aç ya da projeyi
+   başlat), adlar bütün bölümlerde aynı hizada. */
+.ports-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 0 20px;
+}
+
+.ports-part + .ports-part {
+  margin-top: 6px;
+}
+
+.ports-list .agents-hint {
+  padding: 1px 12px 5px 27px;
+}
+
+.port-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 24px;
+  margin: 0 6px;
+  padding-right: 5px;
+  border-radius: 5px;
+  color: var(--text);
+  font-size: 0.9231rem;
+}
+
+.port-row:hover {
+  background: var(--hover);
+}
+
+.port-lead {
+  flex: none;
+  width: 49px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.port-no,
+.port-name,
+.port-live {
+  min-height: 20px;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+.port-no {
+  flex: none;
+  color: var(--accent);
+  font-size: 0.8846rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.port-no:hover:not(:disabled),
+button.port-name:hover:not(:disabled) {
+  background: transparent;
+  text-decoration: underline;
+}
+
+.port-live {
+  width: 21px;
+  justify-content: center;
+}
+
+.port-name {
+  flex: 0 1 auto;
+  min-width: 40px;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+  font-size: inherit;
+  line-height: 20px;
+  text-align: left;
+}
+
+.port-row > .board-place {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: none;
+}
+
+.port-more {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+
+.port-outside {
+  flex: none;
+  color: var(--text-dim);
+  font-size: 0.8462rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.port-actions {
+  flex: none;
+  display: flex;
+}
+
+.port-row .icon-btn {
+  min-height: 0;
+  padding: 4px;
+}
+
+/* Çalışan satırda yalnızca "durdur" duruyor, ötekiler üstüne gelince. Genişliği
+   sıfır, görünmez değil: klavyeyle de odaklanabilsinler. */
+.port-row .icon-btn.quiet {
+  width: 0;
+  min-width: 0;
+  padding-inline: 0;
+  overflow: hidden;
+}
+
+.port-row:hover .icon-btn.quiet,
+.port-row:focus-within .icon-btn.quiet {
+  width: auto;
+  padding-inline: 4px;
+}
+
+.port-row .port-play,
+.port-row .icon-btn.ok {
+  color: var(--ok);
+}
+
+.port-row .port-stop,
+.port-row .icon-btn.bad {
+  color: var(--err);
 }
 
 /* ----------------------------------------------------------- komut onerisi */

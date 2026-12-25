@@ -3,10 +3,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { railTree } from "../lib/design";
 import { useT } from "../lib/i18n";
 import { prettyCombo } from "../lib/keys";
-import { groupInitials, isClaudeCommand, resolveProfile, tabLabel, tabTooltip } from "../lib/labels";
+import { groupInitials, resolveProfile, runsClaude, tabLabel, tabTooltip } from "../lib/labels";
 import { portLabel } from "../lib/serverLinks";
 import { isLocked, visibleGroups } from "../lib/tabs";
 import { readableAccent } from "../lib/themes";
+import { useAgents } from "../store/useAgents";
 import { sessions, useStore } from "../store/useStore";
 import type { Group, TabState } from "../types";
 import { AgentSessions } from "./AgentSessions";
@@ -24,6 +25,7 @@ import {
   GearIcon,
   LayersIcon,
   PlusIcon,
+  PortsIcon,
   StarIcon,
   TreeIcon,
 } from "./Icons";
@@ -147,7 +149,8 @@ export function GroupRail() {
   const keybindings = useStore((s) => s.settings.keybindings);
   const historyOpen = useStore((s) => s.ui.historyOpen);
   const panelMode = useStore((s) => s.ui.panelMode);
-  const sessionsOpen = useStore((s) => s.ui.sessionsOpen);
+  const column = useStore((s) => s.ui.column);
+  const sidebarCollapsed = useStore((s) => s.settings.appearance.sidebarCollapsed);
   const setUi = useStore((s) => s.setUi);
   const store = useStore.getState;
   const key = (action: string) => prettyCombo(keybindings[action] ?? "");
@@ -571,7 +574,7 @@ export function GroupRail() {
                 store().setActiveGroup(group.id);
                 // Panel sekme kartlarının yerinde duruyor: gruba basan sekmelerini
                 // istiyor. Ağaçta sekmeler zaten rayda, panel kalıyor.
-                if (!tree) setUi({ sessionsOpen: false });
+                if (!tree) setUi({ column: "tabs" });
               }}
               onContextMenu={(e) => {
                 hideTip();
@@ -641,16 +644,31 @@ export function GroupRail() {
       {tree && <AgentSessions showGroup />}
 
       <div className="grail-tools">
+        {/* İSTEK: "tüm sessionlar üstünde bir icon daha olsun". */}
         <button
           type="button"
-          className={sessionsOpen ? "grail-tool on" : "grail-tool"}
-          aria-pressed={sessionsOpen}
-          aria-label={t("board.title")}
-          {...tipProps(t("board.title"))}
-          onClick={() => setUi({ sessionsOpen: !sessionsOpen })}
+          className={column === "ports" ? "grail-tool on" : "grail-tool"}
+          aria-pressed={column === "ports"}
+          aria-label={t("ports.title")}
+          {...tipProps(t("ports.title"))}
+          onClick={() => store().toggleColumn("ports")}
         >
-          <SessionsIcon size={15} />
+          <PortsIcon size={15} />
         </button>
+        {/* Yeri Sessions bölümünün başlığı (`AgentSessions`); sekme listesi
+            kapalıyken o başlık ekranda değil. */}
+        {sidebarCollapsed && (
+          <button
+            type="button"
+            className={column === "sessions" ? "grail-tool on" : "grail-tool"}
+            aria-pressed={column === "sessions"}
+            aria-label={t("board.title")}
+            {...tipProps(t("board.title"))}
+            onClick={() => store().toggleColumn("sessions")}
+          >
+            <SessionsIcon size={15} />
+          </button>
+        )}
         <button
           type="button"
           className={panelOn("history") ? "grail-tool on" : "grail-tool"}
@@ -751,7 +769,11 @@ export function GroupRail() {
       )}
       {edit && editGroup && edit.kind === "color" && (
         <RailPopover anchor={edit.anchor} label={t("group.changeColor")} onDismiss={closeEdit}>
-          <GroupColorPicker group={editGroup} onClose={closeEdit} />
+          <GroupColorPicker
+            color={editGroup.color}
+            onChange={(color) => store().updateGroup(editGroup.id, { color })}
+            onClose={closeEdit}
+          />
         </RailPopover>
       )}
       {menu.state && <ContextMenu state={menu.state} onClose={menu.close} />}
@@ -770,7 +792,8 @@ function drawnWidth(nav: HTMLElement): number {
  */
 function RailTabState({ tab, running, exited }: { tab: TabState; running: boolean; exited: boolean }) {
   const t = useT();
-  if (running && isClaudeCommand(tab.lastCommand)) {
+  const run = useAgents((s) => s.runs[tab.id]);
+  if (runsClaude(tab, running, run)) {
     return (
       <span className="grail-tab-claude" title={t("tab.claudeRunningTitle")}>
         <ClaudeIcon size={12} />

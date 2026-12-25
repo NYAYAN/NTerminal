@@ -8,8 +8,9 @@
 //! ## Kayitlari kim tutuyor
 //!
 //! Araclarin kendisi. Her biri konusmayi kendi klasorune yaziyor; burada
-//! yalnizca OKUNUYOR, hicbir arac dosyasi degistirilmiyor (kullanicinin
-//! verdigi adlar ve gruplar N-Terminal'in kendi dosyasinda, `save_meta`).
+//! OKUNUYOR, hicbir arac dosyasinin ici degistirilmiyor (kullanicinin verdigi
+//! adlar ve gruplar N-Terminal'in kendi dosyasinda, `save_meta`). Tek istisna
+//! kullanicinin sildigi oturum: dosyasi oldugu gibi cope tasiniyor (`delete`).
 //! Bicimler belgelenmis bir arayuz degil; her okuyucunun basinda kaynagi ve
 //! dayandigi alanlar yaziyor. Tanimadigi satiri atliyor, okuyamadigi dosyayi
 //! listeye koymuyor.
@@ -35,7 +36,7 @@ use anyhow::{Context, Result};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -256,6 +257,10 @@ fn cached(path: &Path, read: impl FnOnce(&Path) -> Option<Raw>) -> Option<Raw> {
     raw
 }
 
+fn read_all(files: &[PathBuf], read: fn(&Path) -> Option<Raw>) -> Vec<Raw> {
+    files.iter().filter_map(|p| cached(p, read)).collect()
+}
+
 /// Codex'in klasorunde taranan azami dosya. Kayitlar gun gun birikiyor ve
 /// proje bilgisi yalnizca dosyanin icinde; en yeniler oncelikli.
 const MAX_CODEX_FILES: usize = 4000;
@@ -284,11 +289,11 @@ pub fn scan(roots: &Roots, folders: &[String], since: Option<&str>) -> Option<Ag
         }
         tools.push(tool);
         let raws = match tool {
-            Tool::Claude => claude_sessions(&dir),
+            Tool::Claude => read_all(&claude_files(&dir), claude_read),
             Tool::Codex => codex_sessions(&roots.codex),
             Tool::Gemini => gemini_sessions(&roots.gemini),
-            Tool::Grok => grok_sessions(&dir),
-            Tool::Qwen => qwen_sessions(&dir),
+            Tool::Grok => read_all(&grok_files(&dir), grok_read),
+            Tool::Qwen => read_all(&qwen_files(&dir), qwen_read),
         };
         for raw in raws {
             if !valid_id(&raw.id) || raw.cwd.is_empty() {
@@ -684,16 +689,11 @@ fn is_uuid(value: &str) -> bool {
 /// Klasor adi calisma klasorunun harf ve rakam disi karakterleri `-` yapilmis
 /// hali. Alt ajanlarin kayitlari alt klasorde (`<uuid>/subagents/`), eski
 /// surumlerde `agent-*.jsonl` olarak yan yana: ad UUID degilse atlaniyor.
-fn claude_sessions(projects: &Path) -> Vec<Raw> {
+fn claude_files(projects: &Path) -> Vec<PathBuf> {
     entries(projects)
         .iter()
-        .flat_map(|dir| {
-            entries(dir)
-                .into_iter()
-                .filter(|p| has_ext(p, "jsonl") && stem(p).is_some_and(is_uuid))
-                .collect::<Vec<_>>()
-        })
-        .filter_map(|p| cached(&p, claude_read))
+        .flat_map(|dir| entries(dir))
+        .filter(|p| has_ext(p, "jsonl") && stem(p).is_some_and(is_uuid))
         .collect()
 }
 
@@ -839,7 +839,7 @@ fn is_injected(part: &str) -> bool {
 /// Kullanicinin verdigi adlar ayri bir dosyada (`session_index.jsonl`, sona
 /// eklenen satirlar; kimligin son satiri gecerli). Arsivlenenler baska bir
 /// klasorde (`archived_sessions`) ve listeye girmiyor.
-fn codex_sessions(home: &Path) -> Vec<Raw> {
+fn codex_files(home: &Path) -> Vec<PathBuf> {
     let mut files: Vec<PathBuf> = Vec::new();
     // Adlar tarihle basliyor: sozluk sirasi zaman sirasi, en yeni once.
     let newest = |dir: &Path| {
@@ -863,9 +863,12 @@ fn codex_sessions(home: &Path) -> Vec<Raw> {
             }
         }
     }
-
-    let names = codex_names(&home.join("session_index.jsonl"));
     files
+}
+
+fn codex_sessions(home: &Path) -> Vec<Raw> {
+    let names = codex_names(&home.join("session_index.jsonl"));
+    codex_files(home)
         .iter()
         .filter_map(|p| cached(p, codex_read))
         .map(|mut raw| {
@@ -994,8 +997,7 @@ fn gemini_sessions(home: &Path) -> Vec<Raw> {
 
     let mut out = Vec::new();
     for project in entries(&home.join("tmp")) {
-        let files: Vec<PathBuf> =
-            entries(&project.join("chats")).into_iter().filter(|p| is_gemini_chat(p)).collect();
+        let files = gemini_files(&project);
         if files.is_empty() {
             continue;
         }
@@ -1018,6 +1020,11 @@ fn gemini_sessions(home: &Path) -> Vec<Raw> {
         }
     }
     out
+}
+
+/// Bir projenin konusma dosyalari.
+fn gemini_files(project: &Path) -> Vec<PathBuf> {
+    entries(&project.join("chats")).into_iter().filter(|p| is_gemini_chat(p)).collect()
 }
 
 /// IDE eklentisinin sunucusu (`...-a2a-serv.jsonl`) ayni klasore yaziyor ve
@@ -1096,11 +1103,11 @@ fn gemini_prompt(rows: &[Value]) -> Option<String> {
 /// `<GROK_HOME>/sessions/<kodlanmis klasor>/<kimlik>/summary.json`.
 ///
 /// Klasor `info.cwd`de yaziyor; klasor adini cozmeye gerek yok.
-fn grok_sessions(sessions: &Path) -> Vec<Raw> {
+fn grok_files(sessions: &Path) -> Vec<PathBuf> {
     entries(sessions)
         .iter()
         .flat_map(|project| entries(project))
-        .filter_map(|dir| cached(&dir.join("summary.json"), grok_read))
+        .map(|dir| dir.join("summary.json"))
         .collect()
 }
 
@@ -1153,12 +1160,11 @@ fn grok_read(path: &Path) -> Option<Raw> {
 // -------------------------------------------------------------- Qwen Code
 
 /// `<QWEN_HOME>/projects/<klasor>/chats/<kimlik>.jsonl`.
-fn qwen_sessions(projects: &Path) -> Vec<Raw> {
+fn qwen_files(projects: &Path) -> Vec<PathBuf> {
     entries(projects)
         .iter()
         .flat_map(|project| entries(&project.join("chats")))
         .filter(|p| has_ext(p, "jsonl"))
-        .filter_map(|p| cached(&p, qwen_read))
         .collect()
 }
 
@@ -1515,6 +1521,95 @@ pub fn open_in_app(tool: Tool, id: &str) -> Result<()> {
     anyhow::ensure!(apps().contains(&tool), "uygulama kurulu degil");
     platform::open_url(&link)?;
     Ok(())
+}
+
+// --------------------------------------------------------------- silme
+
+/// Arayuzun gosterdigi bir oturum: yol degil, arac ve kimlik.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionRef {
+    pub tool: Tool,
+    pub id: String,
+}
+
+/// Oturumlari cope tasir; gidenleri donduruyor.
+///
+/// ISTEK: "sessionlari silebilmeliyim." Kalici silinmiyor: konusma dosyasinin
+/// baska bir kopyasi yok, yanlislikla silinen geri alinabilmeli.
+///
+/// Acik olan oturuma DOKUNULMUYOR: arac yazmaya devam eder ve dosyayi yarim
+/// yeniden acardi. Arayuz de soruyor; burasi son anda acilmis olani yakaliyor.
+pub fn delete(
+    roots: &Roots,
+    list: &[SessionRef],
+    trash: impl Fn(&[PathBuf]) -> Result<()>,
+) -> Vec<SessionRef> {
+    let key = |item: &SessionRef| (item.tool, item.id.clone());
+    let open = open_sessions(roots);
+    let files = session_files(roots, list);
+    let found: Vec<&SessionRef> = list
+        .iter()
+        .filter(|item| !open.contains_key(&key(item)) && files.contains_key(&key(item)))
+        .collect();
+    let paths = |item: &SessionRef| files[&key(item)].iter().filter(|p| p.exists()).cloned();
+
+    // Hepsi tek islemde: ayri ayri yuz oturum on saniyeyi geciyor. Biri
+    // takilinca otekiler de kalabiliyor; kalanlar tek tek deneniyor.
+    if let Err(err) = trash(&found.iter().flat_map(|item| paths(item)).collect::<Vec<_>>()) {
+        eprintln!("[nterminal] sessionlar tek tek siliniyor: {err}");
+        for item in &found {
+            let left: Vec<_> = paths(item).collect();
+            if !left.is_empty() {
+                let _ = trash(&left).inspect_err(|err| eprintln!("[nterminal] silinemedi: {err}"));
+            }
+        }
+    }
+    // Sonucu disk soyluyor: cop hata verse de bir kismini almis olabilir.
+    let left = session_files(roots, list);
+    found.into_iter().filter(|item| !left.contains_key(&key(item))).cloned().collect()
+}
+
+/// Oturumlarin diskteki kayitlari: konusma dosyasi ve yanindaki kendi klasoru
+/// (Claude alt ajanlarini ve arac ciktilarini `<kimlik>/` altinda tutuyor).
+/// Cope sigmayan klasor yerinde kaliyor (bkz. `fits_trash`): konusma geri
+/// alininca yine yaninda.
+///
+/// Dosya, listeyi kuran okuyucularla bulunuyor: arayuzun gostermedigi bir kayit
+/// (alt ajan, baska bir kanalin oturumu) silinemiyor. Ayni oturum iki dosyada
+/// olabiliyor (bkz. `scan`); biri kalsa liste onu gosterirdi, hepsi gidiyor.
+fn session_files(roots: &Roots, list: &[SessionRef]) -> HashMap<(Tool, String), Vec<PathBuf>> {
+    let mut out = HashMap::<_, Vec<PathBuf>>::new();
+    for tool in Tool::ALL {
+        let ids: HashSet<&str> =
+            list.iter().filter(|i| i.tool == tool && valid_id(&i.id)).map(|i| i.id.as_str()).collect();
+        if ids.is_empty() {
+            continue;
+        }
+        let dir = roots.sessions_dir(tool);
+        let (files, read): (_, fn(&Path) -> Option<Raw>) = match tool {
+            Tool::Claude => (claude_files(&dir), claude_read),
+            Tool::Codex => (codex_files(&roots.codex), codex_read),
+            Tool::Gemini => (entries(&dir).iter().flat_map(|p| gemini_files(p)).collect(), gemini_read),
+            Tool::Grok => (grok_files(&dir), grok_read),
+            Tool::Qwen => (qwen_files(&dir), qwen_read),
+        };
+        for file in files {
+            let Some(raw) = cached(&file, read).filter(|raw| ids.contains(raw.id.as_str())) else {
+                continue;
+            };
+            let own = file.parent().map(|dir| dir.join(&raw.id));
+            let paths = out.entry((tool, raw.id)).or_default();
+            match file.parent() {
+                // Grok'ta oturum bir klasor; ozeti icinde.
+                Some(dir) if tool == Tool::Grok => paths.push(dir.to_path_buf()),
+                _ => {
+                    paths.push(file);
+                    paths.extend(own.filter(|dir| dir.is_dir() && platform::fits_trash(dir)));
+                }
+            }
+        }
+    }
+    out
 }
 
 // ------------------------------------------------- kullanicinin duzeni

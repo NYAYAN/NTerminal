@@ -119,6 +119,110 @@ pub fn reveal_path(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Dosyaları ve klasörleri sistemin çöpüne taşır; kullanıcı oradan geri
+/// alabiliyor.
+///
+/// Çöpü olmayan bir yerde (ağ sürücüsü, çıkarılabilir disk) Windows dosyayı
+/// kalıcı siler; o durumda sistemin kendi uyarısı çıkıyor
+/// (`FOF_WANTNUKEWARNING`). Orada vazgeçmek hata DEĞİL: çağıran yeniden denerse
+/// aynı soru yine çıkardı. Neyin gittiğini disk söylüyor.
+pub fn move_to_trash(paths: &[std::path::PathBuf]) -> anyhow::Result<()> {
+    if paths.is_empty() {
+        return Ok(());
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        // Her yol ayrı, liste çift sıfırla bitiyor.
+        let from: Vec<u16> = paths
+            .iter()
+            .flat_map(|path| path.as_os_str().encode_wide().chain([0]))
+            .chain([0])
+            .collect();
+        let mut op = shell::FileOp {
+            window: 0,
+            func: shell::FO_DELETE,
+            from: from.as_ptr(),
+            to: std::ptr::null(),
+            flags: shell::FOF_ALLOWUNDO
+                | shell::FOF_NOCONFIRMATION
+                | shell::FOF_NOERRORUI
+                | shell::FOF_SILENT
+                | shell::FOF_WANTNUKEWARNING,
+            aborted: 0,
+            mappings: std::ptr::null_mut(),
+            title: std::ptr::null(),
+        };
+        // SAFETY: yapı başlık dosyasındaki düzende (64 bit), `from` çağrı
+        // boyunca yaşıyor ve çift sıfırla bitiyor.
+        let code = unsafe { shell::SHFileOperationW(&mut op) };
+        anyhow::ensure!(code == 0, "çöpe taşınamadı (kod {code:#x})");
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_foundation::{NSFileManager, NSString, NSURL};
+        let files = NSFileManager::defaultManager();
+        for path in paths {
+            let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+            files
+                .trashItemAtURL_resultingItemURL_error(&url, None)
+                .map_err(|err| anyhow::anyhow!("çöpe taşınamadı: {err}"))?;
+        }
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let done = std::process::Command::new("gio").args(["trash", "--"]).args(paths).status()?;
+        anyhow::ensure!(done.success(), "çöpe taşınamadı ({done})");
+    }
+    Ok(())
+}
+
+/// Çöp bu klasörü alabilir mi? Windows'un çöpü, içinde 260 karakterden uzun yol
+/// olan klasörü almıyor ve KALICI silmeyi soruyor (ölçüldü; tek dosyanın kendi
+/// yolu uzunsa sorun yok).
+pub fn fits_trash(path: &std::path::Path) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        const MAX_PATH: usize = 260;
+        let inside = || std::fs::read_dir(path).into_iter().flatten().flatten();
+        path.as_os_str().encode_wide().count() < MAX_PATH && inside().all(|e| fits_trash(&e.path()))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        true
+    }
+}
+
+/// `shellapi.h`: dosya işlemleri.
+#[cfg(windows)]
+mod shell {
+    pub const FO_DELETE: u32 = 3;
+    pub const FOF_SILENT: u16 = 0x4;
+    pub const FOF_NOCONFIRMATION: u16 = 0x10;
+    pub const FOF_ALLOWUNDO: u16 = 0x40;
+    pub const FOF_NOERRORUI: u16 = 0x400;
+    pub const FOF_WANTNUKEWARNING: u16 = 0x4000;
+
+    #[repr(C)]
+    pub struct FileOp {
+        pub window: isize,
+        pub func: u32,
+        pub from: *const u16,
+        pub to: *const u16,
+        pub flags: u16,
+        pub aborted: i32,
+        pub mappings: *mut std::ffi::c_void,
+        pub title: *const u16,
+    }
+
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        pub fn SHFileOperationW(op: *mut FileOp) -> i32;
+    }
+}
+
 /// Dosya yöneticisinin adı. Arayüz metinlerine `{fm}` olarak giriyor:
 /// "Klasörü Gezgin'de aç" / "Klasörü Finder'de aç".
 pub fn file_manager_name() -> &'static str {
@@ -210,6 +314,30 @@ mod tests {
         #[cfg(any(windows, target_os = "macos"))]
         assert!(opens_links("https"));
         assert!(!opens_links("nterminal-boyle-bir-sema-yok"));
+    }
+
+    /// Sistemin gerçek çöpüne taşıyor, o yüzden yalnızca CI'da: geliştiricinin
+    /// çöpü her koşuda dolmasın. Linux'ta (CI'da yok) `gio` kurulu olmayabilir.
+    #[cfg(any(windows, target_os = "macos"))]
+    #[test]
+    fn cope_tasinan_dosya_ve_klasor_yerinde_yok() {
+        if std::env::var_os("CI").is_none() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("nterminal-cop-{}", uuid::Uuid::new_v4()));
+        let folder = dir.join("dolu klasör");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("ic.txt"), "x").unwrap();
+        let file = dir.join("ışık.jsonl");
+        std::fs::write(&file, "x").unwrap();
+        let kept = dir.join("kalan.txt");
+        std::fs::write(&kept, "x").unwrap();
+
+        move_to_trash(&[file.clone(), folder.clone()]).unwrap();
+        assert!(!file.exists() && !folder.exists());
+        assert!(kept.exists(), "listede olmayan dosya da gitti");
+        assert!(move_to_trash(&[file]).is_err(), "olmayan dosya başarı sayıldı");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

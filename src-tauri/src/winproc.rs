@@ -29,7 +29,40 @@ pub fn descendants_of(shell: u32) -> Vec<Proc> {
 /// Sistemdeki butun surecler.
 #[cfg(windows)]
 pub fn all() -> Vec<Proc> {
-    ffi::snapshot().unwrap_or_default().iter().map(proc).collect()
+    snapshot().iter().map(proc).collect()
+}
+
+/// Sistemdeki butun surecler: (pid, ebeveyn pid, exe adi).
+#[cfg(windows)]
+pub fn snapshot() -> Vec<(u32, u32, String)> {
+    ffi::snapshot().unwrap_or_default()
+}
+
+/// Surecin calisan dosyasi ve komut satiri; baska bir kullanicinin ya da
+/// korunan bir surecinki okunamayabiliyor.
+///
+/// Surecin BELLEGI okunmuyor: ikisini de cekirdek veriyor ve sinirli bilgi
+/// izni yetiyor.
+#[cfg(windows)]
+pub fn details(pid: u32) -> (Option<std::path::PathBuf>, Vec<String>) {
+    let Some(process) = ffi::Process::open(pid) else {
+        return (None, Vec::new());
+    };
+    let args = process.command_line().map(|line| split_args(&line)).unwrap_or_default();
+    (process.image().map(Into::into), args)
+}
+
+/// Komut satirinin parcalari; tirnagin ici bolunmuyor.
+#[cfg(any(windows, test))]
+fn split_args(line: &str) -> Vec<String> {
+    let mut quoted = false;
+    line.split(|c: char| {
+        quoted ^= c == '"';
+        c.is_whitespace() && !quoted
+    })
+    .map(|part| part.replace('"', ""))
+    .filter(|part| !part.is_empty())
+    .collect()
 }
 
 /// Toolhelp32 baslangic zamanini vermiyor.
@@ -106,6 +139,99 @@ mod ffi {
         fn Process32FirstW(snapshot: Handle, entry: *mut ProcessEntry32W) -> i32;
         fn Process32NextW(snapshot: Handle, entry: *mut ProcessEntry32W) -> i32;
         fn CloseHandle(handle: Handle) -> i32;
+        fn OpenProcess(access: u32, inherit: i32, process_id: u32) -> Handle;
+        fn QueryFullProcessImageNameW(
+            process: Handle,
+            flags: u32,
+            name: *mut u16,
+            size: *mut u32,
+        ) -> i32;
+    }
+
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn NtQueryInformationProcess(
+            process: Handle,
+            class: u32,
+            info: *mut c_void,
+            len: u32,
+            needed: *mut u32,
+        ) -> i32;
+    }
+
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    /// `ProcessCommandLineInformation` (Windows 8.1+).
+    const COMMAND_LINE: u32 = 60;
+
+    /// `UNICODE_STRING`; uzunluklar bayt.
+    #[repr(C)]
+    struct UnicodeString {
+        length: u16,
+        maximum: u16,
+        buffer: *const u16,
+    }
+
+    pub struct Process(Handle);
+
+    impl Drop for Process {
+        fn drop(&mut self) {
+            // SAFETY: tutamac bizim, bir kez kapatiliyor.
+            unsafe { CloseHandle(self.0) };
+        }
+    }
+
+    impl Process {
+        pub fn open(pid: u32) -> Option<Self> {
+            // SAFETY: yalnizca deger geciyor.
+            let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+            (!handle.is_null()).then_some(Self(handle))
+        }
+
+        pub fn image(&self) -> Option<String> {
+            let mut name = vec![0u16; 1024];
+            let mut size = name.len() as u32;
+            // SAFETY: tampon `size` karakter; yazilan uzunluk `size`a donuyor.
+            let ok = unsafe {
+                QueryFullProcessImageNameW(self.0, 0, name.as_mut_ptr(), &mut size)
+            };
+            (ok != 0).then(|| String::from_utf16_lossy(&name[..size as usize]))
+        }
+
+        pub fn command_line(&self) -> Option<String> {
+            let mut size = 0u32;
+            // SAFETY: bos tampon; cagri yalnizca gereken boyu yaziyor.
+            unsafe {
+                NtQueryInformationProcess(self.0, COMMAND_LINE, std::ptr::null_mut(), 0, &mut size)
+            };
+            if (size as usize) < size_of::<UnicodeString>() {
+                return None;
+            }
+            // u64: yapinin hizasi.
+            let mut buf = vec![0u64; (size as usize).div_ceil(8)];
+            // SAFETY: tampon en az `size` bayt.
+            let status = unsafe {
+                NtQueryInformationProcess(
+                    self.0,
+                    COMMAND_LINE,
+                    buf.as_mut_ptr().cast(),
+                    size,
+                    &mut size,
+                )
+            };
+            if status != 0 {
+                return None;
+            }
+            // SAFETY: basarili cagri tamponun basina yapiyi yazdi; boy yukarida.
+            let text = unsafe { buf.as_ptr().cast::<UnicodeString>().read() };
+            let bytes = usize::from(text.length);
+            let at = (text.buffer as usize).checked_sub(buf.as_ptr() as usize)?;
+            if at % 2 != 0 || at + bytes > buf.len() * 8 {
+                return None;
+            }
+            // SAFETY: metin ayni tamponun icinde; aralik ve hiza az once denetlendi.
+            let text = unsafe { std::slice::from_raw_parts(text.buffer, bytes / 2) };
+            Some(String::from_utf16_lossy(text))
+        }
     }
 
     /// Sistemdeki surecler: (pid, ebeveyn pid, exe adi).

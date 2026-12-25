@@ -12,7 +12,9 @@ mod nodever;
 mod osinfo;
 mod paths;
 mod platform;
+mod ports;
 mod procs;
+mod projects;
 pub mod pty;
 mod search;
 mod session_end;
@@ -375,6 +377,31 @@ async fn agent_open_app(tool: agents::Tool, id: String) -> CmdResult<()> {
         .await
         .map_err(fail)?
         .map_err(fail)
+}
+
+/// Dinlenen portlar; sekmelerde acilanlar sekmesiyle (bkz. `ports`).
+#[tauri::command]
+async fn open_ports(state: State<'_, AppState>) -> CmdResult<Vec<ports::OpenPort>> {
+    let tabs = state.pty.list().into_iter();
+    let shells: Vec<_> = tabs.filter_map(|id| state.pty.pid(&id).map(|pid| (id, pid))).collect();
+    tauri::async_runtime::spawn_blocking(move || ports::list(&shells)).await.map_err(fail)
+}
+
+/// Klasorlerdeki projeler ve komutlari (bkz. `projects`).
+#[tauri::command]
+async fn projects_scan(folders: Vec<projects::Folder>) -> CmdResult<Vec<projects::Project>> {
+    tauri::async_runtime::spawn_blocking(move || projects::scan(&folders)).await.map_err(fail)
+}
+
+/// Session'lari cope tasir; tasinanlari donduruyor (bkz. `agents::delete`).
+#[tauri::command]
+async fn agent_delete(sessions: Vec<agents::SessionRef>) -> CmdResult<Vec<agents::SessionRef>> {
+    let roots = agents::Roots::from_env().ok_or("ev klasoru bulunamadi")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        agents::delete(&roots, &sessions, platform::move_to_trash)
+    })
+    .await
+    .map_err(fail)
 }
 
 /// Kullanicinin session adlari, gruplari ve baglari; yoksa `None`.
@@ -1660,6 +1687,9 @@ pub fn run() {
             agent_running,
             agent_apps,
             agent_open_app,
+            agent_delete,
+            open_ports,
+            projects_scan,
             agent_meta_load,
             agent_meta_save,
             scrollback_save,

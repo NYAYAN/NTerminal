@@ -61,9 +61,10 @@ de onu yazıyor (eskiden burada `?` çıkıyordu).
 **Claude Code.** Sekmede `claude` çalışırken rozetin yerinde Claude Code'un
 açılışta terminale çizdiği turuncu maskot duruyor; komut bitince kabuk rozeti
 geri geliyor. Rozet kapalıyken de çiziliyor, çünkü kabuğun türünü değil sekmede
-o an ne çalıştığını söylüyor. Tanıma kabuk entegrasyonunun bildirdiği komut
-metnine bakıyor (`claude`, yoluyla ya da `npx @anthropic-ai/claude-code`);
-takma adla (`alias c=claude`) başlatılan Claude tanınmıyor.
+o an ne çalıştığını söylüyor. `claude` yazılınca hemen, takma adla
+(`alias c=claude`), betikle ya da başka bir kabuğun içinden açılınca bir iki saniye
+sonra çıkar. ssh, WSL ve tmux içinde çalışan Claude dışarıdan görünmediği için
+tanınmaz.
 
 **Sessions.** Sekmelerin altında, kenar çubuğunun en altında etkin grubun AI
 sessionları listelenir (sekmeler grup bölmesinde ağaç olarak duruyorsa ağacın
@@ -91,6 +92,10 @@ tanınmıyor. Bu araçlardan hiçbiri kullanılmamış bir bilgisayarda bölüm 
   fazla* onar onar açar, *Daha az* beşe döner. Altındaki listede en yeni açılan
   session en üsttedir ve yerler değişmez: sürdürmek ya da ad vermek bir sessionı
   oynatmaz.
+- **Daraltmak ve gizlemek.** **Son çalıştırılanlar** ve altındaki liste (**Tüm
+  sessionlar**, grup varsa **Gruplanmamış**) başlığına tıklanınca kapanır; az
+  sessionlı projede ikisi aynı satırları gösterir. ⋯ menüsündeki *Son çalıştırılanları
+  göster* ilkini tümden kaldırır.
 - **Açmak.** Tıklamak sessionı yeni bir sekmede sürdürür; bir sekmede zaten açıksa
   o sekmeye geçer. Yeşil nokta "bir sekmede açık", yeşil halka "başka bir
   terminalde ya da uygulamada açık" demek. İkincisinde önce sorulur: iki yerde
@@ -109,7 +114,10 @@ tanınmıyor. Bu araçlardan hiçbiri kullanılmamış bir bilgisayarda bölüm 
   bırakmak aracın kendi başlığına döner.
 - **Gruplar.** Başlıktaki artı yeni bir session grubu açar. Sessionlar sürüklenerek
   ya da sağ tık → *Gruba taşı* ile taşınır; grubu silmek içindeki sessionları
-  silmez. Her projenin session grupları kendine ait.
+  silmez. Her projenin session grupları kendine ait. Sağ tık → *Rengi değiştir*
+  grubun başlığını boyar.
+- **Silmek.** Sağ tık → *Sessionı sil* aracın kaydını çöp kutusuna taşır; oradan geri
+  yüklenene kadar sürdürülemez. Açık olan session silinmez.
 - **Eski sessionlar.** N-Terminal'in tarih sınırı yok, diskte ne varsa listelenir.
   Claude Code ile Gemini ise 30 gündür kullanılmayan sessionı kendileri siliyor.
   Süreyi uzatmak için Claude'da `~/.claude/settings.json` içine
@@ -119,8 +127,8 @@ tanınmıyor. Bu araçlardan hiçbiri kullanılmamış bir bilgisayarda bölüm 
   de aynı klasöre yazıyor. Onların sessionları varsayılan olarak gizli; sayısı
   listenin altında yazıyor, *Göster* ile (ya da başlıktaki ⋯ menüsünden) açılıyor.
 
-Adlar ve gruplar yalnızca N-Terminal'de duruyor: araçların kayıtlarına hiçbir şey
-yazılmıyor, Claude'un kendi listesindeki ad değişmiyor. Kayıtlarını başka bir
+Adlar ve gruplar yalnızca N-Terminal'de duruyor: araçların kayıtlarına (silmek
+dışında) dokunulmuyor, Claude'un kendi listesindeki ad değişmiyor. Kayıtlarını başka bir
 klasörde tutan araçta (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME`,
 `GROK_HOME`, `QWEN_HOME`) değişkenin N-Terminal'in kendi ortamında da olması
 gerekiyor; Dock'tan açılan uygulama `.zshrc`deki değişkeni görmüyor.
@@ -811,9 +819,9 @@ yeniden aranır. Ne değiştiğini uygulamadan önce görebilirsiniz.
 
 ### Tüm sessionlar
 
-Soldaki rayda komut geçmişi düğmesinin üstündeki düğme, bütün projelerin
-sessionlarını sekme sütununun yerinde açar. Aynı düğme ya da raydaki bir grup
-sekmelere döndürür. Komut paletinde de var (**Tüm sessionlar**).
+*Sessions* başlığının yanındaki simge, bütün projelerin sessionlarını sekme
+sütununun yerinde açar; sütun kapalıyken simge soldaki raydadır. Sol üstteki ok ya da
+raydaki bir grup sekmelere döndürür. Komut paletinde de var (**Tüm sessionlar**).
 
 - **Açmak.** Tek tık yalnızca seçer. Çift tık, Enter ya da satırdaki terminal
   düğmesi sessionı projesinin grubunda, grubu yoksa etkin grupta sürdürür; yanındaki
@@ -836,16 +844,46 @@ sekmelere döndürür. Komut paletinde de var (**Tüm sessionlar**).
 - **Session'ı gruplamak.** Kendi klasöründeki bir gruba sürükleyin. *Grupsuz*'a ya da
   klasörün başlığına bırakmak gruptan çıkarır. Başka klasöre taşınamaz, çünkü klasör
   sessionın çalıştığı yerdir.
+- **Renk.** Klasör, ana grup ve session grubu sağ tık → *Rengi değiştir* ile boyanır.
+- **Silmek.** Sağ tık → *Sessionı sil* ya da Delete. Kayıt çöp kutusuna gider, açık
+  sessionlar atlanır.
 - **Birkaçını birden.** Ctrl (macOS'ta ⌘) tek tek, Shift aralık seçer; sürüklemek ve
   sağ tık menüsü seçilenlerin hepsine uygulanır. Esc seçimi bırakır.
 - **Son çalıştırılanlar** üstte sabit durur: beş session, *Daha fazla* beşer açar,
-  *Grupla* klasörlerine toplar.
+  *Grupla* klasörlerine toplar. Başlığına tıklanınca daralır, ⋯ menüsünden gizlenir;
+  *Grupsuz* başlıkları da daralır.
 - **Arama** session adında, klasörde ve git dalında; "cetele" yazınca "Çetele" de
   bulunur.
 
 Sürükleyerek yapılan her şey sağ tık menüsünde de var. Masaüstü ve IDE sessionları
 burada görünür; ⋯ menüsünden gizlenebilir. Verilen adlar ve session grupları
 sekmelerin altındaki bölümle ortaktır. Panel sağ kenarından boyutlanır.
+
+### Portlar ve projeler
+
+Raydaki en üst araç simgesi (Premium ve Klasik tasarımda sütun başlığında, komut paletinde
+**Portlar ve projeler**) bilgisayarda dinlenen TCP portlarını ve gruplardaki projeleri
+sekme sütununun yerinde açar. Panel açıkken iki saniyede bir tazelenir.
+
+- **N-Terminal.** Sekmelerde açılmış portlar en üstte. Porta tıklamak adresi tarayıcıda,
+  ada tıklamak sekmesini açar. Sunucu `https` yazdıysa adres öyle açılır.
+- **Projeler.** Grupların ana klasöründe ve sekmelerin klasörlerinde bulunan projeler
+  (`package.json`, `.csproj`, `Cargo.toml`, `go.mod`, `manage.py`,
+  `docker-compose.yml`). ▶ başlatır, çekiç derler; ikisi de o klasörde en son
+  kullandığınız komutu, yoksa dosyadaki ilk uygun komutu çalıştırır ve ipucunda yazar.
+  Birden çok derleme komutu varsa çekiç menü açar. Sağ tık bütün komutları gösterir.
+- **Nerede çalışıyor.** Aynı klasörde aynı işi yapmış boş bir sekme varsa orada, yoksa
+  projenin grubunda yeni bir sekmede. Projenin portu açılınca satırı üstteki bölüme
+  geçer, durunca geri döner.
+- **Durdurmak.** Kare simge Ctrl+C gönderir ve komutun bitmesini bekler; Windows'un
+  "Terminate batch job (Y/N)?" sorusunu da yanıtlar. Üzerine gelince çıkan ok yeniden
+  başlatır. 15 saniyede durmayan komut için uyarı çıkar, zorla kapatılmaz.
+- **Derlemenin sonucu.** Panelden başlatılan derleme bitince çekiç yeşil ya da kırmızı
+  olur.
+- **Bilgisayar.** Öteki programların portları; ipucunda klasörü ve ağdan erişilip
+  erişilmediği yazar. Yalnızca gösterilir, N-Terminal başka bir programı kapatmaz.
+  Projeniz başka bir terminalde çalışıyorsa portu projenin satırında da yazar.
+- **Sistem.** Windows'un ve macOS'un kendi süreçleri; kapalı gelir.
 
 ## Kabuk entegrasyonu
 
@@ -968,9 +1006,9 @@ kayıtlı tuttuğu için sessizce değişen bir port bağlantıyı koparırdı.
 
 | İzin | Varsayılan | Neyi kapsıyor |
 |---|---|---|
-| Okuma | açık | Gruplar ve sekmeler, terminal çıktısı, geçmiş, favoriler, AI sessionları, git durumu ve farkı, dosya listesi, arama ve okuma, ayarlar |
-| Değiştirme | kapalı | Grup ve sekme işlemleri, session grupları ve ana gruplar (açma, taşıma, ad verme, klasörü favori yapma ve gizleme), favoriler, geçmişten silme, git (stage, commit, push, stash, geri alma), dosya yazma, görünüm ve terminal ayarları |
-| Komut çalıştırma | kapalı | Komut çalıştırma, girdi gönderme, durdurma, kabuğu yeniden başlatma, AI sessionı açma. *Her seferinde sor* seçilebilir |
+| Okuma | açık | Gruplar ve sekmeler, terminal çıktısı, geçmiş, favoriler, AI sessionları, açık portlar, projeler ve komutları, git durumu ve farkı, dosya listesi, arama ve okuma, ayarlar |
+| Değiştirme | kapalı | Grup ve sekme işlemleri, session grupları ve ana gruplar (açma, taşıma, ad ve renk verme, klasörü favori yapma ve gizleme), session silme, favoriler, geçmişten silme, git (stage, commit, push, stash, geri alma), dosya yazma, görünüm ve terminal ayarları |
+| Komut çalıştırma | kapalı | Komut çalıştırma, girdi gönderme, durdurma, projeyi başlatma ve derleme, kabuğu yeniden başlatma, AI sessionı açma. *Her seferinde sor* seçilebilir |
 
 **Her zaman sorulanlar.** Silme, sekme ve grup kapatma, dosyayı geri alma, stash
 silme ve push; sekme kapatma onayı "Hiçbir zaman" olsa da. Açık sekmelerde olmayan
@@ -979,8 +1017,9 @@ sorulmaz). Soru 40 saniye yanıtsız kalırsa reddedilir. Odak *Vazgeç*'tedir v
 Enter onaylamaz: pencere siz yazarken de açılabilir.
 
 **Neler istenebilir.** "Çetele'de yeni sekme aç, testleri çalıştır, hata varsa
-söyle", "dün çalıştırdığım docker komutunu bul, favorilere ekle", "bu projenin
-sessionlarını konularına göre grupla", "scratch klasörlerini bir ana gruba topla",
+söyle", "dün çalıştırdığım docker komutunu bul, favorilere ekle", "API projesini
+yeniden başlat", "1453 portunu kim kullanıyor", "bu projenin sessionlarını konularına
+göre grupla", "scratch klasörlerini bir ana gruba topla",
 "SessionBoard'daki gruplarımı buraya aktar".
 
 **Yapamadıkları.** Kendi izinlerini, sekme kapatma onayını, kayıt silen sınırları
@@ -1041,7 +1080,7 @@ Varsayılan konum `%APPDATA%\NTerminal`:
 | `history.jsonl` | Komut geçmişi (append-only günlük) |
 | `favorites.json` | Favori komutlar |
 | `mcp.json` | MCP sunucusunun izinleri ve token'ı; dışa aktarılmaz |
-| `agent-sessions.json` | Sessions bölümündeki adlar, session grupları, seçilen ana klasörler ve hangi sessionın hangi grupta çalıştırıldığı |
+| `agent-sessions.json` | Sessions bölümündeki adlar, session grupları ve renkleri, seçilen ana klasörler ve hangi sessionın hangi grupta çalıştırıldığı |
 | `scrollback/<sekme>.ansi` | Sekme başına kaydedilmiş ekran çıktısı |
 | `shell-integration/` | Kabuğa yüklenen betikler |
 

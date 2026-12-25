@@ -2,6 +2,7 @@ import { create } from "zustand";
 
 import {
   emptyMeta,
+  forgetSessions,
   linkSession,
   sanitizeMeta,
   setTool,
@@ -16,10 +17,11 @@ import {
   type AgentKey,
 } from "../lib/agents";
 import { matchRuns, type AgentRun } from "../lib/agentSessions";
-import { t } from "../lib/i18n";
+import { t, tp } from "../lib/i18n";
 import { api } from "../lib/ipc";
+import { opensShell } from "../lib/labels";
 import type { AgentRunning, AgentScan, AgentSession, AgentTool, TabState } from "../types";
-import { sessions as terminals, useStore } from "./useStore";
+import { sessions as terminals, useStore, type ConfirmRequest } from "./useStore";
 
 /**
  * "Sessions" bölümünün deposu: AI araçlarının oturumları, kullanıcının düzeni
@@ -51,7 +53,14 @@ interface AgentsState {
   openInApp: (session: AgentSession) => Promise<void>;
   /** Yeni bir sekmede aracı baştan açar. */
   start: (tool: AgentTool, groupId: string) => void;
+  /**
+   * Oturumları sorup siler, silinenleri döndürür. Açık olanlar kalıyor: araç
+   * yazmaya devam edip dosyayı yarım yeniden açardı.
+   */
+  remove: (sessions: readonly AgentSession[], ask?: Ask) => Promise<AgentKey[]>;
 }
+
+type Ask = (request: Omit<ConfirmRequest, "id">) => Promise<boolean>;
 
 let scanning: Promise<void> | null = null;
 let rescan = false;
@@ -142,6 +151,43 @@ export const useAgents = create<AgentsState>((set, get) => ({
   start(tool, groupId) {
     launch(AGENT_TOOLS[tool].command, groupId, null, null);
   },
+
+  async remove(list, ask = useStore.getState().askConfirm) {
+    const { toast } = useStore.getState();
+    const closed = list.filter((session) => !session.open && !tabOf(agentKey(session)));
+    if (closed.length === 0) {
+      toast(t("agents.deleteOnlyOpen"), "err");
+      return [];
+    }
+    const { names } = get().meta;
+    const [one] = closed;
+    const many = closed.length > 1;
+    const notes = [
+      list.length > closed.length && t("agents.deleteSkipped", { n: list.length - closed.length }),
+      closed.some((session) => session.origin === "app") && t("agents.deleteApp"),
+    ];
+    const ok = await ask({
+      title: many ? t("agents.deletePicked", { n: closed.length }) : t("agents.delete"),
+      message: many
+        ? t("agents.deleteManyMessage", { n: closed.length })
+        : t("agents.deleteMessage", {
+            name: names[agentKey(one)] ?? one.title ?? t("agents.untitled"),
+            tool: AGENT_TOOLS[one.tool].name,
+          }),
+      detail: notes.filter(Boolean).join(" ") || undefined,
+      confirmLabel: t("confirm.delete"),
+      danger: true,
+    });
+    if (!ok) return [];
+
+    const refs = closed.map(({ tool, id }) => ({ tool, id }));
+    const deleted = (await api.agentDelete(refs).catch(() => [])).map(agentKey);
+    get().changeMeta((meta) => forgetSessions(meta, deleted));
+    await get().refresh();
+    const failed = closed.length - deleted.length;
+    if (failed > 0) toast(tp("agents.deleteFailed", failed), "err");
+    return deleted;
+  },
 }));
 
 /** Oturumun şimdiki hâli: liste birkaç saniye eski, bu arada açılmış olabilir. */
@@ -165,9 +211,22 @@ function tabOf(key: AgentKey): string | null {
   return null;
 }
 
-function launch(command: string, groupId: string, cwd: string | null, key: AgentKey | null) {
+/** Komutu yeni bir sekmede çalıştırır; sekme açılamadıysa `null`. */
+export function launch(
+  command: string,
+  groupId: string,
+  cwd: string | null,
+  key: AgentKey | null = null,
+): string | null {
   const tabId = useStore.getState().addTab({ groupId, cwd });
   if (tabId) pending.set(tabId, { command, key, sent: false });
+  return tabId;
+}
+
+/** Komutu var olan bir sekmede çalıştırır: kabuk istemdeyse hemen, değilse gelince. */
+export function launchIn(tabId: string, command: string) {
+  pending.set(tabId, { command, key: null, sent: false });
+  sendPending();
 }
 
 /**
@@ -258,19 +317,23 @@ function commandEnded(tabId: string) {
  *
  *  * İçinde araç çalışan: oturumu değişebiliyor (`/clear`, `/resume`).
  *  * Yeni başlamış, tanınmayan komut: takma ad ya da betik olabilir.
- *  * Kabuğu komutlarını bildirmeyen ETKİN sekme.
+ *  * İçindeki komutları bildirmeyen ETKİN sekme: entegrasyonsuz kabuk (cmd) ya
+ *    da iç içe açılmış bir kabuk. Araç orada dakikalar sonra da açılabilir.
  */
 function watched(): string[] {
   const store = useStore.getState();
   const active = store.activeTab()?.tab.id;
   return store.groups
     .flatMap((group) => group.tabs)
-    .map((tab) => tab.id)
-    .filter((id) => {
+    .filter(({ id, lastCommand }) => {
       if (useAgents.getState().runs[id]) return true;
-      if (store.running[id]) return Date.now() - (startedAt.get(id) ?? 0) < UNKNOWN_WATCH_MS;
+      if (store.running[id]) {
+        if (id === active && opensShell(lastCommand)) return true;
+        return Date.now() - (startedAt.get(id) ?? 0) < UNKNOWN_WATCH_MS;
+      }
       return id === active && !!terminals.get(id)?.pid && !store.inputSignals[id]?.integration;
-    });
+    })
+    .map((tab) => tab.id);
 }
 
 async function probe() {

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { commandProgram, isClaudeCommand, resolveProfile, shellBadge } from "./labels";
+import {
+  commandProgram,
+  isClaudeCommand,
+  opensShell,
+  resolveProfile,
+  runsClaude,
+  shellBadge,
+} from "./labels";
 import { healTabProfiles } from "./tabs";
 import type { Group, Profile, TabState } from "../types";
 
@@ -172,6 +179,37 @@ describe("Claude Code komutu", () => {
     }
     expect(isClaudeCommand(null)).toBe(false);
     expect(isClaudeCommand(undefined)).toBe(false);
+  });
+});
+
+describe("sekmede Claude çalışıyor mu", () => {
+  const at = (lastCommand: string | null) => ({ lastCommand });
+
+  it("yazılan komut yalnızca sürerken sayılıyor", () => {
+    expect(runsClaude(at("claude"), true, undefined)).toBe(true);
+    expect(runsClaude(at("claude"), false, undefined)).toBe(false);
+    expect(runsClaude(at("npm test"), true, undefined)).toBe(false);
+  });
+
+  it("süreçten bulunan araç komutun metninden bağımsız", () => {
+    expect(runsClaude(at("cc"), true, { tool: "claude" })).toBe(true);
+    // cmd komutlarını bildirmiyor: `running` hiç açılmıyor.
+    expect(runsClaude(at(null), false, { tool: "claude" })).toBe(true);
+    expect(runsClaude(at("cx"), true, { tool: "codex" })).toBe(false);
+  });
+});
+
+describe("iç içe kabuk", () => {
+  it("kabuk açan komutlar", () => {
+    for (const command of ["bash", "cmd", "zsh -l", "cd proje && fish", "C:\\Windows\\System32\\cmd.exe"]) {
+      expect(opensShell(command), command).toBe(true);
+    }
+  });
+
+  it("kabukla betik ya da tek komut çalıştıranlar değil", () => {
+    for (const command of ["bash kur.sh", "bash -c 'npm test'", "npm start", "", null]) {
+      expect(opensShell(command), String(command)).toBe(false);
+    }
   });
 });
 

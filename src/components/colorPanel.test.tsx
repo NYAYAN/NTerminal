@@ -53,7 +53,14 @@ function seed(c: string | null) {
 /** Seçiciyi `GroupColorPicker` içinde çizer; grup depodan okunuyor. */
 function Picker() {
   const g = useStore((s) => s.groups[0]);
-  return <GroupColorPicker group={g} onClose={() => {}} />;
+  const { updateGroup } = useStore.getState();
+  return (
+    <GroupColorPicker
+      color={g.color}
+      onChange={(color) => updateGroup(g.id, { color })}
+      onClose={() => {}}
+    />
+  );
 }
 
 const customSwatch = (c: HTMLElement) => c.querySelector<HTMLButtonElement>(".swatch.custom")!;

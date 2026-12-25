@@ -1,8 +1,6 @@
 import { useState } from "react";
 
 import { useT } from "../lib/i18n";
-import { useStore } from "../store/useStore";
-import type { Group } from "../types";
 import { ColorPanel } from "./ColorPanel";
 
 /**
@@ -23,9 +21,9 @@ const GROUP_COLORS = ["#58a6ff", "#3fb950", "#d29922", "#bc8cff"];
 /**
  * Grup rengi seçicisi.
  *
- * İki yerde açılıyor: kenar çubuğunda grup satırının altında, Kokpit'in grup
- * rayında karonun yanındaki kutuda. Seçici tek: iki kopya, birinde düzeltilen
- * davranışın ötekinde eski kalması demek.
+ * Kenar çubuğunda, Sessions bölümünde ve "Tüm sessionlar"da grup satırının
+ * altında, Kokpit'in grup rayında karonun yanındaki kutuda. Seçici tek: iki
+ * kopya, birinde düzeltilen davranışın ötekinde eski kalması demek.
  *
  * ## Seçmek KAPATMIYOR
  *
@@ -49,11 +47,18 @@ const GROUP_COLORS = ["#58a6ff", "#3fb950", "#d29922", "#bc8cff"];
  * WebKit onun seçicisini ekranın sol alt köşesinde açıyordu (BİLDİRİLEN,
  * ölçüm `ColorPanel` içinde). Kutu, renk hazırların dışındaysa işaretli.
  */
-export function GroupColorPicker({ group, onClose }: { group: Group; onClose: () => void }) {
+export function GroupColorPicker({
+  color,
+  onChange,
+  onClose,
+}: {
+  color: string | null;
+  onChange: (color: string | null) => void;
+  onClose: () => void;
+}) {
   const t = useT();
-  const store = useStore.getState;
   const [customOpen, setCustomOpen] = useState(false);
-  const custom = group.color !== null && !GROUP_COLORS.includes(group.color);
+  const custom = color !== null && !GROUP_COLORS.includes(color);
   return (
     <div className="color-picker">
       {/* Sıra: temizle → dört hazır renk → (boşluk) → özel renk.
@@ -67,19 +72,19 @@ export function GroupColorPicker({ group, onClose }: { group: Group; onClose: ()
         {/* Rengi kaldırmak da bir seçim: burada da kapatmıyor,
             kullanıcı temizleyip başka bir renk deneyebilir. */}
         <button
-          className={group.color === null ? "swatch clear on" : "swatch clear"}
+          className={color === null ? "swatch clear on" : "swatch clear"}
           title={t("group.clearColor")}
-          aria-pressed={group.color === null}
-          onClick={() => store().updateGroup(group.id, { color: null })}
+          aria-pressed={color === null}
+          onClick={() => onChange(null)}
         />
         {GROUP_COLORS.map((option) => (
           <button
             key={option}
-            className={group.color === option ? "swatch on" : "swatch"}
+            className={color === option ? "swatch on" : "swatch"}
             style={{ background: option }}
             title={option}
-            aria-pressed={group.color === option}
-            onClick={() => store().updateGroup(group.id, { color: option })}
+            aria-pressed={color === option}
+            onClick={() => onChange(option)}
           />
         ))}
         <button
@@ -90,12 +95,7 @@ export function GroupColorPicker({ group, onClose }: { group: Group; onClose: ()
         />
         {/* Kendi satırında, kutuların altında (sarma ızgarası tam genişlik
             veriyor); seçmek burada da kapatmıyor. */}
-        {customOpen && (
-          <ColorPanel
-            value={group.color ?? "#58a6ff"}
-            onChange={(color) => store().updateGroup(group.id, { color })}
-          />
-        )}
+        {customOpen && <ColorPanel value={color ?? "#58a6ff"} onChange={onChange} />}
       </div>
       <button className="icon-btn color-close" title={t("group.colorClose")} onClick={onClose}>
         ×

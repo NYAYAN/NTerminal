@@ -72,6 +72,6 @@ describe("grup rengi seçicisi", () => {
     // kullanıcı denemeler arasında nerede olduğunu ancak böyle biliyor.
     const block = swatchesBlock();
     expect(block, "seçili renk işaretlenmiyor").toContain("aria-pressed");
-    expect(block, "temizle durumu işaretlenmiyor").toContain('group.color === null');
+    expect(block, "temizle durumu işaretlenmiyor").toContain("aria-pressed={color === null}");
   });
 });

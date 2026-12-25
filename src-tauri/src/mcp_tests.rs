@@ -342,7 +342,7 @@ fn geri_alinamaz_araclar_onayli() {
     let confirmed: Vec<&str> = tools().iter().filter(|t| t.confirm).map(|t| t.name.as_str()).collect();
     for name in [
         "delete_group", "close_tab", "delete_favorite", "delete_history", "git_push", "git_revert", "git_stash_drop",
-        "delete_session_group", "delete_main_group",
+        "delete_session_group", "delete_main_group", "delete_sessions",
     ] {
         assert!(confirmed.contains(&name), "{name}");
     }

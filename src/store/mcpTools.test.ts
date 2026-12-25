@@ -32,6 +32,7 @@ const { setLanguage } = await import("../lib/i18n");
 const { resolveConfirm, sessions, useStore } = await import("./useStore");
 const { emptyMeta } = await import("../lib/agentMeta");
 const { useAgents } = await import("./useAgents");
+const { usePorts } = await import("./usePorts");
 const { CONFIRM_MS, TOOLS, answerMcpCall } = await import("./mcpTools");
 
 const initial = useStore.getState();
@@ -334,6 +335,52 @@ describe("session grupları", () => {
     expect(await json("list_session_folders")).toMatchObject({ main_groups: [], folders: [{ main_group_id: null }, {}] });
   });
 
+  it("renk veriliyor, boş renk kaldırıyor, renk olmayan reddediliyor", async () => {
+    const { id: main } = await json("create_main_group", { name: "Ana" });
+    const { id: group } = await json("create_session_group", { folder: "c:/x", name: "G" });
+    const paint = (color: string) =>
+      Promise.all([
+        call("rename_main_group", { id: main, color }),
+        call("rename_session_group", { id: group, color }),
+        call("update_session_folder", { folder: "c:/x", color }),
+      ]);
+    const colors = async () => {
+      const { main_groups, folders } = await json("list_session_folders");
+      return [main_groups[0].color, folders[0].groups[0].color, folders[0].color];
+    };
+    await paint("#ff8800");
+    expect(await colors()).toEqual(["#ff8800", "#ff8800", "#ff8800"]);
+    expect((await paint("kırmızı")).map(({ ok }) => ok)).toEqual([false, false, false]);
+    expect(await colors()).toEqual(["#ff8800", "#ff8800", "#ff8800"]);
+    await paint("");
+    expect(await colors()).toEqual([null, null, null]);
+    expect((await json("list_session_folders")).main_groups).toMatchObject([{ name: "Ana" }]);
+  });
+
+  it("session sorulmadan silinmiyor; açık olan atlanıyor", async () => {
+    h.answers.agentDelete = ((refs: unknown) => refs) as never;
+    const { scan } = useAgents.getState();
+    const [a, b, c] = scan!.sessions;
+    useAgents.setState({ scan: { ...scan!, sessions: [a, { ...b, open: { pid: 1 } } as never, c] } });
+
+    const refused = call("delete_sessions", { sessions: ["claude:a"] });
+    await tick();
+    expect(store().ui.confirm).toMatchObject({ guarded: true, danger: true });
+    resolveConfirm(store().ui.confirm!.id, false);
+    expect((await refused).ok).toBe(false);
+    expect(called("agentDelete")).toEqual([]);
+
+    const done = json("delete_sessions", { sessions: ["claude:a", "claude:b"] });
+    await tick();
+    resolveConfirm(store().ui.confirm!.id, true);
+    expect(await done).toEqual({ deleted: ["claude:a"] });
+    expect(called("agentDelete")).toEqual([[[{ tool: "claude", id: "a" }]]]);
+
+    expect((await call("delete_sessions", { sessions: ["claude:b"] })).text).toContain("open");
+    expect((await call("delete_sessions", { sessions: ["claude:c", "claude:yok"] })).ok).toBe(false);
+    expect(called("agentDelete")).toHaveLength(1);
+  });
+
   it("ad veriliyor, boş ad geri alıyor", async () => {
     await call("rename_session", { session: "claude:a", name: "Fatura" });
     expect(await json("list_sessions", { query: "fatura" })).toMatchObject([{ key: "claude:a", name: "Fatura" }]);
@@ -345,6 +392,63 @@ describe("session grupları", () => {
     useAgents.setState({ loaded: false });
     expect((await call("rename_session", { session: "claude:a", name: "x" })).ok).toBe(false);
     expect(meta().names).toEqual({});
+  });
+});
+
+describe("portlar ve projeler", () => {
+  const PATH = "C:/work/t1";
+  const run = vi.fn(() => "t9");
+  const stop = vi.fn(async () => true);
+  const json = async (tool: string, args = {}) => JSON.parse((await call(tool, args)).text);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    const port = { exposed: false, pid: 1, process: "node", folder: null, own: false, system: false };
+    h.answers.openPorts = () => [
+      { ...port, port: 80, tabId: null },
+      { ...port, port: 1453, tabId: "t1" },
+    ];
+    h.answers.projectsScan = () => [
+      { path: PATH, commands: ["npm run start", "npm run build", "npm run lint"], sources: [0] },
+    ];
+    usePorts.setState({ ports: null, projects: null, run, stop });
+  });
+
+  it("sekmelerin portları önce; proje komutları ve çalıştığı sekmeyle", async () => {
+    expect((await json("list_ports")).map((p: { port: number }) => p.port)).toEqual([1453, 80]);
+    const project = { path: PATH, group_id: "g1", start: ["npm run start"], build: ["npm run build"] };
+    expect(await json("list_projects")).toMatchObject([{ ...project, running: null }]);
+    useStore.setState({ running: { t1: true } });
+    store().updateTab("t1", { lastCommand: "npm run start" });
+    expect(await json("list_projects")).toMatchObject([
+      { ...project, running: { tab_id: "t1", command: "npm run start", ports: [1453] } },
+    ]);
+  });
+
+  it("başlatmak ilk komutu, 'sor' seçiliyse komutu göstererek", async () => {
+    const done = call("run_project", { path: "c:\\work\\t1", action: "start" }, "ask");
+    await vi.advanceTimersByTimeAsync(10);
+    expect(store().ui.confirm).toMatchObject({ code: "npm run start", guarded: true });
+    expect(run).not.toHaveBeenCalled();
+    resolveConfirm(store().ui.confirm!.id, true);
+    expect(JSON.parse((await done).text)).toEqual({ tab_id: "t9" });
+    expect(run).toHaveBeenCalledExactlyOnceWith({ path: PATH, groupId: "g1" }, "npm run start");
+  });
+
+  it("projenin olmayan komut, bilinmeyen proje ve çalışan projeyi yeniden başlatmak yok", async () => {
+    for (const args of [
+      { path: PATH, action: "start", command: "rm -rf /" },
+      { path: "C:/baska", action: "start" },
+      { path: PATH, action: "stop" },
+    ]) {
+      expect((await call("run_project", args, "ask")).ok).toBe(false);
+    }
+    useStore.setState({ running: { t1: true } });
+    store().updateTab("t1", { lastCommand: "npm run start" });
+    expect((await call("run_project", { path: PATH, action: "start" })).text).toContain("already running");
+    expect(run).not.toHaveBeenCalled();
+    expect(await call("run_project", { path: PATH, action: "stop" })).toEqual({ ok: true, text: "Stopped." });
+    expect(stop).toHaveBeenCalledExactlyOnceWith("t1");
   });
 });
 

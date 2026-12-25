@@ -35,10 +35,13 @@ import type {
   NewFavorite,
   NewHistoryEntry,
   NodeEnv,
+  OpenPort,
   PathsInfo,
   Profile,
+  Project,
   ReleaseInfo,
   SearchFlags,
+  SessionRef,
   Settings,
   ForegroundInfo,
   SpawnResult,
@@ -105,6 +108,14 @@ export const api = {
   agentApps: () => invoke<AgentTool[]>("agent_apps"),
   /** Session'ı aracın masaüstü uygulamasında açar; uygulama yoksa hata. */
   agentOpenApp: (tool: AgentTool, id: string) => invoke<void>("agent_open_app", { tool, id }),
+  /** Session'ları çöpe taşır; taşınabilenler dönüyor (açık olan taşınmıyor). */
+  agentDelete: (sessions: SessionRef[]) => invoke<SessionRef[]>("agent_delete", { sessions }),
+
+  /** Dinlenen TCP portları; sekmelerde açılanlar sekmesiyle. */
+  openPorts: () => invoke<OpenPort[]>("open_ports"),
+  /** Klasörlerdeki projeler ve komutları; hiçbir şey çalıştırmıyor. */
+  projectsScan: (folders: { path: string; deep: boolean }[]) =>
+    invoke<Project[]>("projects_scan", { folders }),
   /** Kullanıcının session adları, grupları ve bağları (bkz. `lib/agentMeta.ts`). */
   agentMetaLoad: () => invoke<unknown>("agent_meta_load"),
   agentMetaSave: (meta: AgentMeta) => invoke<void>("agent_meta_save", { meta }),

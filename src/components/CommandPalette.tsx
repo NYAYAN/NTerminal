@@ -102,7 +102,15 @@ export function CommandPalette() {
         label: t("board.title"),
         run: () => {
           close();
-          setUi({ sessionsOpen: !store().ui.sessionsOpen });
+          store().toggleColumn("sessions");
+        },
+      },
+      {
+        id: "ports",
+        label: t("ports.title"),
+        run: () => {
+          close();
+          store().toggleColumn("ports");
         },
       },
       {

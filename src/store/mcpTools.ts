@@ -16,10 +16,11 @@ import {
 import { groupProjects, sessionOwners } from "../lib/agentSessions";
 import { agentKey } from "../lib/agents";
 import { stagePaths, unstagePaths } from "../lib/gitStage";
-import { joinDir } from "../lib/dirs";
+import { joinDir, sameDir } from "../lib/dirs";
 import { t, tp } from "../lib/i18n";
 import { api, onMcpCall } from "../lib/ipc";
 import { groupLabel, tabLabel } from "../lib/labels";
+import { buildPorts, type ProjectRow } from "../lib/projects";
 import { canCloseTab, canDeleteGroup } from "../lib/tabs";
 import {
   boardKey,
@@ -33,6 +34,7 @@ import { SYSTEM_THEME, THEMES } from "../lib/themes";
 import type { TerminalSession } from "../terminal/TerminalSession";
 import type { AgentSession, Appearance, Behavior, GitInfo, Group, McpCall, Settings, TabState } from "../types";
 import { useAgents } from "./useAgents";
+import { usePorts } from "./usePorts";
 import { newId, resolveConfirm, sessions, useStore, type ConfirmRequest } from "./useStore";
 
 /**
@@ -343,6 +345,29 @@ function nameOf(value: unknown): string {
   return String(value).trim() || fail("The name is empty.");
 }
 
+/** Verilen alanlar: ad boş olamıyor, boş renk rengi kaldırıyor. */
+function labelPatch({ name, color }: Args): { name?: string; color?: string } {
+  if (name === undefined && color === undefined) fail("Nothing to change.");
+  if (color && !HEX.test(color)) fail("Color must be #rrggbb or empty.");
+  return {
+    ...(name === undefined ? {} : { name: nameOf(name) }),
+    ...(color === undefined ? {} : { color: color || undefined }),
+  };
+}
+
+// ---------------------------------------------------- portlar ve projeler
+
+/** Panelin gördüğü, taze okunmuş; portu olan ve olmayan bütün projeler. */
+async function projects(): Promise<ProjectRow[]> {
+  const { refresh, findProjects } = usePorts.getState();
+  await Promise.all([refresh(), findProjects()]);
+  const { ports, projects: found } = usePorts.getState();
+  if (!ports || !found) fail("The projects could not be read. Try again.");
+  const { groups, activeGroupId, running, suggestHistory: history } = store();
+  const view = buildPorts({ ports, projects: found, groups, activeGroupId, running, history });
+  return [...new Set([...view.servers.flatMap(({ project }) => project ?? []), ...view.projects])];
+}
+
 // ------------------------------------------------------------------ git
 
 async function gitOf(tabId: string): Promise<{ cwd: string; git: GitInfo }> {
@@ -465,7 +490,9 @@ export const TOOLS: Record<string, Tool> = {
     const { sessions: all, meta } = await agents();
     const { nodes, folders } = sessionBoard(all, meta);
     return {
-      main_groups: nodes.flatMap(({ id, main }) => (main ? [{ id, name: main.name }] : [])),
+      main_groups: nodes.flatMap(({ id, main }) =>
+        main ? [{ id, name: main.name, color: main.color ?? null }] : [],
+      ),
       folders: folders.map((folder) => ({
         folder: folder.key,
         name: folder.label,
@@ -473,10 +500,12 @@ export const TOOLS: Record<string, Tool> = {
         main_group_id: folder.main,
         favorite: folder.prefs.favorite === true,
         hidden: folder.prefs.hidden === true,
+        color: folder.prefs.color ?? null,
         sessions: folder.sessions.length,
         groups: folder.groups.map(({ group, sessions: mine }) => ({
           id: group.id,
           name: group.name,
+          color: group.color ?? null,
           sessions: mine.length,
         })),
       })),
@@ -487,14 +516,18 @@ export const TOOLS: Record<string, Tool> = {
     const { sessions: all, meta, changeMeta } = await agents();
     const board = sessionBoard(all, meta);
     const { key } = folderByKey(board, args.folder);
-    const { name, favorite, hidden, main_group_id } = args;
-    if ([name, favorite, hidden, main_group_id].every((value) => value === undefined)) fail("Nothing to change.");
+    const { name, favorite, hidden, color, main_group_id } = args;
+    if ([name, favorite, hidden, color, main_group_id].every((value) => value === undefined)) {
+      fail("Nothing to change.");
+    }
     const main = main_group_id && mainGroup(meta, main_group_id).id;
+    const ink = color === undefined ? {} : labelPatch({ color });
     changeMeta((m) =>
       setBoardFolders(main ? placeOnBoard(m, board.order, [key], { where: "into", id: main }) : m, [key], {
         ...(name === undefined ? {} : { name }),
         ...(favorite === undefined ? {} : { favorite }),
         ...(hidden === undefined ? {} : { hidden }),
+        ...ink,
         ...(main_group_id === "" ? { main: "" } : {}),
       }),
     );
@@ -520,9 +553,9 @@ export const TOOLS: Record<string, Tool> = {
   async rename_main_group(args) {
     const { meta, changeMeta } = await agents();
     const { id } = mainGroup(meta, args.id);
-    const name = nameOf(args.name);
-    changeMeta((m) => updateMainGroup(m, id, { name }));
-    return "Renamed.";
+    const patch = labelPatch(args);
+    changeMeta((m) => updateMainGroup(m, id, patch));
+    return "Updated.";
   },
 
   async delete_main_group(args) {
@@ -558,9 +591,9 @@ export const TOOLS: Record<string, Tool> = {
   async rename_session_group(args) {
     const { meta, changeMeta } = await agents();
     const { id } = sessionGroup(meta, args.id);
-    const name = nameOf(args.name);
-    changeMeta((m) => updateSessionGroup(m, id, { name }));
-    return "Renamed.";
+    const patch = labelPatch(args);
+    changeMeta((m) => updateSessionGroup(m, id, patch));
+    return "Updated.";
   },
 
   async delete_session_group(args) {
@@ -591,6 +624,46 @@ export const TOOLS: Record<string, Tool> = {
     const key = agentKey(sessionByKey(all, args.session));
     changeMeta((m) => renameSession(m, key, args.name));
     return "Renamed.";
+  },
+
+  async delete_sessions(args) {
+    const { sessions: all, remove } = await agents();
+    const picked = [...new Set(args.sessions as string[])].map((key) => sessionByKey(all, key));
+    if (picked.length === 0) fail("No sessions were given.");
+    const deleted = await remove(picked, async (request) => {
+      await confirm(request);
+      return true;
+    });
+    if (deleted.length === 0) fail("Nothing was deleted. Sessions that are open cannot be deleted.");
+    return { deleted };
+  },
+
+  async list_ports() {
+    await usePorts.getState().refresh();
+    const ports = usePorts.getState().ports ?? fail("The ports could not be read. Try again.");
+    return ports
+      .map(({ tabId, ...port }) => ({ ...port, tab_id: tabId }))
+      .sort((a, b) => Number(!a.tab_id) - Number(!b.tab_id));
+  },
+
+  async list_projects() {
+    const run = (at: ProjectRow["serving"]) =>
+      at && {
+        tab_id: at.tabId,
+        command: at.command,
+        ports: usePorts.getState().ports?.filter((p) => p.tabId === at.tabId).map((p) => p.port),
+      };
+    return (await projects()).map((project) => ({
+      path: project.path,
+      name: project.name,
+      group_id: project.group.id,
+      start: project.starts,
+      build: project.builds,
+      other: project.others,
+      running: run(project.serving),
+      building: run(project.building),
+      ports_outside_app: project.outside,
+    }));
   },
 
   async git_status(args) {
@@ -904,6 +977,46 @@ export const TOOLS: Record<string, Tool> = {
     else await confirmRun(call, request);
     await store().restartTab(tab.id);
     return "Restarted.";
+  },
+
+  async run_project(args, call) {
+    const project =
+      (await projects()).find(({ path }) => sameDir(path, args.path)) ??
+      fail("No such project. Call list_projects.");
+    const { path, name, group, starts, builds, others, serving, building } = project;
+    const { run, stop, restart } = usePorts.getState();
+    if (args.action === "start" || args.action === "build") {
+      const own = args.action === "start" ? starts : builds;
+      const command = args.command ?? own[0] ?? fail(`This project has no ${args.action} command.`);
+      if (![...starts, ...builds, ...others].includes(command)) {
+        fail("Not a command of this project. See list_projects, or use run_command.");
+      }
+      if (args.action === "start" && serving) {
+        fail(`The project is already running in tab ${serving.tabId}. Use restart.`);
+      }
+      await confirmRun(call, {
+        title: t("mcp.askRunTitle"),
+        message: t("mcp.askProject", { name }),
+        code: visible(command),
+        confirmLabel: t("confirm.run"),
+      });
+      return { tab_id: run({ path, groupId: group.id }, command) ?? fail("The tab could not be opened.") };
+    }
+
+    const { tabId, command } = serving ?? building ?? fail("Nothing is running in this project.");
+    const again = args.action === "restart";
+    await confirmRun(call, {
+      title: t(again ? "mcp.askRunTitle" : "mcp.askStopTitle"),
+      message: again
+        ? t("mcp.askProjectAgain", { name })
+        : t("mcp.askStop", { name: tabLabel(tabById(tabId)) }),
+      code: visible(command),
+      confirmLabel: t("mcp.allow"),
+    });
+    if (!(await (again ? restart(tabId) : stop(tabId)))) {
+      fail("The command did not stop. Look at its tab with read_output.");
+    }
+    return again ? "Restarted." : "Stopped.";
   },
 
   async open_session(args, call) {

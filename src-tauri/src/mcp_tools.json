@@ -59,6 +59,18 @@
     "inputSchema": { "type": "object", "properties": {} }
   },
   {
+    "name": "list_ports",
+    "permission": "read",
+    "description": "List the TCP ports open on this computer, the ones opened from N-Terminal tabs first (tab_id is set). \"exposed\" means other devices on the network can reach the port, \"own\" is this MCP server.",
+    "inputSchema": { "type": "object", "properties": {} }
+  },
+  {
+    "name": "list_projects",
+    "permission": "read",
+    "description": "List the projects found in the folders of the open groups and tabs, with their start and build commands, the tab they run in and the ports they opened.",
+    "inputSchema": { "type": "object", "properties": {} }
+  },
+  {
     "name": "git_status",
     "permission": "read",
     "description": "Git branch, ahead/behind counts, changed files, unpushed commits and stashes for a tab's folder.",
@@ -224,7 +236,7 @@
   {
     "name": "update_session_folder",
     "permission": "write",
-    "description": "Name a folder of the \"All sessions\" panel, mark it as favorite or hidden, or put it in a main group. The folder on disk does not change.",
+    "description": "Name or color a folder of the \"All sessions\" panel, mark it as favorite or hidden, or put it in a main group. The folder on disk does not change.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -232,6 +244,7 @@
         "name": { "type": "string", "description": "Empty restores the folder's own name." },
         "favorite": { "type": "boolean" },
         "hidden": { "type": "boolean" },
+        "color": { "type": "string", "description": "#rrggbb. Empty removes the color." },
         "main_group_id": { "type": "string", "description": "Main group to put the folder in. Empty takes it out." }
       },
       "required": ["folder"]
@@ -257,11 +270,15 @@
   {
     "name": "rename_main_group",
     "permission": "write",
-    "description": "Rename a main group.",
+    "description": "Rename a main group or change its color.",
     "inputSchema": {
       "type": "object",
-      "properties": { "id": { "type": "string" }, "name": { "type": "string" } },
-      "required": ["id", "name"]
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "color": { "type": "string", "description": "#rrggbb. Empty removes the color." }
+      },
+      "required": ["id"]
     }
   },
   {
@@ -291,11 +308,15 @@
   {
     "name": "rename_session_group",
     "permission": "write",
-    "description": "Rename a session group.",
+    "description": "Rename a session group or change its color.",
     "inputSchema": {
       "type": "object",
-      "properties": { "id": { "type": "string" }, "name": { "type": "string" } },
-      "required": ["id", "name"]
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "color": { "type": "string", "description": "#rrggbb. Empty removes the color." }
+      },
+      "required": ["id"]
     }
   },
   {
@@ -333,6 +354,23 @@
         "name": { "type": "string", "description": "Empty restores the tool's own title." }
       },
       "required": ["session", "name"]
+    }
+  },
+  {
+    "name": "delete_sessions",
+    "permission": "write",
+    "confirm": true,
+    "description": "Move the records of AI sessions to the trash; they can no longer be resumed. Sessions that are open are skipped. The user confirms in the app.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "sessions": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Keys from list_sessions, such as claude:<id>."
+        }
+      },
+      "required": ["sessions"]
     }
   },
   {
@@ -539,6 +577,23 @@
       "type": "object",
       "properties": { "tab_id": { "type": "string" } },
       "required": ["tab_id"]
+    }
+  },
+  {
+    "name": "run_project",
+    "permission": "run",
+    "description": "Start, build, stop or restart a project from list_projects. Start and build run in a tab of the project and return at once; follow them with read_output and list_ports.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": { "type": "string", "description": "Project path from list_projects." },
+        "action": { "type": "string", "enum": ["start", "build", "stop", "restart"] },
+        "command": {
+          "type": "string",
+          "description": "For start and build: one of the project's commands. Default: the first one."
+        }
+      },
+      "required": ["path", "action"]
     }
   },
   {

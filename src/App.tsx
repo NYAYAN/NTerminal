@@ -9,6 +9,7 @@ import { FilePanel } from "./components/FilePanel";
 import { GroupRail } from "./components/GroupRail";
 import { GroupSidebar } from "./components/GroupSidebar";
 import { HistoryRecall } from "./components/HistoryRecall";
+import { PortsPanel } from "./components/PortsPanel";
 import { SessionBoard } from "./components/SessionBoard";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { SidePanel } from "./components/SidePanel";
@@ -74,7 +75,7 @@ export function App() {
    */
   const treeOpen = useStore((s) => s.ui.treeOpen);
   const historyOpen = useStore((s) => s.ui.historyOpen);
-  const sessionsOpen = useStore((s) => s.ui.sessionsOpen);
+  const column = useStore((s) => s.ui.column);
   const paletteOpen = useStore((s) => s.ui.paletteOpen);
   const filePaletteOpen = useStore((s) => s.ui.filePaletteOpen);
   const searchOpen = useStore((s) => s.ui.searchOpen);
@@ -86,8 +87,9 @@ export function App() {
   const toast = useStore((s) => s.ui.toast);
   const appVersion = useStore((s) => s.appVersion);
 
-  // "Tüm sessionlar" aynı sütunda, sekme listesi kapalıyken de açılabiliyor.
-  const columnHidden = sidebarCollapsed && !sessionsOpen;
+  // "Tüm sessionlar" ve portlar aynı sütunda, sekme listesi kapalıyken de
+  // açılabiliyor.
+  const columnHidden = sidebarCollapsed && column === "tabs";
   const t = useT();
   const key = (action: string) => prettyCombo(settings.keybindings[action] ?? "");
 
@@ -747,7 +749,7 @@ export function App() {
           title={t(columnHidden ? "app.sidebarShow" : "app.sidebarHide")}
           aria-pressed={!columnHidden}
           onClick={() => {
-            useStore.getState().setUi({ sessionsOpen: false });
+            useStore.getState().setUi({ column: "tabs" });
             void useStore.getState().patchAppearance({ sidebarCollapsed: !columnHidden });
           }}
         >
@@ -851,10 +853,10 @@ export function App() {
       {/* Daraltılmışken hiç çizilmiyor: ızgaranın `auto` sütunu sıfıra
           iniyor ve terminal o alanı alıyor. Kokpit'in sekme ağacı açıkken de
           yok: aynı sekmeler rayda grupların altında (bkz. `railTree`). */}
-      {sessionsOpen ? (
-        <SessionBoard />
-      ) : (
-        !sidebarCollapsed && !railTree(settings.appearance) && <GroupSidebar />
+      {column === "sessions" && <SessionBoard />}
+      {column === "ports" && <PortsPanel />}
+      {column === "tabs" && !sidebarCollapsed && !railTree(settings.appearance) && (
+        <GroupSidebar />
       )}
 
       <div className="main">

@@ -1,6 +1,6 @@
 import { baseName, shortenPath } from "./format";
 import { t } from "./i18n";
-import type { Group, Profile, ShellKind, TabState } from "../types";
+import type { AgentTool, Group, Profile, ShellKind, TabState } from "../types";
 
 /**
  * Sekme etiketleri. Sekme çubuğu ile kenar çubuğu aynı adı göstermek zorunda,
@@ -46,12 +46,28 @@ const SHELL_BADGES: Record<ShellKind, string> = {
 };
 
 /**
- * Komut satırı Claude Code'u mu başlatıyor? Öyleyse komut sürdükçe sekmede
- * kabuk rozetinin yerine Claude'un resmi çiziliyor.
+ * Sekmede Claude Code çalışıyor mu? Öyleyse kabuk rozetinin yerine Claude'un
+ * resmi çiziliyor.
+ *
+ * İki kaynak: yazılan komut hemen belli ama takma adı, işlevi ve betiği
+ * görmüyor; sekmenin süreçleri (`useAgents`teki `runs`) hepsini görüyor, bir
+ * iki saniye sonra. ÖLÇÜLEN HATA: yalnızca metne bakılırken `alias cc=claude`
+ * ile açılan Claude'un sekmesinde resim hiç çıkmıyordu. Komutlarını bildirmeyen
+ * kabukta da (cmd) tek kaynak süreçler; orada `running` hiç açılmıyor.
+ */
+export function runsClaude(
+  tab: Pick<TabState, "lastCommand">,
+  running: boolean | undefined,
+  run: { tool: AgentTool } | undefined,
+): boolean {
+  return run?.tool === "claude" || (!!running && isClaudeCommand(tab.lastCommand));
+}
+
+/**
+ * Komut satırı Claude Code'u mu başlatıyor?
  *
  * Kabuk entegrasyonu komutu YAZILDIĞI hâliyle bildiriyor (zsh'te preexec'in
- * `$1`i): takma ad açılmamış. `alias c=claude` kullanan birinin sekmesi bu
- * yüzden tanınmıyor.
+ * `$1`i): takma ad açılmamış.
  *
  * Zincirin her halkasına bakılıyor: `cd proje && claude` de Claude başlatıyor.
  * Tırnak içini ayırmıyoruz; `echo "x; claude"` gibi bir satır yanlış pozitif
@@ -88,6 +104,19 @@ export function commandPrograms(command: string): SegmentProgram[] {
   return commandSegments(command)
     .map(segmentProgram)
     .filter((program) => program !== null);
+}
+
+const SHELLS = new Set([
+  "bash", "cmd", "dash", "fish", "ksh", "nu", "powershell", "pwsh", "sh", "zsh",
+]);
+
+/**
+ * Komut iç içe bir kabuk mu açıyor: `bash`, `cd proje && zsh -l`. Betik
+ * çalıştıran kabuk (`bash kur.sh`) değil.
+ */
+export function opensShell(command: string | null | undefined): boolean {
+  const last = commandPrograms(command ?? "").at(-1);
+  return !!last && SHELLS.has(last.name.toLowerCase()) && last.args.every((a) => a.startsWith("-"));
 }
 
 /** Komut zincirinin halkaları: `&&`, `||`, `;`, `|`, `&`. */

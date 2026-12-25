@@ -5,8 +5,8 @@ import { useT } from "../lib/i18n";
 import { prettyCombo } from "../lib/keys";
 import {
   hasCustomTitle,
-  isClaudeCommand,
   resolveProfile,
+  runsClaude,
   shellBadge,
   tabLabel,
   tabSubtitle,
@@ -15,6 +15,7 @@ import {
 import { dropIndex, isLocked, nextCollapsedAll, visibleGroups } from "../lib/tabs";
 import { portLabel } from "../lib/serverLinks";
 import { readableAccent } from "../lib/themes";
+import { useAgents } from "../store/useAgents";
 import { sessions, useStore } from "../store/useStore";
 import type { Group, TabState } from "../types";
 import { AgentSessions } from "./AgentSessions";
@@ -28,6 +29,7 @@ import {
   CollapseAllIcon,
   ExpandAllIcon,
   PlusIcon,
+  PortsIcon,
   StarIcon,
 } from "./Icons";
 
@@ -39,6 +41,7 @@ export function GroupSidebar() {
   const groups = useStore((s) => s.groups);
   const activeGroupId = useStore((s) => s.activeGroupId);
   const running = useStore((s) => s.running);
+  const runs = useAgents((s) => s.runs);
   const exited = useStore((s) => s.exited);
   const profiles = useStore((s) => s.settings.profiles);
   const defaultProfileId = useStore((s) => s.settings.defaultProfileId);
@@ -304,6 +307,13 @@ export function GroupSidebar() {
         <span>{t("group.heading")}</span>
         <span className="sidebar-head-actions">
           <button
+            className="icon-btn"
+            title={t("ports.title")}
+            onClick={() => store().toggleColumn("ports")}
+          >
+            <PortsIcon size={14} />
+          </button>
+          <button
             className={onlyFavorites ? "icon-btn on" : "icon-btn"}
             title={
               onlyFavorites
@@ -463,7 +473,11 @@ export function GroupSidebar() {
               {/* Renk seçici: satırın hemen altında, seçmek KAPATMIYOR —
                   davranışın ve düzenin gerekçesi `GroupColorPicker` içinde. */}
               {colorFor === group.id && (
-                <GroupColorPicker group={group} onClose={() => setColorFor(null)} />
+                <GroupColorPicker
+                  color={group.color}
+                  onChange={(color) => store().updateGroup(group.id, { color })}
+                  onClose={() => setColorFor(null)}
+                />
               )}
 
               {/* Kokpit'te sütunun başlığı: gruplanmamış kovanın da bir adı
@@ -533,7 +547,7 @@ export function GroupSidebar() {
                         {/* Claude Code çalışırken rozet ayarı kapalı olsa da
                             çiziliyor: bu kabuğun türü değil, sekmede o an
                             ne çalıştığı. */}
-                        {running[tab.id] && isClaudeCommand(tab.lastCommand) ? (
+                        {runsClaude(tab, running[tab.id], runs[tab.id]) ? (
                           <span
                             className="tab-row-badge claude"
                             title={t("tab.claudeRunningTitle")}

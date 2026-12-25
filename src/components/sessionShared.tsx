@@ -66,6 +66,7 @@ export function moveMenu(t: Translate, { groups, within, move, moveToNew }: Move
 export interface SessionMenuActions extends MoveActions {
   /** Bir sekmede açık: "sürdür" yerine o sekmeye git. */
   here: boolean;
+  remove: () => void;
   /** Aracın masaüstü uygulaması kurulu. */
   hasApp: boolean;
   renamed: boolean;
@@ -99,6 +100,14 @@ export function sessionMenu(
       label: t("common.revealFolder"),
       disabled: session.missing,
       run: () => void api.revealInExplorer(session.cwd).catch(() => {}),
+    },
+    { kind: "separator" },
+    {
+      kind: "item",
+      label: t(actions.here || session.open ? "agents.deleteOpen" : "agents.delete"),
+      danger: true,
+      disabled: actions.here || !!session.open,
+      run: actions.remove,
     },
   ];
 }

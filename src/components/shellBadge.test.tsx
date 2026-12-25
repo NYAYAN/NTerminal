@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLanguage } from "../lib/i18n";
 import { setPlatform } from "../lib/platform";
+import { useAgents } from "../store/useAgents";
 import { sessions, useStore } from "../store/useStore";
-import type { Group, Profile, TabState } from "../types";
+import type { AgentTool, Group, Profile, TabState } from "../types";
 import { GroupSidebar } from "./GroupSidebar";
 import { TabBar } from "./TabBar";
 import { TerminalArea } from "./TerminalArea";
@@ -163,6 +164,7 @@ describe("Claude Code çalışırken", () => {
   const { ensureSession } = useStore.getState();
   afterEach(() => {
     useStore.setState({ running: {}, ensureSession });
+    useAgents.setState({ runs: {} });
     sessions.clear();
   });
 
@@ -205,6 +207,26 @@ describe("Claude Code çalışırken", () => {
 
     const { container } = render(<TerminalArea />);
     expect(container.querySelector(".pane-badge.claude svg")).not.toBe(null);
+  });
+
+  it("takma adla ya da cmd'de açılan Claude'da da: süreçten biliniyor", () => {
+    // İSTEK: "sekmelerde claude çalışınca icon gelmiyor." `cc` bir takma ad;
+    // t2'nin kabuğu (cmd) komutlarını hiç bildirmiyor.
+    seed([claudeTab("t1", "cc"), claudeTab("t2", null), claudeTab("t3", "cx")]);
+    useStore.setState({ running: { t1: true, t3: true } });
+    const run = (tabId: string, tool: AgentTool) => ({
+      tabId, groupId: "g1", tool, sessionId: null, resumes: false, since: 0, exact: false, folderKey: null,
+    });
+    useAgents.setState({
+      runs: { t1: run("t1", "claude"), t2: run("t2", "claude"), t3: run("t3", "codex") },
+    });
+
+    const side = render(<GroupSidebar />);
+    expect([...side.container.querySelectorAll(".tab-row-badge")].map((b) => b.classList.contains("claude")))
+      .toEqual([true, true, false]);
+    const bar = render(<TabBar />);
+    expect([...bar.container.querySelectorAll(".tab-badge")].map((b) => b.classList.contains("claude")))
+      .toEqual([true, true, false]);
   });
 
   it("Claude kapanınca kabuk rozeti geri geliyor", () => {

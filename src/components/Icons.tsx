@@ -434,10 +434,14 @@ export function SpinnerIcon({ className, ...props }: IconProps) {
   );
 }
 
-export function ArrowIcon({ dir, ...props }: IconProps & { dir: "up" | "down" | "right" }) {
+export function ArrowIcon({
+  dir,
+  ...props
+}: IconProps & { dir: "up" | "down" | "left" | "right" }) {
   const paths = {
     up: "M8 12.5 V4 M4.5 7.5 L8 4 L11.5 7.5",
     down: "M8 3.5 V12 M4.5 8.5 L8 12 L11.5 8.5",
+    left: "M12.5 8 H4 M7.5 4.5 L4 8 L7.5 11.5",
     right: "M3.5 8 H12 M8.5 4.5 L12 8 L8.5 11.5",
   };
   return (
@@ -795,6 +799,45 @@ export function PlugIcon(props: IconProps) {
       <path d="M5.6 1.9 V5 M10.4 1.9 V5" />
       <path d="M3.6 5 H12.4 V7.4 C12.4 9.8 10.5 11.4 8 11.4 C5.5 11.4 3.6 9.8 3.6 7.4 Z" />
       <path d="M8 11.4 V14.2" />
+    </Svg>
+  );
+}
+
+/** Portlar — yayın dalgaları. */
+export function PortsIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="8" cy="8" r="1.3" />
+      <path d="M5.3 10.7 A3.8 3.8 0 0 1 5.3 5.3 M10.7 5.3 A3.8 3.8 0 0 1 10.7 10.7" />
+      <path d="M3.3 12.7 A6.6 6.6 0 0 1 3.3 3.3 M12.7 3.3 A6.6 6.6 0 0 1 12.7 12.7" />
+    </Svg>
+  );
+}
+
+/** Başlat. */
+export function PlayIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M5 3.4 L12.3 8 L5 12.6 Z" fill="currentColor" />
+    </Svg>
+  );
+}
+
+/** Durdur. */
+export function StopIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="4" y="4" width="8" height="8" rx="1" fill="currentColor" />
+    </Svg>
+  );
+}
+
+/** Derle — çekiç. */
+export function BuildIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M9 7 L3.6 12.4 A1 1 0 0 1 2.2 11 L7.6 5.6" />
+      <path d="M6.2 2.6 C8.2 2 10 2.4 11.4 3.8 L12.4 4.8 V6.2 L13.8 7.6 L11.6 9.8 L6.8 5 Z" />
     </Svg>
   );
 }

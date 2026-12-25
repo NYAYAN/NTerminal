@@ -73,3 +73,19 @@ fn torunlar_derinlik_sirasiyla_geliyor() {
         .collect();
     assert_eq!(adlar, vec![vec!["npm.exe"], vec!["claude.exe"]]);
 }
+
+#[test]
+fn komut_satiri_tirnaga_gore_bolunuyor() {
+    let line = r#""C:\Program Files\nodejs\node.exe" "C:\is\a b\ng.js"  serve --port=1453"#;
+    let args = split_args(line);
+    assert_eq!(args, [r"C:\Program Files\nodejs\node.exe", r"C:\is\a b\ng.js", "serve", "--port=1453"]);
+}
+
+#[cfg(windows)]
+#[test]
+fn surecin_dosyasi_ve_komut_satiri_okunuyor() {
+    let (image, args) = details(std::process::id());
+    assert_eq!(image, std::env::current_exe().ok());
+    assert_eq!(args, std::env::args().collect::<Vec<_>>());
+    assert_eq!(details(u32::MAX), (None, Vec::new()));
+}

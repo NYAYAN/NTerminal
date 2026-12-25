@@ -1540,13 +1540,17 @@ kapanışta kabukların yaşaması erişilebilirlik ağacından okunarak.
 **İstek:** `claude` açılınca terminalde çıkan resim, soldaki sekmede de
 görünsün (başka bir terminal uygulamasında böyle).
 
-**Karar yeri.** Yeni bir durum yok: kabuk entegrasyonu komut başlarken metnini
-(`lastCommand`), bitince "bitti"yi (`running`) zaten bildiriyor. İkisinin
-birleşimi `isClaudeCommand` (`labels.ts`); kenar çubuğu, sekme çubuğu ve
-bölme başlığı rozetin yerine `ClaudeIcon` çiziyor. Rozet ayarından bağımsız:
-kabuk kodu bir etiket, resim sekmenin o anki işi. Sınır: metin takma ad
-açılmadan geliyor (zsh preexec `$1`), `alias c=claude` tanınmıyor. Süreç adına
-bakmak Rust'ta platforma özel bir iş olurdu; istenirse ayrıca.
+**Karar yeri.** Kural `runsClaude` (`labels.ts`), iki kaynaktan: kabuk
+entegrasyonunun bildirdiği komut metni (hemen) ve sekmenin süreçleri (`useAgents`teki
+`runs`, bir iki saniye sonra). Kenar çubuğu, ray, sekme çubuğu ve bölme başlığı
+rozetin yerine `ClaudeIcon` çiziyor. Rozet ayarından bağımsız: kabuk kodu bir etiket,
+resim sekmenin o anki işi.
+
+**Bildirilen (0.4.23):** "sekmelerde claude çalışınca icon gelmiyor." Yalnızca metne
+bakılıyordu ve metin takma ad açılmadan geliyor (zsh preexec `$1`): takma ad, işlev,
+betik, iç içe kabuk ve komut bildirmeyen `cmd` görülmüyordu. Süreç taraması Sessions
+bölümü için zaten vardı; hangi sekmelere bakılacağını `useAgents.watched()` seçiyor.
+Sınır: ssh, WSL ve tmux içindeki Claude bu bilgisayarın süreç ağacında değil.
 
 **Resim.** Claude Code maskotu blok karakterlerle çiziyor; kaynak ikilinin
 içinde (`clawd_body` rengi, 2.1.257'de `" ▐" + "▛███▛█"`, `"▝▜" + "█████" +
@@ -2312,6 +2316,23 @@ terminalin oturumu.
     sıra düşer.
   - Windows'ta gerçek fareyle denendi (ayrı veri klasörü, 24 klasör, 548 session).
     **Denenmedi:** macOS.
+- **Daraltma, renk ve silme** (0.4.23'ten sonra). İSTEK: "sessions kısmında son
+  çalıştırılan ve gruplanmamış sekmeleri aç kapa yapabilmeliyim … tüm sessionları
+  göster iconu aslında sessions yazan yerin yanında olması gerekiyor … grupları
+  renklendirmeler … sessionları silebilmeliyim … Son oturumlar için göster gizle".
+  - Daraltma grup başına (`recentClosed`, `looseClosed`), gizleme bölümde ve panelde
+    ayrı (`showRecent`, `board.showRecent`).
+  - Renk başlığın `--ink`inde; temaya göre okunur hâle getiriliyor (`readableAccent`).
+  - Silmek kaydı çöp kutusuna taşıyor (`agents::delete`, `platform::move_to_trash`):
+    konuşmanın başka kopyası yok. Arayüz yol değil araç ve kimlik gönderiyor, dosyayı
+    listeyi kuran okuyucular buluyor. Açık session iki yerde de eleniyor.
+  - Windows'un çöpü, içinde 260 karakterden uzun yol olan KLASÖRÜ almıyor ve kalıcı
+    silmeyi soruyor (ölçüldü; kısa 8.3 yoluyla verilince de çöpe girmeden siliniyor, 270
+    karakterlik tek dosya ise giriyor). Konuşmanın yanındaki klasör sığmıyorsa yerinde
+    kalıyor (`fits_trash`), soru çıkmıyor.
+  - Hepsi tek `SHFileOperationW` çağrısında (ayrı ayrı çağrı 90–170 ms tutuyor). Kilitli
+    dosyada çağrı orada DURUYOR (0x20), kalanlar tek tek deneniyor. Neyin silindiğini
+    dönen kod değil disk söylüyor: hata verse de bir kısmı gitmiş oluyor.
 - **Hangi araç.** Önce komut metni, anında; takma ad, betik ve entegrasyonsuz
   sekme için ön plandaki süreçler (`agent_running`). Yoklama yalnızca bir araç ya
   da tanınmayan yeni bir komut çalışırken; boşta zamanlayıcı yok.
@@ -2408,6 +2429,10 @@ Kullanımı ve izinler `docs/ozellikler.md`de. Kod: `mcp.rs` (kapı), `mcp_tools
 - **Ana gruplar** (0.4.23): üç araç ve `update_session_folder`da `main_group_id`.
   `list_session_folders` artık dizi değil `{ main_groups, folders }`: boş ana grup
   klasörlerin içinde görünmezdi.
+- **Portlar, projeler ve silme** (0.4.23'ten sonra): `list_ports`, `list_projects`,
+  `run_project`, `delete_sessions`; `rename_*` araçları renk de alıyor. `run_project`
+  yalnızca projenin listelenen komutlarını çalıştırıyor. `delete_sessions` panelin
+  silmesini kullanıyor (`useAgents.remove`), yalnızca onayı değişiyor.
 
 **Doğrulama.** `mcp_tests.rs`, `mcpTools.test.ts`, `mcpPanel.test.tsx`,
 `ConfirmDialog.test.tsx`. Windows'ta gerçek pencerede, ayrı veri klasörüyle: Claude
@@ -2433,6 +2458,43 @@ düğmeler alt çubuktakilerden küçük. Klasik değişmedi.
   Türkçe seçenek kesiliyordu. Yeni uzun seçenek eklenirse yeniden ölçülmeli.
 - **Doğrulama.** Başsız tarayıcıda, sahte arka uçla: on bir bölüm iki dilde (taşma ve
   kesilen metin ölçüldü), Premium açık tema ve Klasik örnekle. **Denenmedi:** macOS.
+
+### 1.43 Portlar ve projeler
+
+**İSTEK:** "uygulamada tüm sessionlar üstünde bir icon daha olsun burada da
+NTerminalde ve bilgisayarda açık yayın yapan portlar listelensin. NTerminalde olanları
+da en üstte göreyim." Yolda eklenen: "her projenin kod yapısı belli. Projeleri start
+et, build et, durdur, başlat gibi şeylerde yapmak istiyoruz."
+
+Kullanımı `docs/ozellikler.md`de. Kod: `ports.rs`, `projects.rs`, `winproc.rs`
+(okuma); `lib/projects.ts` (kurallar), `usePorts.ts` (çalıştırma), `PortsPanel.tsx`.
+
+- **Bir proje tek satır.** Portu varsa üstte port satırı olarak, yoksa projelerde. İki
+  yerde birden yazınca aynı sunucu iki kez görünüyordu.
+- **Komutlar dosyadan ve geçmişten.** Rust yalnızca dosyaları okuyor, hiçbir şey
+  çalıştırmıyor; hangisinin başlattığını `commandRole` söylüyor. O klasörde en son
+  kullanılan komut öne geçiyor (`ng serve --configuration test` varken `npm start`
+  önermek yanlış olurdu). `npm publish` ve `cargo publish` derleme SAYILMIYOR.
+- **Port hangi sekmenin.** Dinleyen sürecin ataları arasında sekmenin kabuğu
+  (`winproc::levels`; macOS ve Linux'ta oturum numarası). Komut satırı arayüze
+  gitmiyor, içinde parola olabilir; oradan yalnızca proje klasörü çıkarılıyor.
+- **Yabancı süreç durdurulmuyor.** Durdurmak sekmeye Ctrl+C göndermek, süreci
+  öldürmek değil.
+- **İkinci Ctrl+C yalnızca soruya.** `ng.cmd` gibi toplu iş dosyası "Terminate batch
+  job (Y/N)?" sorup bekliyor (Windows'ta ölçüldü). Körlemesine ikinci bir Ctrl+C
+  `docker compose`da "zorla kapat" demek, o yüzden imlecin satırına bakılıyor; harfler
+  dile göre değiştiği için desen `(X/X)?`.
+- **Bitiş yoklanmıyor, dinleniyor** (`onceEnded`). İlk hâli 200 ms'de bir bakıyordu:
+  komut bitip arada yenisi başlayınca "hâlâ çalışıyor" sanıp 20 saniye bekliyordu
+  (denemede yakalandı).
+- **Zamanlayıcı yalnızca panel açıkken** ve pencere görünürken. Okuma bu makinede 40
+  portla 15 ms, proje taraması 18 ms.
+
+**Doğrulama.** `ports.rs` ve `winproc_tests.rs` (gerçek soket ve süreç),
+`projects_tests.rs`, `projects.test.ts`, `usePorts.test.ts`, `portsPanel.test.tsx`,
+`mcpTools.test.ts`. Windows'ta gerçek pencerede, ayrı veri klasörü ve örnek
+projelerle: başlatma, durdurma, toplu iş sorusu, yeniden başlatma, derleme.
+**Denenmedi:** macOS ve Linux; gerçek `docker compose`.
 
 ## 2. Açık işler
 
@@ -2733,8 +2795,9 @@ Bkz. §1.40.
   satır, `agents.rs`e okuyucusu.
 - **`.zshrc`de taşınmış kayıt klasörü** (`CODEX_HOME` gibi) Dock'tan açılan
   uygulamaya ulaşmıyor.
-- **Windows'ta süreçlerin argümanları okunmuyor.** Gemini ve Qwen birer Node
+- **Windows'ta süreçlerin argümanlarına bakılmıyor.** Gemini ve Qwen birer Node
   betiği: takma adla ya da `cmd`de açılınca tanınmıyor, komut metninden tanınıyor.
+  Okuyucusu artık var (`winproc::details`, §1.43), buraya bağlanmadı.
 - **Aynı klasörde iki Codex, Gemini ya da Qwen sekmesi** varken araç içinde `/new`
   yazılırsa yeni kaydın hangi sekmede olduğu bilinemiyor; sekme eskisini gösteriyor.
 
@@ -2748,6 +2811,15 @@ Bkz. §1.41.
   ayrı ayrı denenmeli.
 - **`cmd`de sonuç gelmiyor**, komut sonu bildirilmiyor (§ kabuk entegrasyonu).
 - **macOS ve Linux'ta denenmedi.**
+
+### 2.12 Portlar ve projelerin açık uçları
+
+Bkz. §1.43.
+
+- **Komutunu bildirmeyen kabukta** (`cmd`) durdur ve yeniden başlat yok: komutun
+  çalıştığı bilinmiyor. Portu yine sekmesiyle görünüyor.
+- **Maven ve Gradle projeleri taranmıyor**; `commandRole` komutlarını tanıyor.
+- **Bir grupta en çok 12 proje**, üç düzey derinlik (`projects.rs`).
 
 ---
 

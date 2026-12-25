@@ -379,7 +379,7 @@ describe("görünüm düğmeleri", () => {
     // terminalin o alanı alması gerekiyor. Kokpit'in sekme ağacı açıkken de
     // aynı yoldan çizilmiyor (bkz. `railTree`).
     expect(APP, "kenar çubuğu koşulsuz çiziliyor").toMatch(
-      /!sidebarCollapsed && !railTree\(settings\.appearance\) && <GroupSidebar \/>/,
+      /!sidebarCollapsed && !railTree\(settings\.appearance\) && \(\s*<GroupSidebar \/>/,
     );
   });
 

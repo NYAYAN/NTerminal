@@ -7,6 +7,7 @@ import {
   renameSession,
   setFolder,
   setTool,
+  togglePart,
   updateSessionGroup,
   type SessionGroup,
 } from "../lib/agentMeta";
@@ -28,10 +29,12 @@ import { tp, useT } from "../lib/i18n";
 import { groupLabel } from "../lib/labels";
 import { pickFolder } from "../lib/pickFolder";
 import { inOrder } from "../lib/sessionBoard";
+import { readableAccent } from "../lib/themes";
 import { useAgents } from "../store/useAgents";
 import { newId, useStore } from "../store/useStore";
 import type { AgentSession, Group } from "../types";
 import { ContextMenu, useContextMenu, type MenuEntry } from "./ContextMenu";
+import { GroupColorPicker } from "./GroupColorPicker";
 import {
   ChevronIcon,
   CopyIcon,
@@ -39,6 +42,7 @@ import {
   OpenAppIcon,
   PencilIcon,
   PlusIcon,
+  SessionsIcon,
 } from "./Icons";
 import {
   copyCommand,
@@ -66,6 +70,9 @@ const MIN_HEIGHT = 120;
  *
  * Kurallar (hangi oturum hangi grupta, hangi sırada) `lib/agentSessions.ts`te;
  * burada yalnızca çizim. Hiçbir AI aracı kullanılmamış makinede bölüm yok.
+ *
+ * Bütün projelerinkini açan simge başlıkta. İSTEK: "tüm sessionları göster
+ * iconu aslında sessions yazan yerin yanında olması gerekiyor."
  */
 export const AgentSessions = memo(function AgentSessions({ showGroup }: { showGroup: boolean }) {
   const groupId = useStore((s) => currentGroup(s.groups, s.activeGroupId)?.id);
@@ -97,8 +104,10 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
   const meta = useAgents((s) => s.meta);
   const runs = useAgents((s) => s.runs);
   const apps = useAgents((s) => s.apps);
-  const { changeMeta, open, openInApp, refresh, start } = useAgents.getState();
+  const { changeMeta, open, openInApp, refresh, remove, start } = useAgents.getState();
   const folders = useStore((s) => folderSignature(s.groups));
+  const themeId = useStore((s) => s.settings.appearance.theme);
+  const boardOpen = useStore((s) => s.ui.column === "sessions");
   const groupName = useStore((s) => {
     const group = s.groups.find((g) => g.id === groupId);
     return group ? groupLabel(group) : "";
@@ -108,6 +117,8 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
   const [listCount, setListCount] = useState(LIST_STEP);
   /** Adı değiştirilen satır (`RowId`) ya da session grubu (kimliği). */
   const [editing, setEditing] = useState<string | null>(null);
+  /** Rengi seçilen session grubu. */
+  const [colorFor, setColorFor] = useState<string | null>(null);
   const [dragKey, setDragKey] = useState<AgentKey | null>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);
   const menu = useContextMenu();
@@ -139,6 +150,8 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
   const { groups, ungrouped } = splitByGroup(list, sessionGroups, meta.members);
   // Grup birden çok projeye yayılıyorsa satırda projenin adı da yazıyor.
   const mixed = new Set(list.map((session) => session.rootKey)).size > 1;
+  const recentOpen = !meta.recentClosed.includes(groupId);
+  const looseOpen = !meta.looseClosed.includes(groupId);
 
   // ---------------------------------------------------------------- eylemler
 
@@ -209,6 +222,12 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
     { kind: "separator" },
     {
       kind: "check",
+      label: t("agents.showRecent"),
+      checked: meta.showRecent,
+      run: () => changeMeta((m) => ({ ...m, showRecent: !m.showRecent })),
+    },
+    {
+      kind: "check",
       label: t("agents.showApp"),
       checked: meta.showApp,
       run: () => changeMeta((m) => ({ ...m, showApp: !m.showApp })),
@@ -217,6 +236,7 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
 
   const groupMenu = (group: SessionGroup): MenuEntry[] => [
     { kind: "item", label: t("menu.rename"), run: () => setEditing(group.id) },
+    { kind: "item", label: t("group.changeColor"), run: () => setColorFor(group.id) },
     { kind: "separator" },
     { kind: "item", label: t("group.delete"), danger: true, run: () => void deleteGroup(group) },
   ];
@@ -233,6 +253,7 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
       openInApp: () => void openInApp(session),
       rename: () => setEditing(rowId),
       resetName: () => changeMeta((m) => renameSession(m, key, "")),
+      remove: () => void remove([session]),
       move: (id) => changeMeta((m) => putInGroup(m, key, id)),
       moveToNew: () => addGroup(key),
     });
@@ -292,6 +313,26 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
     );
   };
 
+  /** Katlanan bir bölmenin başlığı; satırın tamamı düğme. */
+  const partToggle = (
+    name: string,
+    isOpen: boolean,
+    toggle: () => void,
+    { count, color }: { count?: number; color?: string } = {},
+  ) => (
+    <button
+      type="button"
+      className="agents-toggle"
+      aria-expanded={isOpen}
+      style={{ ["--ink" as string]: readableAccent(color, themeId) }}
+      onClick={toggle}
+    >
+      <ChevronIcon open={isOpen} size={11} />
+      <span className="agents-group-name">{name}</span>
+      {count !== undefined && <span className="agents-count">{count}</span>}
+    </button>
+  );
+
   const more = (key: "agents.more" | "agents.less", run: () => void) => (
     <button type="button" className="agents-link" onClick={run}>
       {t(key)}
@@ -323,6 +364,16 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
           <ChevronIcon open={meta.open} size={12} />
           <span className="agents-title">{t("agents.heading")}</span>
           {showGroup && <span className="agents-project">{groupName}</span>}
+        </button>
+        <button
+          type="button"
+          className={boardOpen ? "icon-btn on" : "icon-btn"}
+          title={t("board.title")}
+          aria-label={t("board.title")}
+          aria-pressed={boardOpen}
+          onClick={() => useStore.getState().toggleColumn("sessions")}
+        >
+          <SessionsIcon size={13} />
         </button>
         <button
           type="button"
@@ -373,13 +424,18 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
 
       {meta.open && (
         <div className="agents-scroll" onDragEnd={endDrag}>
-          {recent.length > 0 && (
+          {meta.showRecent && recent.length > 0 && (
             <div className="agents-part">
-              <h3 className="agents-label">{t("agents.recent")}</h3>
-              {recent
-                .slice(0, recentCount)
-                .map((session) => row(session, "recent", lastRunAt(session, meta.links)))}
-              {recent.length > RECENT_COUNT && (
+              <div className="agents-group-head">
+                {partToggle(t("agents.recent"), recentOpen, () =>
+                  changeMeta((m) => togglePart(m, "recentClosed", groupId)),
+                )}
+              </div>
+              {recentOpen &&
+                recent
+                  .slice(0, recentCount)
+                  .map((session) => row(session, "recent", lastRunAt(session, meta.links)))}
+              {recentOpen && recent.length > RECENT_COUNT && (
                 <div className="agents-links">
                   {recentCount < recent.length &&
                     more("agents.more", () => setRecentCount(recentCount + RECENT_STEP))}
@@ -407,20 +463,15 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
                     }}
                   />
                 ) : (
-                  <button
-                    type="button"
-                    className="agents-toggle"
-                    aria-expanded={!group.collapsed}
-                    onClick={() =>
+                  partToggle(
+                    group.name,
+                    !group.collapsed,
+                    () =>
                       changeMeta((m) =>
                         updateSessionGroup(m, group.id, { collapsed: !group.collapsed }),
-                      )
-                    }
-                  >
-                    <ChevronIcon open={!group.collapsed} size={11} />
-                    <span className="agents-group-name">{group.name}</span>
-                    <span className="agents-count">{sessions.length}</span>
-                  </button>
+                      ),
+                    { count: sessions.length, color: group.color },
+                  )
                 )}
                 <button
                   type="button"
@@ -432,6 +483,17 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
                   ⋯
                 </button>
               </div>
+              {colorFor === group.id && (
+                <GroupColorPicker
+                  color={group.color ?? null}
+                  onChange={(color) =>
+                    changeMeta((m) =>
+                      updateSessionGroup(m, group.id, { color: color ?? undefined }),
+                    )
+                  }
+                  onClose={() => setColorFor(null)}
+                />
+              )}
               {!group.collapsed &&
                 (sessions.length > 0 ? (
                   sessions.map((session) => row(session, group.id, session.createdAt))
@@ -443,13 +505,19 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
 
           {ungrouped.length > 0 && (
             <div className="agents-part" {...dropTarget(null)}>
-              <h3 className="agents-label">
-                {t(groups.length > 0 ? "group.ungrouped" : "agents.all")}
-              </h3>
-              {ungrouped
-                .slice(0, listCount)
-                .map((session) => row(session, "all", session.createdAt))}
-              {listCount < ungrouped.length && (
+              <div className="agents-group-head">
+                {partToggle(
+                  t(groups.length > 0 ? "group.ungrouped" : "agents.all"),
+                  looseOpen,
+                  () => changeMeta((m) => togglePart(m, "looseClosed", groupId)),
+                  { count: ungrouped.length },
+                )}
+              </div>
+              {looseOpen &&
+                ungrouped
+                  .slice(0, listCount)
+                  .map((session) => row(session, "all", session.createdAt))}
+              {looseOpen && listCount < ungrouped.length && (
                 <div className="agents-links">
                   {more("agents.more", () => setListCount(listCount + LIST_STEP))}
                 </div>

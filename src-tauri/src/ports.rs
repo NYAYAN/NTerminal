@@ -1,0 +1,379 @@
+//! Dinlenen TCP portlari: "Portlar ve projeler" paneli.
+//!
+//! Yalnizca okuma; baska bir surece dokunan bir sey yok. Komut satirindan
+//! proje klasoru cikariliyor, kendisi arayuze GITMIYOR: icinde parola
+//! olabilir.
+
+use crate::projects;
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::net::IpAddr;
+use std::path::PathBuf;
+
+/// Bir surecin dinledigi port.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenPort {
+    pub port: u16,
+    /// Yalnizca bu bilgisayara bagli degil: agdan da ulasilabilir.
+    pub exposed: bool,
+    /// Okunamiyorsa 0.
+    pub pid: u32,
+    /// Surecin adi, `.exe`siz; okunamiyorsa bos.
+    pub process: String,
+    /// Portu acan sekme.
+    pub tab_id: Option<String>,
+    /// Surecin calistirdigi proje.
+    pub folder: Option<String>,
+    /// N-Terminal'in kendisi (MCP sunucusu).
+    pub own: bool,
+    /// Isletim sisteminin sureci.
+    pub system: bool,
+}
+
+/// Dinleyen bir soket.
+struct Listener {
+    ip: IpAddr,
+    port: u16,
+    pid: u32,
+}
+
+/// Surec hakkinda okunabilenler.
+#[derive(Default)]
+struct About {
+    name: String,
+    /// Calisan dosya ve komut satiri.
+    files: Vec<PathBuf>,
+    /// Calisma klasoru; Windows'ta bilinmiyor.
+    cwd: Option<PathBuf>,
+    tab_id: Option<String>,
+    system: bool,
+}
+
+/// `shells`: sekme ve kabugunun pid'i.
+pub fn list(shells: &[(String, u32)]) -> Vec<OpenPort> {
+    // Ayni sunucu IPv4 ve IPv6'da ayri iki soket.
+    let mut open = BTreeMap::<(u16, u32), bool>::new();
+    for Listener { ip, port, pid } in platform::listeners() {
+        *open.entry((port, pid)).or_default() |= !ip.to_canonical().is_loopback();
+    }
+    let pids: BTreeSet<u32> = open.keys().map(|(_, pid)| *pid).collect();
+    let about = platform::describe(&pids, shells);
+    let folders: HashMap<u32, String> = about
+        .iter()
+        .filter_map(|(pid, p)| Some((*pid, projects::of_process(&p.files, p.cwd.as_deref())?)))
+        .collect();
+    open.into_iter()
+        .map(|((port, pid), exposed)| {
+            let process = about.get(&pid);
+            OpenPort {
+                port,
+                exposed,
+                pid,
+                process: process.map(|p| p.name.clone()).unwrap_or_default(),
+                tab_id: process.and_then(|p| p.tab_id.clone()),
+                folder: folders.get(&pid).cloned(),
+                own: pid == std::process::id(),
+                // Sahibi okunamayan port baska bir kullanicinin, pratikte sistemin.
+                system: process.is_none_or(|p| p.system),
+            }
+        })
+        .collect()
+}
+
+#[cfg(windows)]
+mod platform {
+    use super::{About, Listener};
+    use crate::winproc;
+    use std::collections::{BTreeSet, HashMap};
+    use std::ffi::c_void;
+    use std::net::IpAddr;
+    use std::path::PathBuf;
+
+    const AF_INET: u32 = 2;
+    const AF_INET6: u32 = 23;
+    /// `TCP_TABLE_OWNER_PID_LISTENER`.
+    const LISTENERS: u32 = 3;
+    const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
+
+    #[link(name = "iphlpapi")]
+    unsafe extern "system" {
+        fn GetExtendedTcpTable(
+            table: *mut c_void,
+            size: *mut u32,
+            order: i32,
+            family: u32,
+            class: u32,
+            reserved: u32,
+        ) -> u32;
+    }
+
+    pub fn listeners() -> Vec<Listener> {
+        // Satirlar 4 baytlik alanlardan olusuyor (`MIB_TCPROW_OWNER_PID` 6,
+        // `MIB_TCP6ROW_OWNER_PID` 14 tane); adres ve port ag bayt sirasinda.
+        let port = |word: u32| u16::from_be(word as u16);
+        let v4 = table(AF_INET);
+        let v6 = table(AF_INET6);
+        let v4 = rows::<6>(&v4).map(|[_, ip, at, _, _, pid]| Listener {
+            ip: IpAddr::from(ip.to_ne_bytes()),
+            port: port(*at),
+            pid: *pid,
+        });
+        let v6 = rows::<14>(&v6).map(|row| {
+            let mut ip = [0; 16];
+            for (part, word) in ip.chunks_exact_mut(4).zip(row) {
+                part.copy_from_slice(&word.to_ne_bytes());
+            }
+            Listener { ip: IpAddr::from(ip), port: port(row[5]), pid: row[13] }
+        });
+        v4.chain(v6).collect()
+    }
+
+    /// Ilk alan satir sayisi, satirlar hemen arkasinda.
+    fn rows<const N: usize>(table: &[u32]) -> impl Iterator<Item = &[u32; N]> {
+        let (count, rest) = table.split_first().unwrap_or((&0, &[]));
+        rest.chunks_exact(N).take(*count as usize).filter_map(|row| row.try_into().ok())
+    }
+
+    fn table(family: u32) -> Vec<u32> {
+        let mut size = 16 * 1024;
+        // Boy sorulduktan sonra liste buyuyebiliyor.
+        for _ in 0..4 {
+            let mut words = vec![0u32; (size as usize).div_ceil(4)];
+            // SAFETY: tampon en az `size` bayt; cagri ondan fazlasini yazmiyor,
+            // yetmezse gereken boyu `size`a koyuyor.
+            let status = unsafe {
+                GetExtendedTcpTable(words.as_mut_ptr().cast(), &mut size, 0, family, LISTENERS, 0)
+            };
+            match status {
+                0 => return words,
+                ERROR_INSUFFICIENT_BUFFER => size += 1024,
+                _ => break,
+            }
+        }
+        Vec::new()
+    }
+
+    pub fn describe(pids: &BTreeSet<u32>, shells: &[(String, u32)]) -> HashMap<u32, About> {
+        let procs = winproc::snapshot();
+        let mut tabs = HashMap::new();
+        for (tab, shell) in shells {
+            let below = winproc::levels(&procs, *shell).into_iter().flatten().map(|p| p.0);
+            tabs.extend(below.chain([*shell]).map(|pid| (pid, tab)));
+        }
+        let windows = std::env::var_os("SystemRoot").map(PathBuf::from);
+        procs
+            .iter()
+            .filter(|(pid, _, _)| pids.contains(pid))
+            .map(|(pid, _, name)| {
+                let (exe, args) = winproc::details(*pid);
+                let name = name.strip_suffix(".exe").unwrap_or(name).to_string();
+                let system = match (&exe, &windows) {
+                    (Some(exe), Some(windows)) => exe.starts_with(windows),
+                    // Korunan sistem sureclerinin yolu okunamiyor.
+                    _ => SYSTEM.iter().any(|s| name.eq_ignore_ascii_case(s)),
+                };
+                let files = exe.into_iter().chain(args.into_iter().map(PathBuf::from)).collect();
+                let tab_id = tabs.get(pid).map(|tab| tab.to_string());
+                (*pid, About { name, files, cwd: None, tab_id, system })
+            })
+            .collect()
+    }
+
+    const SYSTEM: [&str; 6] = ["System", "svchost", "lsass", "services", "wininit", "spoolsv"];
+}
+
+#[cfg(unix)]
+mod platform {
+    use super::{About, Listener};
+    use crate::procs;
+    use std::collections::{BTreeSet, HashMap};
+    use std::path::PathBuf;
+
+    /// `lsof` macOS'un parcasi; cekirdegin soket tablosunu okuyan ortak yol
+    /// yok. Yalnizca kullanicinin kendi sureclerini gosteriyor.
+    #[cfg(target_os = "macos")]
+    pub fn listeners() -> Vec<Listener> {
+        std::process::Command::new("/usr/sbin/lsof")
+            .args(["-nP", "-iTCP", "-sTCP:LISTEN", "-Fn"])
+            .output()
+            // Okunamayan bir surec cikis kodunu 1 yapiyor; bulunanlar yine yazili.
+            .map(|out| super::parse_lsof(&String::from_utf8_lossy(&out.stdout)))
+            .unwrap_or_default()
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub fn listeners() -> Vec<Listener> {
+        let owners = socket_owners();
+        ["/proc/net/tcp", "/proc/net/tcp6"]
+            .iter()
+            .filter_map(|file| std::fs::read_to_string(file).ok())
+            .flat_map(|text| super::parse_proc_net(&text))
+            .map(|(ip, port, inode)| Listener {
+                ip,
+                port,
+                pid: owners.get(&inode).copied().unwrap_or(0),
+            })
+            .collect()
+    }
+
+    /// Soketin inode'u -> pid; baska kullanicinin sureci okunamiyor.
+    #[cfg(not(target_os = "macos"))]
+    fn socket_owners() -> HashMap<u64, u32> {
+        let mut owners = HashMap::new();
+        for entry in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+            let Some(pid) = entry.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else {
+                continue;
+            };
+            for fd in std::fs::read_dir(entry.path().join("fd")).into_iter().flatten().flatten() {
+                let link = std::fs::read_link(fd.path()).unwrap_or_default();
+                let inode = link
+                    .to_str()
+                    .and_then(|s| s.strip_prefix("socket:[")?.strip_suffix(']')?.parse().ok());
+                if let Some(inode) = inode {
+                    owners.insert(inode, pid);
+                }
+            }
+        }
+        owners
+    }
+
+    pub fn describe(pids: &BTreeSet<u32>, shells: &[(String, u32)]) -> HashMap<u32, About> {
+        let pids: Vec<u32> = pids.iter().copied().collect();
+        procs::lookup(&pids)
+            .into_iter()
+            .map(|proc| {
+                let args = procs::args(proc.pid);
+                let system = args.first().is_some_and(|exe| {
+                    ["/System/", "/usr/libexec/", "/usr/sbin/"].iter().any(|dir| exe.starts_with(dir))
+                });
+                // Sekmenin kabugu kendi oturumunun (setsid) lideri.
+                // SAFETY: `getsid` bellege dokunmuyor.
+                let session = unsafe { libc::getsid(proc.pid as libc::pid_t) };
+                let tab = shells.iter().find(|(_, shell)| i64::from(*shell) == i64::from(session));
+                let about = About {
+                    name: procs::shown_name(&proc),
+                    files: args.into_iter().map(PathBuf::from).collect(),
+                    cwd: procs::cwd(proc.pid),
+                    tab_id: tab.map(|(id, _)| id.clone()),
+                    system,
+                };
+                (proc.pid, about)
+            })
+            .collect()
+    }
+}
+
+/// `lsof -Fn`: `p<pid>`, ardindan her soket icin `n<adres>:<port>`.
+#[cfg(any(target_os = "macos", test))]
+fn parse_lsof(text: &str) -> Vec<Listener> {
+    let mut pid = 0;
+    let mut found = Vec::new();
+    for line in text.lines() {
+        if let Some(value) = line.strip_prefix('p') {
+            pid = value.parse().unwrap_or(0);
+        }
+        let Some((host, port)) = line.strip_prefix('n').and_then(|v| v.rsplit_once(':')) else {
+            continue;
+        };
+        let ip = match host {
+            "*" => Ok(IpAddr::from([0, 0, 0, 0])),
+            _ => host.trim_matches(['[', ']']).parse(),
+        };
+        if let (Ok(ip), Ok(port)) = (ip, port.parse()) {
+            found.push(Listener { ip, port, pid });
+        }
+    }
+    found
+}
+
+/// `/proc/net/tcp` ve `tcp6`: dinleyenlerin adresi, portu ve soketin inode'u.
+/// Adres dorder baytlik onaltilik parcalar, her biri makinenin bayt sirasinda.
+#[cfg(any(all(unix, not(target_os = "macos")), test))]
+fn parse_proc_net(text: &str) -> Vec<(IpAddr, u16, u64)> {
+    const LISTEN: &str = "0A";
+    text.lines()
+        .filter_map(|line| {
+            let cols: Vec<&str> = line.split_whitespace().collect();
+            let (ip, port) = cols.get(1)?.split_once(':')?;
+            if *cols.get(3)? != LISTEN {
+                return None;
+            }
+            let bytes: Vec<u8> = (0..ip.len() / 8)
+                .filter_map(|i| u32::from_str_radix(ip.get(i * 8..i * 8 + 8)?, 16).ok())
+                .flat_map(u32::to_ne_bytes)
+                .collect();
+            let ip = match bytes.len() {
+                4 => IpAddr::from(<[u8; 4]>::try_from(bytes).ok()?),
+                _ => IpAddr::from(<[u8; 16]>::try_from(bytes).ok()?),
+            };
+            Some((ip, u16::from_str_radix(port, 16).ok()?, cols.get(9)?.parse().ok()?))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    /// Bu surecin "kabugu": Windows'ta ebeveyni, Unix'te oturumunun lideri.
+    fn shell() -> u32 {
+        #[cfg(windows)]
+        {
+            let me = std::process::id();
+            crate::winproc::snapshot().iter().find(|p| p.0 == me).unwrap().1
+        }
+        #[cfg(unix)]
+        // SAFETY: `getsid` bellege dokunmuyor.
+        unsafe {
+            libc::getsid(0) as u32
+        }
+    }
+
+    #[test]
+    fn acilan_port_sahibi_ve_sekmesiyle_listeleniyor() {
+        let local = TcpListener::bind("127.0.0.1:0").unwrap();
+        let open = TcpListener::bind("0.0.0.0:0").unwrap();
+        let ports = [&local, &open].map(|l| l.local_addr().unwrap().port());
+        let found = list(&[("baska".into(), u32::MAX), ("t1".into(), shell())]);
+        let [local, open] = ports.map(|port| found.iter().find(|p| p.port == port).unwrap());
+        assert_eq!((local.exposed, open.exposed), (false, true));
+        for port in [local, open] {
+            assert_eq!(port.pid, std::process::id());
+            assert_eq!(port.tab_id.as_deref(), Some("t1"));
+            assert!(port.own && !port.system);
+            assert!(port.process.starts_with("nterminal_lib"), "{}", port.process);
+        }
+        // Test ikilisi `src-tauri/target/debug` altinda: projesi bu depo.
+        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let name = |path: &str| path.replace('\\', "/").to_lowercase();
+        assert_eq!(local.folder.as_deref().map(name), Some(name(&repo.to_string_lossy())));
+    }
+
+    #[test]
+    fn kapanan_port_listeden_dusuyor() {
+        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        assert!(!list(&[]).iter().any(|p| p.port == port));
+    }
+
+    #[test]
+    fn lsof_ciktisi() {
+        let text = "p812\nf11\nn*:7000\nf12\nn127.0.0.1:1453\np900\nf5\nn[::1]:5173\nf6\nnbozuk\n";
+        let found: Vec<_> =
+            parse_lsof(text).iter().map(|l| (l.pid, l.port, l.ip.is_loopback())).collect();
+        assert_eq!(found, [(812, 7000, false), (812, 1453, true), (900, 5173, true)]);
+    }
+
+    #[cfg(target_endian = "little")]
+    #[test]
+    fn proc_net_ciktisi() {
+        let text = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n\
+   0: 0100007F:0CEA 00000000:0000 0A 00000000:00000000 00:00000000 00000000   112        0 23405 1\n\
+   1: 0100007F:0CEA 0100007F:D6D8 01 00000000:00000000 00:00000000 00000000   112        0 23999 1\n\
+   2: 00000000000000000000000001000000:1F90 00000000000000000000000000000000:0000 0A 0:0 00:0 0 1000 0 51 1\n";
+        let found = parse_proc_net(text);
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        assert_eq!(found, [(ip("127.0.0.1"), 3306, 23405), (ip("::1"), 8080, 51)]);
+    }
+}

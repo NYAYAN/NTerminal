@@ -117,9 +117,7 @@ const meta = () => useAgents.getState().meta;
 function part(title: string): HTMLElement {
   const parts = [...document.querySelectorAll<HTMLElement>(".agents-part")];
   const found = parts.find((el) =>
-    [...el.querySelectorAll(".agents-label, .agents-group-name")].some(
-      (label) => label.textContent === title,
-    ),
+    [...el.querySelectorAll(".agents-group-name")].some((label) => label.textContent === title),
   );
   if (!found) throw new Error(`bölme yok: ${title}`);
   return found;
@@ -161,6 +159,7 @@ afterEach(() => {
   cleanup();
   useAgents.setState({ meta: emptyMeta(), scan: null, runs: {} });
   useStore.setState({ groups: [], activeGroupId: null });
+  useStore.getState().setUi({ column: "tabs" });
 });
 
 describe("yeri", () => {
@@ -233,6 +232,89 @@ describe("son çalıştırılanlar", () => {
     render(<AgentSessions showGroup={false} />);
     expect(screen.queryByRole("button", { name: "Daha fazla" })).toBe(null);
   });
+
+  /** İSTEK: "Son oturumlar için göster gizle de yapılmalı." */
+  it("menüden gizleniyor, geri geliyor; seçim bütün projelerde geçerli", () => {
+    seed(many(7));
+    render(<AgentSessions showGroup={false} />);
+    const secenek = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Sessions menüsü" }));
+      return menuItem("Son çalıştırılanları göster");
+    };
+    fireEvent.click(secenek());
+    expect(meta().showRecent).toBe(false);
+    for (const id of ["app", "web"]) {
+      act(() => useStore.setState({ activeGroupId: id }));
+      expect(document.body.textContent).not.toContain("Son çalıştırılanlar");
+    }
+    act(() => useStore.setState({ activeGroupId: "app" }));
+    expect(names(document)).toHaveLength(7);
+    fireEvent.click(secenek());
+    expect(names(part("Son çalıştırılanlar"))).toHaveLength(5);
+  });
+});
+
+/**
+ * İSTEK: "sessions kısmında son çalıştırılan ve gruplanmamış sekmeleri aç kapa
+ * yapabilmeliyim … aynı olduğu için göze fazla geliyor."
+ */
+describe("katlanan bölmeler", () => {
+  const web = { cwd: "/w/web", folderKey: "/w/web", root: "/w/web", rootKey: "/w/web" };
+  const baslik = (title: string) =>
+    within(part(title)).getByRole("button", { name: new RegExp(`^${title}`) });
+
+  it("ikisi de başlığından katlanıyor; yalnızca o projede, uzatma düğmeleriyle", () => {
+    seed([...many(7), session("w1", web), session("w2", web)]);
+    render(<AgentSessions showGroup={false} />);
+    for (const title of ["Son çalıştırılanlar", "Tüm sessionlar"]) {
+      expect(baslik(title).getAttribute("aria-expanded")).toBe("true");
+      fireEvent.click(baslik(title));
+      expect(baslik(title).getAttribute("aria-expanded")).toBe("false");
+      expect(names(part(title))).toEqual([]);
+    }
+    expect(screen.queryByRole("button", { name: "Daha fazla" })).toBe(null);
+    // Kapalıyken içinde ne kadar olduğu başlıkta.
+    expect(baslik("Tüm sessionlar").textContent).toBe("Tüm sessionlar7");
+
+    act(() => useStore.setState({ activeGroupId: "web" }));
+    expect(names(part("Tüm sessionlar"))).toHaveLength(2);
+    act(() => useStore.setState({ activeGroupId: "app" }));
+    fireEvent.click(baslik("Tüm sessionlar"));
+    expect(names(part("Tüm sessionlar"))).toHaveLength(7);
+    expect(names(part("Son çalıştırılanlar"))).toEqual([]);
+  });
+
+  it("katlanmış gruplanmamışlara bırakılan session gruptan çıkıyor", () => {
+    seed(many(2), {
+      groups: { app: [{ id: "g1", name: "Ödeme", collapsed: false }] },
+      members: { "claude:s1": "g1" },
+      looseClosed: ["app"],
+    });
+    render(<AgentSessions showGroup={false} />);
+    const dataTransfer = { setData: () => {}, effectAllowed: "" };
+    fireEvent.dragStart(rowOf(part("Ödeme"), "Başlık s1"), { dataTransfer });
+    fireEvent.drop(part("Gruplanmamış"), { dataTransfer });
+    expect(meta().members).toEqual({});
+    expect(baslik("Gruplanmamış").textContent).toBe("Gruplanmamış2");
+  });
+});
+
+/**
+ * İSTEK: "tüm sessionları göster iconu aslında sessions yazan yerin yanında
+ * olması gerekiyor."
+ */
+it("'Tüm sessionlar' başlıktaki simgeden, bölüm kapalıyken de", () => {
+  seed(many(1), { open: false });
+  render(<AgentSessions showGroup={false} />);
+  const simge = screen.getByRole("button", { name: "Tüm sessionlar" });
+  expect(simge.closest(".agents-head")).not.toBe(null);
+  const column = () => useStore.getState().ui.column;
+  fireEvent.click(simge);
+  expect(column()).toBe("sessions");
+  expect(simge.getAttribute("aria-pressed")).toBe("true");
+  expect(meta().open, "bölümü de açtı").toBe(false);
+  fireEvent.click(simge);
+  expect(column()).toBe("tabs");
 });
 
 describe("proje ve araç", () => {
@@ -416,7 +498,25 @@ describe("gruplar", () => {
     seed(many(1), { groups: { app: [grup("g1", "Ödeme"), grup("g2", "Giriş")] }, groupOrder: ["g2"] });
     render(<AgentSessions showGroup={false} />);
     const shown = [...document.querySelectorAll(".agents-group-name")].map((el) => el.textContent);
-    expect(shown.slice(0, 2)).toEqual(["Giriş", "Ödeme"]);
+    expect(shown.slice(0, 3)).toEqual(["Son çalıştırılanlar", "Giriş", "Ödeme"]);
+  });
+
+  /** İSTEK: "grupları renklendirmeler yapabilmeliyiz." */
+  it("rengi menüden; seçici açık kalıyor, renk başlıkta", () => {
+    seed(many(1), { groups: { app: [grup("g1", "Ödeme")] } });
+    render(<AgentSessions showGroup={false} />);
+    const ink = () =>
+      part("Ödeme").querySelector<HTMLElement>(".agents-toggle")!.style.getPropertyValue("--ink");
+    expect(ink()).toBe("");
+    fireEvent.contextMenu(part("Ödeme").querySelector(".agents-group-head")!);
+    fireEvent.click(menuItem("Rengi değiştir"));
+    fireEvent.click(within(part("Ödeme")).getByTitle("#3fb950"));
+    expect(meta().groups.app[0].color).toBe("#3fb950");
+    expect(ink()).toMatch(/^#[0-9a-f]{6}$/);
+    fireEvent.click(within(part("Ödeme")).getByTitle("Rengi kaldır"));
+    expect(ink()).toBe("");
+    fireEvent.click(within(part("Ödeme")).getByTitle("Kapat"));
+    expect(document.querySelector(".color-picker")).toBe(null);
   });
 
   it("bir grubun session grupları ötekinde görünmüyor", () => {
@@ -509,6 +609,21 @@ describe("satır", () => {
       ["agent-dot", null],
       ["agent-dot there", "Claude uygulamasında açık"],
     ]);
+  });
+
+  /** İSTEK: "sessionları silebilmeliyim." */
+  it("sağ tıktan siliniyor; açık olanda seçenek kapalı", () => {
+    const remove = vi.fn(async () => []);
+    const real = useAgents.getState().remove;
+    useAgents.setState({ remove });
+    seed([session("s1"), session("s2", { open: "elsewhere" })]);
+    render(<AgentSessions showGroup={false} />);
+    fireEvent.contextMenu(rowOf(part("Tüm sessionlar"), "Başlık s1"));
+    fireEvent.click(menuItem("Sessionı sil"));
+    expect(remove).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ id: "s1" })]);
+    fireEvent.contextMenu(rowOf(part("Tüm sessionlar"), "Başlık s2"));
+    expect((menuItem("Sessionı sil (açık)") as HTMLButtonElement).disabled).toBe(true);
+    useAgents.setState({ remove: real });
   });
 
   it("başlıksız session boş satır olmuyor", () => {

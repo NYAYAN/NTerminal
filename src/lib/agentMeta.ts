@@ -32,6 +32,20 @@ export interface AgentMeta {
    * dosyadaki `false` kişinin seçimi değildi.
    */
   open: boolean;
+  /**
+   * Bölümde "Son çalıştırılanlar" gösterilsin mi. İSTEK: "Son oturumlar için
+   * göster gizle de yapılmalı."
+   */
+  showRecent: boolean;
+  /**
+   * "Son çalıştırılanlar"ı ve gruplanmamışları daraltılmış N-Terminal grupları.
+   * Session gruplarındaki gibi projeye özel: beş session'ı olan projede iki
+   * liste aynı ("göze fazla geliyor"), kalabalık olanda değil.
+   */
+  recentClosed: string[];
+  looseClosed: string[];
+  /** "Portlar ve projeler" panelinde daraltılmış bölümler. */
+  portsClosed: string[];
   /** Sürüklenerek seçilmiş yükseklik (px); null: sekmelerden kalan yerin tamamı. */
   height: number | null;
   /** Masaüstü uygulamasının ve IDE'nin oturumları da gösterilsin mi. */
@@ -50,7 +64,8 @@ export interface AgentMeta {
 
 export interface BoardPrefs {
   width: number;
-  /** "Son çalıştırılanlar" açık mı; klasöre göre toplansın mı. */
+  /** "Son çalıştırılanlar" gösteriliyor mu, açık mı; klasöre göre toplansın mı. */
+  showRecent: boolean;
   recent: boolean;
   grouped: boolean;
   onlyFavorites: boolean;
@@ -70,6 +85,7 @@ export interface BoardFolder {
   /** "Grupsuz" bölümü daraltılmış. */
   looseClosed?: boolean;
   name?: string;
+  color?: string;
   /** İçinde durduğu ana grup. */
   main?: string;
 }
@@ -78,6 +94,7 @@ export interface MainGroup {
   id: string;
   name: string;
   collapsed: boolean;
+  color?: string;
 }
 
 export const BOARD_WIDTH = { min: 260, max: 480, initial: 340 };
@@ -91,6 +108,7 @@ export interface SessionGroup {
   id: string;
   name: string;
   collapsed: boolean;
+  color?: string;
   /** "Tüm sessionlar"da hangi klasörde açıldı: içi boşken de orada görünsün. */
   folder?: string;
 }
@@ -105,10 +123,15 @@ export function emptyMeta(): AgentMeta {
     tools: {},
     folders: {},
     open: false,
+    showRecent: true,
+    recentClosed: [],
+    looseClosed: [],
+    portsClosed: ["system"],
     height: null,
     showApp: false,
     board: {
       width: BOARD_WIDTH.initial,
+      showRecent: true,
       recent: true,
       grouped: false,
       onlyFavorites: false,
@@ -151,11 +174,16 @@ export function sanitizeMeta(raw: unknown): AgentMeta {
             id: String(g.id),
             name: String(g.name),
             collapsed: g.collapsed === true,
+            ...colorOf(g),
             ...(typeof g.folder === "string" ? { folder: g.folder } : {}),
           }))
       : null,
   );
   meta.open = raw.open === true;
+  meta.showRecent = raw.showRecent !== false;
+  meta.recentClosed = strings(raw.recentClosed);
+  meta.looseClosed = strings(raw.looseClosed);
+  if (Array.isArray(raw.portsClosed)) meta.portsClosed = strings(raw.portsClosed);
   meta.height = typeof raw.height === "number" && raw.height > 0 ? raw.height : null;
   meta.showApp = raw.showApp === true;
   if (isRecord(raw.board)) {
@@ -165,6 +193,7 @@ export function sanitizeMeta(raw: unknown): AgentMeta {
         typeof board.width === "number"
           ? Math.min(BOARD_WIDTH.max, Math.max(BOARD_WIDTH.min, board.width))
           : BOARD_WIDTH.initial,
+      showRecent: board.showRecent !== false,
       recent: board.recent !== false,
       grouped: board.grouped === true,
       onlyFavorites: board.onlyFavorites === true,
@@ -180,7 +209,12 @@ export function sanitizeMeta(raw: unknown): AgentMeta {
     meta.mainGroups = raw.mainGroups
       .filter(isRecord)
       .filter((g) => typeof g.id === "string" && typeof g.name === "string")
-      .map((g) => ({ id: String(g.id), name: String(g.name), collapsed: g.collapsed === true }));
+      .map((g) => ({
+        id: String(g.id),
+        name: String(g.name),
+        collapsed: g.collapsed === true,
+        ...colorOf(g),
+      }));
   }
   meta.boardOrder = strings(raw.boardOrder);
   meta.groupOrder = strings(raw.groupOrder);
@@ -194,7 +228,12 @@ function cleanFolder(raw: Record<string, unknown> | BoardFolder): BoardFolder {
   }
   if (typeof raw.name === "string" && raw.name.trim()) out.name = raw.name.trim();
   if (typeof raw.main === "string" && raw.main) out.main = raw.main;
-  return out;
+  return { ...out, ...colorOf(raw) };
+}
+
+/** Renk stile yazılıyor: yalnızca `#rrggbb`. */
+function colorOf({ color }: { color?: unknown }): { color?: string } {
+  return typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? { color } : {};
 }
 
 function strings(raw: unknown): string[] {
@@ -237,6 +276,19 @@ export function renameSession(meta: AgentMeta, key: AgentKey, name: string): Age
   };
 }
 
+/** Silinen oturumların adını, bağını ve grup üyeliğini unutur. */
+export function forgetSessions(meta: AgentMeta, keys: readonly AgentKey[]): AgentMeta {
+  return keys.reduce(
+    (m, key) => ({
+      ...m,
+      names: without(m.names, key),
+      links: without(m.links, key),
+      members: without(m.members, key),
+    }),
+    meta,
+  );
+}
+
 /** Oturum bir sekmede çalıştırıldı: o sekmenin grubuna bağlanıyor. */
 export function linkSession(
   meta: AgentMeta,
@@ -266,6 +318,19 @@ export function setFolder(meta: AgentMeta, group: string, path: string | null): 
   return {
     ...meta,
     folders: path ? { ...meta.folders, [group]: path } : without(meta.folders, group),
+  };
+}
+
+/** Bölümü daraltır, daraltılmışsa açar; `id` N-Terminal grubu ya da portların bölümü. */
+export function togglePart(
+  meta: AgentMeta,
+  part: "recentClosed" | "looseClosed" | "portsClosed",
+  id: string,
+): AgentMeta {
+  const closed = meta[part];
+  return {
+    ...meta,
+    [part]: closed.includes(id) ? closed.filter((other) => other !== id) : [...closed, id],
   };
 }
 

@@ -844,6 +844,129 @@ fn uygulamada_kimligi_degismis_oturum_yeni_kimligiyle_aciliyor() {
 
 // ------------------------------------------------------ kullanicinin duzeni
 
+// ------------------------------------------------------------------ silme
+
+/// Cop yerine siliyor: test sistemin copunu doldurmasin.
+fn sil(files: &[PathBuf]) -> Result<()> {
+    for path in files {
+        if path.is_dir() {
+            std::fs::remove_dir_all(path)?;
+        } else {
+            std::fs::remove_file(path)?;
+        }
+    }
+    Ok(())
+}
+
+fn istek(tool: Tool, id: &str) -> SessionRef {
+    SessionRef { tool, id: id.into() }
+}
+
+#[test]
+fn silinen_oturumun_butun_kaydi_gidiyor_otekiler_kaliyor() {
+    let d = Dir::new("sil");
+    let satir = user("x", "2026-10-11T08:00:00Z");
+    // Claude: ayni oturum iki klasorde, birinin yaninda alt ajanlarinin klasoru.
+    claude_file(&d, A, std::slice::from_ref(&satir));
+    claude_file(&d, B, std::slice::from_ref(&satir));
+    let tasinmis = d.lines(&format!("claude/projects/-w-tasindi/{A}.jsonl"), std::slice::from_ref(&satir));
+    let alt = d.lines(&format!("claude/projects/-w-proje/{A}/subagents/agent-1.jsonl"), &[satir]);
+    let codex = d.lines(&codex_path(A), &[codex_meta(A, json!("cli")), codex_user("x")]);
+    d.write("gemini/tmp/proje/.project_root", "/w/proje\n");
+    let gemini = d.lines("gemini/tmp/proje/chats/session-2026-11-03T09-00-11111111.jsonl", &gemini_rows(A));
+    let grok = d.write(&format!("grok/sessions/p/{A}/summary.json"), &grok_summary().to_string());
+    let qwen = d.lines(&format!("qwen/projects/-w-proje/chats/{A}.jsonl"), &[
+        json!({"sessionId": A, "timestamp": "2026-11-05T07:00:00.000Z", "type": "user", "cwd": "/w/proje",
+               "message": {"role": "user", "parts": [{"text": "x"}]}}),
+    ]);
+    assert_eq!(all(&d.roots()).len(), 6);
+
+    let hepsi: Vec<_> = Tool::ALL.into_iter().map(|tool| istek(tool, A)).collect();
+    assert_eq!(delete(&d.roots(), &hepsi, sil), hepsi);
+    let kalan: Vec<_> = all(&d.roots()).into_iter().map(|s| istek(s.tool, &s.id)).collect();
+    assert_eq!(kalan, [istek(Tool::Claude, B)]);
+    // Grok'ta oturum klasorun kendisi.
+    for path in [&tasinmis, &alt, &codex, &gemini, grok.parent().unwrap(), &qwen] {
+        assert!(!path.exists(), "{}", path.display());
+    }
+}
+
+#[test]
+fn listede_olmayan_ve_tasinamayan_oturum_silinmis_sayilmiyor() {
+    let d = Dir::new("silinmez");
+    claude_file(&d, A, &[user("x", "2026-10-11T08:00:00Z")]);
+    let ajan = d.lines("claude/projects/-w-proje/agent-1.jsonl", &[user("x", "2026-10-11T08:00:00Z")]);
+    let disari = d.write("claude/onemli.jsonl", "x");
+    for (tool, id) in [
+        (Tool::Claude, "agent-1"),
+        (Tool::Claude, "../../onemli"),
+        (Tool::Claude, "..\\..\\onemli"),
+        (Tool::Claude, ""),
+        (Tool::Claude, C),
+        (Tool::Codex, A),
+    ] {
+        assert_eq!(delete(&d.roots(), &[istek(tool, id)], sil), [], "{id:?}");
+    }
+    assert!(ajan.exists() && disari.exists());
+    assert_eq!(delete(&d.roots(), &[istek(Tool::Claude, A)], |_| anyhow::bail!("kilitli")), []);
+    assert_eq!(all(&d.roots()).len(), 1);
+}
+
+/// Hepsi tek islemde gidiyor; biri takilinca otekiler yine siliniyor.
+#[test]
+fn takilan_oturum_otekilerin_silinmesini_durdurmuyor() {
+    let d = Dir::new("takilan");
+    for id in [A, B, C] {
+        claude_file(&d, id, &[user("x", "2026-10-11T08:00:00Z")]);
+    }
+    let islemler = std::cell::RefCell::new(Vec::new());
+    let kilitli = |files: &[PathBuf]| {
+        islemler.borrow_mut().push(files.len());
+        anyhow::ensure!(!files.iter().any(|f| stem(f) == Some(B)), "kilitli");
+        sil(files)
+    };
+    assert_eq!(delete(&d.roots(), &[istek(Tool::Claude, A), istek(Tool::Claude, C)], kilitli).len(), 2);
+    assert_eq!(*islemler.borrow(), [2]);
+
+    claude_file(&d, A, &[user("x", "2026-10-11T08:00:00Z")]);
+    let ikisi = [istek(Tool::Claude, B), istek(Tool::Claude, A)];
+    assert_eq!(delete(&d.roots(), &ikisi, kilitli), [istek(Tool::Claude, A)]);
+    assert_eq!(all(&d.roots()).len(), 1);
+}
+
+/// Windows'un copu, icinde uzun yol olan klasoru almiyor (bkz. `fits_trash`).
+#[cfg(windows)]
+#[test]
+fn cope_sigmayan_klasor_yerinde_kaliyor_oturum_siliniyor() {
+    let d = Dir::new("uzun");
+    claude_file(&d, A, &[user("x", "2026-10-11T08:00:00Z")]);
+    let kisa = d.lines(&format!("claude/projects/-w-proje/{A}/tool-results/a.txt"), &[]);
+    let roots = d.roots();
+    let istenen = [istek(Tool::Claude, A)];
+    assert_eq!(session_files(&roots, &istenen)[&(Tool::Claude, A.into())].len(), 2);
+
+    let uzun = d.lines(&format!("claude/projects/-w-proje/{A}/{}/a.jsonl", "u".repeat(200)), &[]);
+    assert!(uzun.as_os_str().len() >= 260);
+    assert_eq!(delete(&roots, &istenen, sil), istenen);
+    assert!(kisa.exists() && uzun.exists());
+    assert!(all(&roots).is_empty());
+}
+
+/// Windows surecin baslangicini bilmiyor ve bu surecin adi `claude` degil
+/// (bkz. `belongs`): orada kayit acik sayilmiyor.
+#[cfg(unix)]
+#[test]
+fn acik_oturum_silinmiyor() {
+    let d = Dir::new("acik-sil");
+    claude_file(&d, A, &[user("x", "2026-10-11T08:00:00Z")]);
+    let pid = std::process::id();
+    let kayit = json!({"pid": pid, "sessionId": A, "startedAt": crate::store::now_ms(), "entrypoint": "cli"});
+    let acik = d.write(&format!("claude/sessions/{pid}.json"), &kayit.to_string());
+    assert_eq!(delete(&d.roots(), &[istek(Tool::Claude, A)], sil), []);
+    std::fs::remove_file(acik).unwrap();
+    assert_eq!(delete(&d.roots(), &[istek(Tool::Claude, A)], sil).len(), 1);
+}
+
 #[test]
 fn duzen_saklaniyor_ve_bozuk_dosya_yedekleniyor() {
     let d = Dir::new("duzen");

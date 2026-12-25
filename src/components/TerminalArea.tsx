@@ -3,9 +3,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/ipc";
 import { tSplit, useT } from "../lib/i18n";
 import { prettyCombo } from "../lib/keys";
-import { isClaudeCommand, resolveProfile, shellBadge, tabLabel } from "../lib/labels";
+import { resolveProfile, runsClaude, shellBadge, tabLabel } from "../lib/labels";
 import { normalizeViewMode, paneGrid, visibleTabIds } from "../lib/panes";
 import { canCloseTab, isLocked } from "../lib/tabs";
+import { useAgents } from "../store/useAgents";
 import { sessions, useStore } from "../store/useStore";
 import { TerminalBlocks } from "./TerminalBlocks";
 import type { TerminalSession } from "../terminal/TerminalSession";
@@ -106,6 +107,7 @@ export function TerminalArea() {
   const activeGroupId = useStore((s) => s.activeGroupId);
   const exited = useStore((s) => s.exited);
   const running = useStore((s) => s.running);
+  const runs = useAgents((s) => s.runs);
   const profiles = useStore((s) => s.settings.profiles);
   const defaultProfileId = useStore((s) => s.settings.defaultProfileId);
   const showBadge = useStore((s) => s.settings.appearance.showShellBadge);
@@ -344,7 +346,7 @@ export function TerminalArea() {
             {tab && (
               <div className="pane-head">
                 {/* Rozet ayarından bağımsız; gerekçe GroupSidebar'da. */}
-                {running[tabId] && isClaudeCommand(tab.lastCommand) ? (
+                {runsClaude(tab, running[tabId], runs[tabId]) ? (
                   <span className="pane-badge claude" title={t("tab.claudeRunningTitle")}>
                     <ClaudeIcon />
                   </span>

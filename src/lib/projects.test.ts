@@ -1,0 +1,257 @@
+import { describe, expect, it } from "vitest";
+
+import type { Group, OpenPort, TabState } from "../types";
+import {
+  buildPorts,
+  commandRole,
+  filterPorts,
+  projectFolders,
+  withGroups,
+  type FoundProject,
+} from "./projects";
+
+describe("komutun işi", () => {
+  const roles = (commands: string[]) => commands.map(commandRole);
+
+  it("başlatanlar", () => {
+    for (const command of [
+      "npm start",
+      "npm run start:dev -- --port 4201",
+      "npm --prefix web run dev",
+      "yarn dev",
+      "pnpm run serve",
+      "ng serve --configuration test",
+      "npx ng serve",
+      "vite",
+      "vite --port 5273",
+      "dotnet run",
+      "dotnet watch run",
+      "cargo run --release",
+      "npm run tauri dev",
+      "cargo tauri dev",
+      "docker compose -f test.yml up -d",
+      "docker-compose up",
+      "python manage.py runserver 0.0.0.0:8000",
+      "python -m uvicorn app:app",
+      "NODE_ENV=test npm start",
+      ".\\gradlew.bat bootRun",
+      "C:\\nvm\\npm.cmd start",
+      "cd web; npm run dev",
+    ]) {
+      expect(commandRole(command), command).toBe("start");
+    }
+  });
+
+  it("derleyenler", () => {
+    for (const command of [
+      "npm run build",
+      "npm run build:prod",
+      "npm run build -- --configuration test",
+      "npm run bundle",
+      "ng build",
+      "vite build",
+      "dotnet build",
+      "dotnet publish -c Release -p:EnvironmentName=TEST -o ../../../../Publish/Test",
+      "cargo build --release",
+      "docker compose build",
+      "npm run lint && npm run build",
+    ]) {
+      expect(commandRole(command), command).toBe("build");
+    }
+  });
+
+  it("ikisi de olmayanlar: paketi yayımlamak derleme değil", () => {
+    const commands = ["npm publish", "yarn publish", "cargo publish", "npm install dev", "npm test"];
+    const others = ["git status", "claude", "", "dotnet test", "cargo test", "docker compose down"];
+    expect(roles([...commands, ...others])).toEqual([...commands, ...others].map(() => null));
+    expect(commandRole(null)).toBe(null);
+  });
+});
+
+function tab(id: string, cwd: string, lastCommand: string | null = null): TabState {
+  return {
+    id,
+    title: id,
+    customTitle: null,
+    profileId: "p",
+    cwd,
+    createdAt: 0,
+    lastActiveAt: 0,
+    hasScrollback: false,
+    lastCommand,
+    locked: false,
+  };
+}
+
+function group(id: string, defaultCwd: string | null, tabs: TabState[]): Group {
+  return {
+    id,
+    name: id,
+    color: null,
+    icon: null,
+    collapsed: false,
+    ungrouped: false,
+    favorite: false,
+    defaultProfileId: null,
+    defaultCwd,
+    env: {},
+    activeTabId: null,
+    tabs,
+  };
+}
+
+function port(number: number, patch: Partial<OpenPort> = {}): OpenPort {
+  return {
+    port: number,
+    exposed: false,
+    pid: number,
+    process: "node",
+    tabId: null,
+    folder: null,
+    own: false,
+    system: false,
+    ...patch,
+  };
+}
+
+const API = "C:\\is\\Api";
+const WEB = "C:\\is\\Web";
+const found = (path: string, groupIds: string[], commands: string[]): FoundProject => ({
+  path,
+  groupIds,
+  commands,
+});
+
+describe("panel", () => {
+  const base = {
+    ports: [] as OpenPort[],
+    projects: [
+      found(WEB, ["a"], ["npm run start", "npm run build", "npm run lint", "npm install"]),
+      found(API, ["a", "b"], ["dotnet run", "dotnet watch", "dotnet build"]),
+    ],
+    groups: [
+      group("a", null, [tab("web", WEB, "ng serve"), tab("alt", `${WEB}\\src`)]),
+      group("b", null, [tab("api", "c:/is/api/", "dotnet build")]),
+    ],
+    activeGroupId: "a",
+    running: {} as Record<string, boolean>,
+    history: [] as { command: string; cwd: string | null }[],
+  };
+
+  it("sekmede açılan portlar üstte, projesiyle; projesi aşağıda bir daha yazmıyor", () => {
+    const view = buildPorts({
+      ...base,
+      running: { web: true },
+      ports: [port(1453, { tabId: "web" }), port(5432, { process: "postgres" }), port(9229, { tabId: "web" })],
+    });
+    expect(view.servers).toHaveLength(1);
+    const [row] = view.servers;
+    expect(row).toMatchObject({ tabId: "web", name: "Web", command: "ng serve", running: true });
+    expect(row.ports.map((p) => p.port)).toEqual([1453, 9229]);
+    expect(row.project?.serving).toEqual({ tabId: "web", command: "ng serve" });
+    expect(view.projects.map((p) => p.name)).toEqual(["Api"]);
+    expect(view.computer.map((p) => p.name)).toEqual(["postgres"]);
+  });
+
+  it("portu olmayan çalışan komut projenin satırında", () => {
+    const view = buildPorts({ ...base, running: { web: true, api: true } });
+    expect(view.projects.map((p) => [p.name, p.serving?.tabId, p.building?.tabId])).toEqual([
+      ["Web", "web", undefined],
+      // Yol kabuğun yazdığı biçimde: harf büyüklüğü ve ayırıcı farklı.
+      ["Api", undefined, "api"],
+    ]);
+  });
+
+  it("alt klasördeki sekme de projenin; portu sürecin klasörü belirliyor", () => {
+    const view = buildPorts({
+      ...base,
+      ports: [port(1, { tabId: "alt" }), port(2, { tabId: "web", folder: API })],
+    });
+    expect(view.servers.map((row) => [row.name, row.project?.path])).toEqual([
+      ["Web", WEB],
+      ["Api", API],
+    ]);
+  });
+
+  it("etkin grubun projeleri üstte; iki gruptaki proje bir kez, etkin olanın", () => {
+    const names = (activeGroupId: string) =>
+      buildPorts({ ...base, activeGroupId }).projects.map((p) => `${p.name}/${p.group.id}`);
+    expect(names("a")).toEqual(["Web/a", "Api/a"]);
+    expect(names("b")).toEqual(["Api/b", "Web/a"]);
+  });
+
+  it("klasörde kullanılmış komut dosyadakinin önünde, aynısı bir kez", () => {
+    const [web] = buildPorts({
+      ...base,
+      history: [
+        { command: "npm run build -- --configuration test", cwd: WEB },
+        { command: "ng serve", cwd: "c:/is/web" },
+        { command: "ng serve --port 9", cwd: API },
+        { command: "ng serve", cwd: WEB },
+        { command: "npm run build", cwd: WEB },
+      ],
+    }).projects;
+    expect(web.starts).toEqual(["ng serve", "npm run start"]);
+    expect(web.builds).toEqual(["npm run build -- --configuration test", "npm run build"]);
+    expect(web.others).toEqual(["npm run lint", "npm install"]);
+  });
+
+  it("dışarıda çalışan proje: bilgisayarda projenin adıyla, projede portuyla", () => {
+    const view = buildPorts({
+      ...base,
+      ports: [port(1452, { process: "Api", folder: API }), port(1455, { folder: WEB })],
+    });
+    expect(view.computer.map((p) => [p.name, p.detail])).toEqual([["Api", ""], ["Web", "node"]]);
+    expect(view.projects.map((p) => p.outside)).toEqual([[1455], [1452]]);
+  });
+
+  it("programın portları tek satırda, sistemin süreçleri adıyla; kapanmış sekmeninki dışarıda", () => {
+    const system = { process: "svchost", system: true };
+    const view = buildPorts({
+      ...base,
+      ports: [
+        port(135, { ...system, pid: 1 }),
+        port(5040, { ...system, pid: 2 }),
+        port(6160, { process: "Veeam", pid: 7 }),
+        port(6162, { process: "Veeam", pid: 7 }),
+        port(3000, { tabId: "yok" }),
+        port(5500, { process: "nterminal", own: true }),
+      ],
+    });
+    const rows = (list: { name: string; ports: OpenPort[] }[]) =>
+      list.map((row) => [row.name, ...row.ports.map((p) => p.port)]);
+    expect(rows(view.system)).toEqual([["svchost", 135, 5040]]);
+    expect(rows(view.computer)).toEqual([["Veeam", 6160, 6162], ["node", 3000]]);
+    expect(rows(view.servers)).toEqual([["", 5500]]);
+  });
+
+  it("arama porta, ada, gruba ve klasöre bakıyor", () => {
+    const view = buildPorts({
+      ...base,
+      ports: [port(1453, { tabId: "web" }), port(5432, { process: "postgres" })],
+    });
+    const hits = (query: string) => {
+      const { servers, projects, computer } = filterPorts(view, query);
+      return [...servers, ...projects, ...computer].map((row) => row.name);
+    };
+    expect(hits(":1453")).toEqual(["Web"]);
+    expect(hits("543")).toEqual(["postgres"]);
+    expect(hits("is\\api")).toEqual(["Api"]);
+    expect(hits("ng serve")).toEqual(["Web"]);
+    expect(hits(" ")).toHaveLength(3);
+  });
+});
+
+it("klasörler gruplarıyla bir kez; ana klasörün altına da bakılıyor", () => {
+  const groups = [
+    group("a", "C:\\is", [tab("1", "C:\\is"), tab("2", WEB)]),
+    group("b", null, [tab("3", "c:/is/web")]),
+  ];
+  const folders = projectFolders(groups);
+  expect(folders).toEqual([
+    { path: "C:\\is", deep: true, groupIds: ["a"] },
+    { path: WEB, deep: false, groupIds: ["a", "b"] },
+  ]);
+  const project = { path: WEB, commands: [], sources: [0, 1] };
+  expect(withGroups([project], folders)[0].groupIds).toEqual(["a", "b"]);
+});

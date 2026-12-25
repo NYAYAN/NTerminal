@@ -142,31 +142,42 @@ afterEach(() => {
   useStore.setState({ groups: [], activeGroupId: null, settings: store.settings, ui: store.ui });
 });
 
-describe("ray düğmesi", () => {
-  const rail = () => {
-    const { container } = render(<GroupRail />);
-    return [...container.querySelectorAll<HTMLElement>(".grail-tools button")];
-  };
-  const opened = () => useStore.getState().ui.sessionsOpen;
+describe("açmak ve kapatmak", () => {
+  const column = () => useStore.getState().ui.column;
+  const opened = () => act(() => useStore.getState().setUi({ column: "sessions" }));
 
-  it("komut geçmişinin hemen üstünde, açıp kapatıyor", () => {
-    const [sessions, history] = rail();
-    expect(sessions.getAttribute("aria-label")).toBe("Tüm sessionlar");
-    expect(history.getAttribute("aria-label")).toMatch(/geçmiş/i);
-    fireEvent.click(sessions);
-    expect(opened()).toBe(true);
-    expect(sessions.getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(sessions);
-    expect(opened()).toBe(false);
+  it("raydaki simge yalnızca sekme listesi kapalıyken: açıkken yeri Sessions başlığı", () => {
+    render(<GroupRail />);
+    const icon = () => screen.queryByRole("button", { name: "Tüm sessionlar" });
+    expect(icon()).toBe(null);
+    const { settings } = useStore.getState();
+    act(() =>
+      useStore.setState({
+        settings: { ...settings, appearance: { ...settings.appearance, sidebarCollapsed: true } },
+      }),
+    );
+    fireEvent.click(icon()!);
+    expect(column()).toBe("sessions");
+    expect(icon()!.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(icon()!);
+    expect(column()).toBe("tabs");
   });
 
   it("gruba basmak sekmelere döndürüyor, etkin gruba basmak da", () => {
-    rail();
+    render(<GroupRail />);
     for (const at of [0, 0]) {
-      act(() => useStore.getState().setUi({ sessionsOpen: true }));
+      opened();
       fireEvent.click(document.querySelectorAll(".grail-item")[at]);
-      expect(opened()).toBe(false);
+      expect(column()).toBe("tabs");
     }
+  });
+
+  it("panelin kendi geri düğmesi", () => {
+    seed();
+    opened();
+    render(<SessionBoard />);
+    fireEvent.click(button("Sekmelere dön"));
+    expect(column()).toBe("tabs");
   });
 });
 
@@ -328,6 +339,20 @@ describe("son çalıştırılanlar", () => {
     expect(screen.queryByRole("button", { name: "Daha fazla" })).toBe(null);
     fireEvent.click(button("Daha az"));
     expect(names(recent()!)).toHaveLength(5);
+  });
+
+  it("menüden gizleniyor ve geri geliyor", () => {
+    seed(many);
+    render(<SessionBoard />);
+    const flip = () => {
+      fireEvent.click(button("Sessions menüsü"));
+      choose("Son çalıştırılanları göster");
+    };
+    flip();
+    expect(recent()).toBe(null);
+    expect(meta().board.showRecent).toBe(false);
+    flip();
+    expect(recent()).not.toBe(null);
   });
 
   it("Grupla klasöre göre topluyor, en yeni klasör üstte", () => {
@@ -680,7 +705,7 @@ describe("sürükle-bırak ve ana grup", () => {
     fireEvent.click(row(tree(), "Çetele raporu"));
     fireEvent.click(row(tree(), "Giriş hatası"), { ctrlKey: true });
     fireEvent.contextMenu(row(tree(), "Çetele raporu"));
-    expect(entries()).toEqual(["2 session seçili", "Gruba taşı"]);
+    expect(entries()).toEqual(["2 session seçili", "Gruba taşı", "2 sessionı sil"]);
     submenu("Gruba taşı");
     choose("Hata");
     expect(meta().members).toEqual({ "claude:Çetele raporu": "g2", "claude:Giriş hatası": "g2" });
@@ -693,6 +718,32 @@ describe("sürükle-bırak ve ana grup", () => {
     choose("Yeni ana grup…");
     rename("Scratch");
     expect(inside("Scratch")).toEqual(["app", "deneme"]);
+  });
+
+  /** İSTEK: "sessionları silebilmeliyim." */
+  it("silmek: biri menüden, seçilenler birden, Delete tuşuyla; seçim boşalıyor", async () => {
+    const remove = vi.fn(async (list: readonly AgentSession[]) => list.map((s) => `claude:${s.id}`));
+    useAgents.setState({ remove });
+    board();
+    const asked = () => remove.mock.lastCall![0].map((s) => s.id);
+    fireEvent.contextMenu(row(tree(), "Giriş hatası"));
+    await act(async () => choose("Sessionı sil"));
+    expect(asked()).toEqual(["Giriş hatası"]);
+
+    fireEvent.click(row(tree(), "Çetele raporu"));
+    fireEvent.click(row(tree(), "Giriş hatası"), { ctrlKey: true });
+    fireEvent.contextMenu(row(tree(), "Çetele raporu"));
+    await act(async () => choose("2 sessionı sil"));
+    expect(asked()).toHaveLength(2);
+    expect(document.querySelector(".board-tree .selected")).toBe(null);
+
+    // Vazgeçilen silmede seçim yerinde.
+    remove.mockResolvedValueOnce([]);
+    const el = row(tree(), "Çetele raporu");
+    fireEvent.click(el);
+    await act(async () => void fireEvent.keyDown(el, { key: "Delete" }));
+    expect(asked()).toEqual(["Çetele raporu"]);
+    expect(el.getAttribute("aria-pressed")).toBe("true");
   });
 
   it("aynı işler sağ tıktan: taşı, çıkar, yukarı ve aşağı, ada göre sırala", () => {
@@ -754,6 +805,29 @@ describe("sürükle-bırak ve ana grup", () => {
     await remove();
     expect(section(tree())).toEqual(["Scratch", "app", "deneme", "portal"]);
     useStore.setState({ askConfirm: store.askConfirm });
+  });
+
+  /** İSTEK: "grupları renklendirmeler yapabilmeliyiz." */
+  it("klasör, ana grup ve session grubu renklendiriliyor", () => {
+    board({
+      groups: { "folder:/w/portal": [{ id: "s", name: "Notlar", collapsed: false, folder: "/w/portal" }] },
+      boardFolders: { "/w/portal": { open: true } },
+    });
+    const paint = (el: HTMLElement) => {
+      const top = el.querySelector<HTMLElement>(".board-head")!;
+      fireEvent.contextMenu(top);
+      choose("Rengi değiştir");
+      fireEvent.click(within(el).getByTitle("#bc8cff"));
+      expect(top.style.getPropertyValue("--ink")).toMatch(/^#[0-9a-f]{6}$/);
+      fireEvent.click(within(el).getByTitle("Kapat"));
+    };
+    paint(within(folder("portal")).getByRole("group", { name: "Notlar" }));
+    paint(folder("portal"));
+    paint(folder("Ana"));
+    expect(meta().groups["folder:/w/portal"][0].color).toBe("#bc8cff");
+    expect(meta().boardFolders["/w/portal"].color).toBe("#bc8cff");
+    expect(meta().mainGroups[0].color).toBe("#bc8cff");
+    expect(document.querySelector(".color-picker")).toBe(null);
   });
 
   it("kapalı ana grup: genişlet ve içine açılan session grubu onu da açıyor", () => {
