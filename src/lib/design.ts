@@ -80,7 +80,7 @@ export function designLayout(design: Design): "kokpit" | null {
  *
  * İSTEK: "genişlet dersem o zaman bir buton çıksın, bu buton ile sekmeleri
  * grupta göster diyeyim". Ağaç yalnızca GENİŞ rayda: dar rayda karolar baş
- * harf kadar, sekme adı sığmıyor. Başlık çubuğundaki "Grupları daralt" sekme
+ * harf kadar, sekme adı sığmıyor. Kenar çubuğunu gizleyen düğme (`SidebarToggle`) sekme
  * listesini nerede duruyorsa orada kapatıyor — kartlardaysa kartları,
  * ağaçtaysa ağacın sekmelerini; aksi hâlde ağaç açıkken o düğme hiçbir şey
  * yapmazdı.
@@ -94,6 +94,17 @@ export function railTree(
     appearance.railTabs &&
     !appearance.sidebarCollapsed
   );
+}
+
+/**
+ * Kenar çubuğunun sütunu gizli mi. "Tüm sessionlar" aynı sütunda ve sekme
+ * listesi kapalıyken de açılabiliyor: o zaman sütun görünüyor.
+ */
+export function columnHidden(
+  appearance: Pick<Appearance, "sidebarCollapsed">,
+  column: "tabs" | "sessions",
+): boolean {
+  return appearance.sidebarCollapsed && column === "tabs";
 }
 
 /**

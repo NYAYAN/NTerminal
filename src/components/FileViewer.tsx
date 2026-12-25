@@ -38,13 +38,15 @@ import {
 import { baseName, formatBytes } from "../lib/format";
 import { useT } from "../lib/i18n";
 import { api } from "../lib/ipc";
-import { prettyCombo } from "../lib/keys";
+import { matchCombo, prettyCombo } from "../lib/keys";
 import { isMac } from "../lib/platform";
 import { useSyntax, type LineTokens } from "../lib/syntax";
+import { fileInRepo } from "../lib/treeMarks";
 import { useStore } from "../store/useStore";
 import { EditorLayer, type EditorBinding, type EditorHandle } from "./DiffEditor";
+import { FileDiff, type FileDiffHandle, type FileDiffStatus } from "./FileDiff";
 import { FileFind } from "./FileFind";
-import { CloseIcon, ImageIcon, PencilIcon, RedoIcon, SaveIcon, UndoIcon } from "./Icons";
+import { ArrowIcon, CloseIcon, DiffWindowIcon, ImageIcon, PencilIcon, RedoIcon, SaveIcon, UndoIcon } from "./Icons";
 import { CHUNK, CodeLayer, sameLines, tokenSpans } from "./SyntaxText";
 import type { FileText, ViewerReveal } from "../types";
 
@@ -81,6 +83,16 @@ import type { FileText, ViewerReveal } from "../types";
  * da paneli kapatırken kendiliğinden yazılıyor (IntelliJ de dosyadan çıkınca
  * kaydediyor). Dosya okunduktan sonra başka bir yerde kaydedildiyse üzerine
  * yazılmıyor; kullanıcı seçiyor.
+ *
+ * ## Farkları göster
+ *
+ * İSTEK: "işaretli olan yere diff'leri göster gibi bir seçenek ekleyelim."
+ * Kalemin solundaki düğme aynı alanda dosya ile farkı arasında geçiriyor
+ * (`FileDiff`). İlk hâli fark penceresini açıyordu; İSTEK: "ilgili dosyada
+ * içerisinde göster olmalı, yeni pencere açmamalı." Yazılmamış düzenleme de
+ * farkta, dosya kaydedilmiyor. Fark salt okunur: kalem ve arama dosyaya
+ * döndürüyor. Değişmemiş ya da depoda olmayan dosyada düğme soluk ve nedenini
+ * söylüyor.
  *
  * ## Sözdizimi renklendirmesi
  *
@@ -129,6 +141,9 @@ function byteLength(text: string): number {
 
 /** Düzenlerken yazı alanının genişliği kaba adımlarla büyüyor (bkz. `DiffPanes` `textWidth`). */
 const WIDTH_STEP = 40;
+
+/** Fark açıkken dosyanın diskte yoklanma aralığı. */
+const DIFF_POLL_MS = 1000;
 
 /**
  * Kayıttan sonra git durumu hemen tazeleniyor: dosya ağacı ve Değişiklikler
@@ -359,6 +374,11 @@ export function FileViewer({
   const t = useT();
   const [file, setFile] = useState<FileText | null | "err">(null);
   const [editMode, setEditMode] = useState(false);
+  /** Dosyanın yerinde farkı duruyor. */
+  const [diffMode, setDiffMode] = useState(false);
+  const [diffStatus, setDiffStatus] = useState<FileDiffStatus | null>(null);
+  const diffHandle = useRef<FileDiffHandle>(null);
+  const keptScroll = useRef(0);
   const [edit, setEdit] = useState<Edit | null>(null);
   const [issue, setIssue] = useState<Issue | null>(null);
   const [selection, setSelection] = useState<EditorBinding["selection"]>(null);
@@ -395,6 +415,8 @@ export function FileViewer({
     let cancelled = false;
     setFile(null);
     setEditMode(false);
+    setDiffMode(false);
+    keptScroll.current = 0;
     putEdit(null);
     putIssue(null);
     history.current = new EditHistory();
@@ -470,6 +492,13 @@ export function FileViewer({
   /** Kalem: düzenlemeyi açıp kapatıyor; kapatırken yazılmamış olan kaydediliyor. */
   const toggleEdit = () => {
     if (!editable) return;
+    if (diffMode) {
+      // Farktan dosyaya: düzenleme zaten açıksa sürüyor, değilse açılıyor.
+      setDiffOpen(false);
+      setEditMode(true);
+      focusPending.current = true;
+      return;
+    }
     if (editMode) {
       setEditMode(false);
       void save();
@@ -488,6 +517,64 @@ export function FileViewer({
     const top = body.current?.scrollTop ?? 0;
     editorHandle.current.focusLine(Number.isFinite(lh) && lh > 0 ? Math.ceil(top / lh) : 0);
   });
+
+  const git = useStore((s) => (root ? s.gitInfo[root] : null));
+  const inRepo = useMemo(() => fileInRepo(git, path), [git, path]);
+  const canDiff = !!inRepo && (dirty || !!inRepo.change || !inRepo.known);
+
+  /** Fark ↔ dosya. Dosyaya dönünce okunan yer yerinde kalsın. */
+  const setDiffOpen = (open: boolean) => {
+    if (open) {
+      keptScroll.current = body.current?.scrollTop ?? 0;
+      setFindOpen(false);
+    }
+    setDiffMode(open);
+  };
+  useLayoutEffect(() => {
+    if (!diffMode && body.current) body.current.scrollTop = keptScroll.current;
+  }, [diffMode]);
+
+  /*
+   * Fark açıkken dosya diskte izleniyor: farka çoğu zaman bir araç (Claude,
+   * dış düzenleyici) dosyayı değiştirirken bakılıyor. Yoklama ucuz (tek
+   * `stat`); metin yalnızca damga oynayınca okunuyor. Yazılmamış düzenleme
+   * varken diskteki alınmıyor — çakışmayı kayıt söylüyor.
+   */
+  useEffect(() => {
+    if (!diffMode) return;
+    let stopped = false;
+    let busy = false;
+    let last: string | null = null;
+    const check = async () => {
+      if (busy || document.hidden) return;
+      busy = true;
+      try {
+        const stamp = await api.statFile(path).catch(() => null);
+        const mark = stamp ? `${stamp.size}|${stamp.modifiedMs}` : null;
+        if (stopped || !mark || mark === last) return;
+        const first = last === null;
+        last = mark;
+        const fresh = await api.readTextFile(path).catch(() => null);
+        const ed = editRef.current;
+        if (stopped || !fresh || (ed && ed.raw !== ed.base)) return;
+        if (ed && ed.raw !== fresh.text) {
+          // Geçmiş eski metnin konumlarını tutuyordu.
+          putEdit(null);
+          history.current = new EditHistory();
+        }
+        setFile(fresh);
+        if (!first) gitChanged(root);
+      } finally {
+        busy = false;
+      }
+    };
+    void check();
+    const timer = window.setInterval(() => void check(), DIFF_POLL_MS);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [diffMode, path, root, putEdit]);
 
   /** Çakışmada: buradaki değişiklikleri bırak, diskteki gelsin. */
   const loadDisk = async () => {
@@ -556,6 +643,10 @@ export function FileViewer({
    * seçim hem görünüyor hem üzerine yazılabiliyor.
    */
   const revealSeq = reveal?.seq ?? null;
+  // Aramadan aynı dosyada bir satıra gelindi: fark kapanıyor, satır dosyada.
+  useEffect(() => {
+    if (revealSeq !== null) setDiffMode(false);
+  }, [revealSeq]);
   const revealed = useRef<number | null>(null);
   useLayoutEffect(() => {
     if (!reveal || !loaded || loaded.binary || revealed.current === reveal.seq) return;
@@ -578,7 +669,7 @@ export function FileViewer({
     if (row instanceof HTMLElement) bringIntoView(scroller, row, row.querySelector(".viewer-mark"));
     // `reveal` nesnesinin kendisi değil sırası: aynı gidiş ikinci kez koşmasın.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [revealSeq, loaded]);
+  }, [revealSeq, loaded, diffMode]);
 
   /*
    * Dosyada arama (bkz. dosya başı ve `FileFind`).
@@ -681,6 +772,8 @@ export function FileViewer({
    * arama bakılan yerden başlıyor.
    */
   const openFind = () => {
+    // Arama dosyanın metninde; fark açıkken eşleşmeler görünmezdi.
+    if (diffMode) setDiffOpen(false);
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && !focused.closest(".viewer-find")) findReturn.current = focused;
     const seed = selectionSeed();
@@ -769,13 +862,20 @@ export function FileViewer({
       onKeyDown={(e) => {
         // Yazı alanındayken genel dinleyici kısayolu bırakıyor (metin kutusu);
         // Windows'ta Ctrl+F de burada (bkz. `isFindKey`).
-        if (e.defaultPrevented || !isFindKey(e.nativeEvent, findBinding, isMac())) return;
+        if (e.defaultPrevented) return;
+        const find = isFindKey(e.nativeEvent, findBinding, isMac());
+        const jump = diffMode && e.key === "F7";
+        // Dosyada yazı alanının kendi Ctrl+S'i var (`EditorLayer`); farkta yok.
+        const write = diffMode && matchCombo(e.nativeEvent, `${mod}+S`);
+        if (!find && !jump && !write) return;
         e.preventDefault();
         e.stopPropagation();
-        openFind();
+        if (find) openFind();
+        else if (jump) diffHandle.current?.step(e.shiftKey ? "prev" : "next");
+        else void save();
       }}
     >
-      <div className={editing ? "viewer-head editing" : "viewer-head"}>
+      <div className={editing && !diffMode ? "viewer-head editing" : "viewer-head"}>
         <span className="viewer-name" title={path}>
           {baseName(path) || path}
         </span>
@@ -790,16 +890,63 @@ export function FileViewer({
           </span>
         )}
         <span className="viewer-spacer" />
-        {loaded && <span className="viewer-size">{formatBytes(loaded.size)}</span>}
+        {loaded && !diffMode && <span className="viewer-size">{formatBytes(loaded.size)}</span>}
+        {diffMode && diffStatus && (
+          <>
+            <span className="viewer-size">{diffStatus.label}</span>
+            <span className="viewer-tools">
+              <button
+                type="button"
+                data-tool="diff-prev"
+                className="viewer-tool"
+                disabled={!diffStatus.prev}
+                title={`${t("diff.prevDifference")} (Shift+F7)`}
+                onClick={() => diffHandle.current?.step("prev")}
+              >
+                <ArrowIcon dir="up" size={13} />
+              </button>
+              <button
+                type="button"
+                data-tool="diff-next"
+                className="viewer-tool"
+                disabled={!diffStatus.next}
+                title={`${t("diff.nextDifference")} (F7)`}
+                onClick={() => diffHandle.current?.step("next")}
+              >
+                <ArrowIcon dir="down" size={13} />
+              </button>
+            </span>
+          </>
+        )}
         {loaded && (
           <span className="viewer-tools">
             <button
               type="button"
+              data-tool="diff"
+              className={diffMode ? "viewer-tool on" : "viewer-tool"}
+              aria-pressed={diffMode}
+              // Açıkken hep basılabilir: dosya bu arada commit edilmiş olabilir.
+              disabled={!diffMode && !canDiff}
+              title={t(
+                diffMode
+                  ? "viewer.hideDiff"
+                  : canDiff
+                    ? "viewer.showDiff"
+                    : inRepo
+                      ? "viewer.noChanges"
+                      : "viewer.notInRepo",
+              )}
+              onClick={() => setDiffOpen(!diffMode)}
+            >
+              <DiffWindowIcon size={13} />
+            </button>
+            <button
+              type="button"
               data-tool="edit"
-              className={editing ? "viewer-tool on" : "viewer-tool"}
-              aria-pressed={editing}
+              className={editing && !diffMode ? "viewer-tool on" : "viewer-tool"}
+              aria-pressed={editing && !diffMode}
               disabled={!editable}
-              title={editable ? t(editing ? "diff.stopEditing" : "edit.edit") : t("viewer.cannotEdit")}
+              title={editable ? t(editing && !diffMode ? "diff.stopEditing" : "edit.edit") : t("viewer.cannotEdit")}
               onClick={toggleEdit}
             >
               <PencilIcon size={13} />
@@ -888,6 +1035,17 @@ export function FileViewer({
         />
       )}
 
+      {diffMode && git && inRepo ? (
+        <FileDiff
+          ref={diffHandle}
+          root={git.root}
+          file={inRepo.path}
+          change={inRepo.change}
+          text={loaded && !loaded.binary && !loaded.truncated ? raw : null}
+          version={git}
+          onStatus={setDiffStatus}
+        />
+      ) : (
       <div className="viewer-body" ref={body}>
         {file === null && <div className="pop-empty">{t("common.loading")}</div>}
         {file === "err" && <div className="pop-empty">{t("viewer.failed")}</div>}
@@ -942,6 +1100,7 @@ export function FileViewer({
         )}
         {loaded?.truncated && <div className="viewer-cut">{t("viewer.truncated")}</div>}
       </div>
+      )}
     </div>
   );
 }

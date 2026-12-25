@@ -359,6 +359,57 @@
   text-decoration: underline;
 }
 
+/* Dosya görüntüleyicisinin içinde (`FileDiff`): zemini görüntüleyicinin.
+   Katlama penceredeki dalga yerine YAZI: burada fark başka bir uygulamanın
+   görünümünü taklit etmiyor ve gizlenen satır sayısı bir bakışta görünüyor. */
+.dw.viewer-diff {
+  --dw-bg: var(--surface);
+  /* Silinen KIRMIZI (pencerede IntelliJ'in grisi): Değişiklikler panelindeki
+     satır farkıyla aynı dil. */
+  --dw-del: #55292d;
+  --dw-del-stripe: #a04b50;
+  /* Yan yana iki bölmenin arasındaki bağlayıcı: iki renk arasında nötr. */
+  --dw-mod: color-mix(in srgb, var(--text) 16%, var(--surface));
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+
+:root[data-tone="light"] .dw.viewer-diff {
+  --dw-del: #ffd3d0;
+  --dw-del-stripe: #f0a8a4;
+  --dw-mod: color-mix(in srgb, var(--text) 12%, var(--surface));
+}
+
+/* Yan yana değişen satır: solda eski (kırmızı), sağda yeni (yeşil). */
+.viewer-diff .dw-sbs .dw-pane.mirror {
+  --dw-mod: var(--dw-del);
+  --dw-mod-soft: var(--dw-del-soft);
+  --dw-mod-stripe: var(--dw-del-stripe);
+}
+
+.viewer-diff .dw-sbs .dw-pane:not(.mirror) {
+  --dw-mod: var(--dw-ins);
+  --dw-mod-soft: var(--dw-ins-soft);
+  --dw-mod-stripe: var(--dw-ins-stripe);
+}
+
+/* Tek sütunda satırın kendisi dolu renkte; değişen sözcük onun canlısı. */
+.viewer-diff .dw-unified .dw-line.del {
+  --dw-mod: var(--dw-del-stripe);
+}
+
+.viewer-diff .dw-unified .dw-line.ins {
+  --dw-mod: var(--dw-ins-stripe);
+}
+
+.viewer-diff > .dw-sbs,
+.viewer-diff > .dw-unified {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+
 /* ---------------------------------------------------------------- editörler */
 
 .dw-body {
@@ -602,6 +653,24 @@
     repeat-x 0 50% / 12px 8px;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M0 4 C2 1 4 1 6 4 S10 7 12 4' fill='none' stroke='black' stroke-width='1'/%3E%3C/svg%3E")
     repeat-x 0 50% / 12px 8px;
+}
+
+.dw.viewer-diff .dw-line.fold::before,
+.dw.viewer-diff .dw-gutter-row.fold::before {
+  height: 100%;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  -webkit-mask: none;
+  mask: none;
+}
+
+.dw.viewer-diff .dw-line.fold::after {
+  content: attr(title);
+  position: relative;
+  color: var(--text-dim);
+}
+
+.dw.viewer-diff .dw-line.fold:hover::after {
+  color: var(--text);
 }
 
 .dw-line.fold:hover::before,

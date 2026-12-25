@@ -5,10 +5,11 @@ import { useT } from "../lib/i18n";
 import { useAgents } from "../store/useAgents";
 import { useStore } from "../store/useStore";
 import { ArrowIcon, SearchIcon } from "./Icons";
+import { SidebarToggle } from "./SidebarToggle";
 
 /**
- * Sekme sütununun yerine açılan panelin çerçevesi: sekmelere dönen ok, üst
- * şerit ve sürüklenen genişlik.
+ * Sekme sütununun yerine açılan panelin çerçevesi: sütunu gizleyen düğme,
+ * sekmelere dönen ok, üst şerit ve sürüklenen genişlik.
  */
 export function ColumnPanel({
   label,
@@ -21,6 +22,7 @@ export function ColumnPanel({
   return (
     <aside className="sidebar board" style={{ width }} aria-label={label} {...rest}>
       <div className="board-bar">
+        <SidebarToggle />
         <button
           type="button"
           className="icon-btn"

@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { togglePart } from "../lib/agentMeta";
+import { columnHidden } from "../lib/design";
 import { useT } from "../lib/i18n";
 import {
   findSelected,
@@ -31,6 +32,7 @@ import { ArrowIcon, RefreshIcon } from "./Icons";
 import { PortDetail } from "./PortDetail";
 import { PART_LABEL } from "./PortParts";
 import { PortTable } from "./PortTable";
+import { SidebarToggle } from "./SidebarToggle";
 
 const REFRESH_MS = 2000;
 
@@ -58,6 +60,11 @@ export function PortsPage() {
   const running = useStore((s) => s.running);
   const history = useStore((s) => s.suggestHistory);
   const closed = useAgents((s) => s.meta.portsClosed);
+  // Kokpit'te sayfa sütunun da üstünde: gizli mi değil mi görünmüyor.
+  const showToggle = useStore(
+    ({ settings: { appearance }, ui }) =>
+      appearance.design !== "kokpit" && columnHidden(appearance, ui.column),
+  );
   const { ports, projects, waiting } = usePorts();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Part | null>(null);
@@ -188,6 +195,7 @@ export function PortsPage() {
         onKeyDown={onKeyDown}
       >
         <div className="page-bar">
+          {showToggle && <SidebarToggle />}
           <button
             type="button"
             className="icon-btn"

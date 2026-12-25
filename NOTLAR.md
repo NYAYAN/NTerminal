@@ -43,9 +43,14 @@ Testler: `lib/labels.test.ts`, `lib/theme.test.ts`, `components/shellBadge.test.
 
 ### 1.2 Görünüm düğmeleri ve düzen
 
-- Başlık çubuğunun sol köşesine **iki açma/kapama** düğmesi: grup kenar çubuğu
-  ve dosya ağacı. İkisi de kalıcı ya da iki durumlu; sıraları düzenin sırasını
-  izliyor. [`App.tsx`](src/App.tsx), sınıf `.view-btn`.
+- Dosya ağacının açma/kapama düğmesi başlık çubuğunun sol köşesinde
+  ([`App.tsx`](src/App.tsx), sınıf `.view-btn`). Kenar çubuğununki de oradaydı;
+  "ilgili sayfa başlığının yanında olsun" isteğiyle taşındı
+  ([`SidebarToggle`](src/components/SidebarToggle.tsx)). Her durumda TEK yerde
+  ulaşılmalı: sütun panelleri `ColumnPanel`den alıyor, yoksa panel açıkken çubuk
+  gizlenemezdi. Klasik ve Premium'da tam sayfa sekme çubuğunu örtüyor ama çubuğu
+  örtmüyor; gizli çubuğun düğmesi o zaman sayfanın başlığında (`kokpit.test.tsx`,
+  `pageLayer.test.tsx` › "kenar çubuğu düğmesi").
 - Kenar çubuğunun daraltma durumu ayarda (`Appearance.sidebarCollapsed`) —
   kapatan kullanıcı uygulamayı yeniden açtığında da kapalı bekliyor.
 - Sekme satırında başlık ile yol arasına nefes payı (`.tab-row-body` gap).

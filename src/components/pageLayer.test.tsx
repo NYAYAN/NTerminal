@@ -181,6 +181,35 @@ describe("altındakiler", () => {
   });
 });
 
+/** Basılabilen düğme TEK yerde (`SidebarToggle`); sekme çubuğundaki sayfanın altında kalıyor. */
+describe("kenar çubuğu düğmesi", () => {
+  const reachable = () =>
+    [...document.querySelectorAll(".sidebar-toggle")].filter((el) => !el.closest("[inert]"));
+  const place = () => reachable().map((el) => el.parentElement!.className);
+  const push = () => act(async () => void fireEvent.click(reachable()[0]));
+
+  it("Klasik'te çubuk gizlenince sayfanın başlığında; sayfa açık kalıyor", async () => {
+    await app("classic");
+    await openPage();
+    expect(place()).toEqual(["sidebar-head"]);
+    await push();
+    expect([place(), ui().page]).toEqual([["page-bar"], "ports"]);
+    await push();
+    expect([place(), ui().page]).toEqual([["sidebar-head"], "ports"]);
+  });
+
+  it("Kokpit'te sayfa sütunu örtüyor: yalnızca raydaki ağacın düğmesi kalıyor", async () => {
+    await app();
+    await openPage();
+    expect(place()).toEqual([]);
+    const { patchAppearance } = useStore.getState();
+    await act(async () => patchAppearance({ railExpanded: true, railTabs: true }));
+    expect(place()).toEqual(["grail-head"]);
+    await push();
+    expect([place(), ui().page]).toEqual([[], "ports"]);
+  });
+});
+
 describe("kapatan", () => {
   it("Esc: önce üstündeki pencere, sonra sayfa", async () => {
     await app();

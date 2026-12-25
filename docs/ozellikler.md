@@ -33,9 +33,10 @@ var. Gruplar favori işaretlenebilir (sağ tık → *Favori Gruba Ekle* ya da
 satırdaki yıldız) ve yıldız süzgeciyle yalnızca favoriler listelenir — çok
 grupla çalışırken
 listeyi kısaltmak için. Süzgeç açıkken **etkin grup favori olmasa da listede
-kalır**; aksi hâlde çalıştığınız yeri gözden kaybediyorsunuz. Başlık çubuğunun
-sol köşesindeki panel düğmesi kenar çubuğunu tümden daraltır — terminale bütün
-genişliği bırakmak için. Durum ayarda tutuluyor, yani uygulama onu hatırlıyor.
+kalır**; aksi hâlde çalıştığınız yeri gözden kaybediyorsunuz. Başlığın
+solundaki panel düğmesi kenar çubuğunu tümden gizler — terminale bütün
+genişliği bırakmak için; gizliyken aynı düğme sekme çubuğunun başında durur ve
+geri getirir. Durum ayarda tutuluyor, yani uygulama onu hatırlıyor.
 
 **Gruplanmamış sekmeler.** Bir sekmenin gruba ait olması zorunlu değil. Kenar
 çubuğunun **boş yerine sağ tık** → *Yeni sekme*; sekme
@@ -477,6 +478,17 @@ kendiliğinden yazılır, kaybolmaz. Dosya siz düzenlerken başka bir yerde kay
 yazılmaz: **Diskteki hâli yükle** ya da **Benimkini kaydet**. Satır sonları
 (LF / CRLF) korunur. İkili, yarım megabayttan büyük ya da satır sonları karışık
 dosya düzenlenemez; kalem kapalıdır ve üzerine gelince nedenini söyler.
+
+**Farkları göster.** Kalemin solundaki bölünmüş pencere simgesi aynı alanda
+dosyanın yerine git farkını gösterir, ikinci basış dosyaya döner. Alan
+genişse (900 piksel) solda commit'teki, sağda şimdiki hâli yan yana durur;
+darsa tek sütunda eski satırlar yenilerin üstündedir. Başlıkta fark sayısı ve
+önceki / sonraki farka giden oklar var (`Shift+F7` / `F7`); uzun değişmemiş
+bölümler katlıdır, tıkladıkça açılır. Kaydedilmemiş değişiklikler de farkta
+görünür, dosya kaydedilmez. Fark salt okunurdur: kalem ve arama dosyaya
+döndürür. Dosya başka bir yerde değişirse fark kendiliğinden tazelenir.
+Dosyada değişiklik yoksa ya da dosya açık klasörün git deposunda değilse düğme
+kapalıdır ve üzerine gelince nedenini söyler.
 
 **Sözdizimi renkleri.** Görüntüleyici kodu VS Code'un kendi gramerleriyle
 renklendirir: anahtar sözcükler, dizeler, sayılar, yorumlar, işlev ve tür
@@ -1309,17 +1321,20 @@ dışa aktarılır.
 | `Ctrl+,` | Ayarlar |
 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Yazıyı büyült / küçült / sıfırla |
 
-Kenar çubuğu başlığındaki üç düğme sırayla: yıldız favori grup süzgecini açıp
+Kenar çubuğu başlığının sağındaki üç düğme sırayla: yıldız favori grup süzgecini açıp
 kapatır (süzgeç etkinken yıldız dolu görünür), ortadaki düğme **Grupları Daralt** /
 **Grupları Aç**, artı yeni grup ekler. Sekme çubuğunun sağındaki iki düğme sekme /
 bölme görünümünü seçer.
 
-Başlık çubuğunun sol köşesindeki iki düğme birer **açma/kapama**: soldaki grup
-kenar çubuğunu daraltıp geri getirir, sağdaki bulunulan dizinin dosya ağacını
-terminalin üstünde açar ve ikinci tıkta kapatır. Sıraları düzenin sırasını izliyor — en soldaki
-düğme en soldaki paneli açıyor. Tek yönlü hâllerinde ikinci tıklama hiçbir şey
-yapmıyormuş gibi görünüyordu: ağacı kapatmak için panelin kendi `×` düğmesini
-bulmak gerekiyordu, kenar çubuğunu kapatmanın ise hiçbir yolu yoktu.
+Başlık çubuğunun sol köşesindeki klasör düğmesi bulunulan dizinin dosya ağacını
+terminalin üstünde açar ve ikinci tıkta kapatır.
+
+**Kenar çubuğunu gizle / göster** düğmesi ait olduğu bölümün başlığının
+solunda: Kokpit'te etkin grubun adının, Klasik ve Premium'da *Gruplar*
+başlığının, *Tüm sessionlar* açıkken geri okunun, sekmeler geniş raydayken rayın
+*Gruplar* başlığının yanında. Çubuk gizliyken sekme çubuğunun başına geçer —
+ekranda aynı nokta, fareyi oynatmadan geri açılır. Klasik ve Premium'da *Portlar
+ve projeler* açıkken aynı yer sayfanın başlığıdır.
 
 **Durum çubuğu** yalnızca kimlik taşıyor: hangi grup, hangi profil, hangi
 klasör. Okumalar — komut çalışıyor mu, komut takibi tam mı, geçmişten tamamlama

@@ -434,6 +434,10 @@
   gap: 4px;
 }
 
+:root[data-design="premium"] .tabbar > .sidebar-toggle {
+  margin-bottom: 0;
+}
+
 :root[data-design="premium"] .tabbar-actions {
   padding-bottom: 0;
 }

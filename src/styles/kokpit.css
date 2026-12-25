@@ -757,6 +757,20 @@
   box-shadow: none;
 }
 
+/* Gizle/göster düğmesi iki yerinde de rayın 8px sağında. */
+:root[data-layout="kokpit"] .group-row:has(> .sidebar-toggle),
+:root[data-layout="kokpit"] .tabbar:has(> .sidebar-toggle) {
+  padding-left: 8px;
+}
+
+:root[data-layout="kokpit"] .grail-head > .sidebar-toggle {
+  margin: 0 -4px 0 -8px;
+}
+
+:root[data-layout="kokpit"] .grail-head > .grail-caption {
+  margin-right: auto;
+}
+
 /* Grubun başlığı sütunun başlığı: renk noktası, ad, sayı. Sürüklenmiyor
    (tek grup var) ve katlanmıyor. */
 :root[data-layout="kokpit"] .group-row {

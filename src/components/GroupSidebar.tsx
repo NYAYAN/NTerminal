@@ -32,6 +32,7 @@ import {
   PortsIcon,
   StarIcon,
 } from "./Icons";
+import { SidebarToggle } from "./SidebarToggle";
 
 type Editing = { kind: "group" | "tab"; id: string } | null;
 type DropTarget = { groupId: string; index: number } | null;
@@ -305,7 +306,9 @@ export function GroupSidebar() {
       onContextMenu={(e) => menu.open(e, sidebarMenu())}
     >
       <div className="sidebar-head">
-        <span>{t("group.heading")}</span>
+        {/* Kokpit'te bu başlık gizli; düğme orada grubun satırında. */}
+        {!kokpit && <SidebarToggle />}
+        <span className="sidebar-caption">{t("group.heading")}</span>
         <span className="sidebar-head-actions">
           <button
             className={portsOpen ? "icon-btn on" : "icon-btn"}
@@ -412,6 +415,7 @@ export function GroupSidebar() {
                   applyDrop();
                 }}
               >
+                {kokpit && <SidebarToggle />}
                 <span className="group-rail" />
                 <button
                   className="group-caret"
@@ -488,6 +492,7 @@ export function GroupSidebar() {
                   kazanmıyor (yıldız, katlama, menü yok). */}
               {loose && kokpit && (
                 <header className="group-row loose-head">
+                  <SidebarToggle />
                   <span className="group-rail" />
                   <span className="group-name">{t("group.ungrouped")}</span>
                   <span className="group-count">{group.tabs.length}</span>

@@ -29,6 +29,7 @@ import {
   StarIcon,
   TreeIcon,
 } from "./Icons";
+import { SidebarToggle } from "./SidebarToggle";
 import { tabMenu } from "./tabMenu";
 
 /**
@@ -484,6 +485,9 @@ export function GroupRail() {
     >
       {expanded && (
         <div className="grail-head">
+          {/* Ağaç sekme sütununun yerinde: onu gizleyen düğme de burada. Panel
+              açıkken ya da ağaç gizliyken düğme öteki yerinde. */}
+          {tree && column === "tabs" && <SidebarToggle />}
           <span className="grail-caption">{t("group.heading")}</span>
           <span className="grail-head-actions">
             {favoritesButton}
@@ -495,7 +499,7 @@ export function GroupRail() {
               {...tipProps(treeLabel)}
               onClick={() => {
                 hideTip();
-                // Başlık çubuğunda sekme listesi kapatılmışsa (bkz. `railTree`)
+                // Sekme listesi kapatılmışsa (bkz. `railTree`)
                 // düğme onu da açıyor: basınca sekmeler görünmeli.
                 void store().patchAppearance(
                   tree ? { railTabs: false } : { railTabs: true, sidebarCollapsed: false },

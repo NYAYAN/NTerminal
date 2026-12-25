@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import { columnHidden } from "../lib/design";
 import { api } from "../lib/ipc";
 import {
   groupLabel,
@@ -28,6 +29,7 @@ import {
   PlusIcon,
   TabsViewIcon,
 } from "./Icons";
+import { SidebarToggle } from "./SidebarToggle";
 
 export function TabBar() {
   const groups = useStore((s) => s.groups);
@@ -44,12 +46,14 @@ export function TabBar() {
   /*
    * Kokpit yerleşiminde sekmeler soldaki sütunda kart olarak duruyor; şerit
    * aynı listeyi ikinci kez çizerdi. Yerine "grup › sekme" yolu geliyor.
-   * Sütun kapatılmışsa (başlık çubuğundaki kenar çubuğu düğmesi) sekmelere
+   * Sütun kapatılmışsa (`SidebarToggle`) sekmelere
    * başka yoldan ulaşılamaz — o zaman şerit geri geliyor.
    */
   const crumb = useStore(
     (s) => s.settings.appearance.design === "kokpit" && !s.settings.appearance.sidebarCollapsed,
   );
+  // Kenar çubuğu gizliyken onu geri getiren düğme bu çubuğun başında.
+  const showToggle = useStore((s) => columnHidden(s.settings.appearance, s.ui.column));
   const keybindings = useStore((s) => s.settings.keybindings);
   const setUi = useStore((s) => s.setUi);
   const store = useStore.getState;
@@ -137,7 +141,7 @@ export function TabBar() {
     };
   }, [group?.tabs, group?.activeTabId, renamingTabId, crumb]);
 
-  if (!group) return <div className="tabbar" />;
+  if (!group) return <div className="tabbar">{showToggle && <SidebarToggle />}</div>;
 
   // Kutunun metnini yukarıdaki blok dolduruyor (kısayol ve paletle aynı yol).
   const beginRename = (tab: TabState) => setUi({ renamingTabId: tab.id });
@@ -310,6 +314,7 @@ export function TabBar() {
     // Etkin grubun rengi sekme cubugunun altindaki cizgiye gidiyor: kenar
     // cubugu kapaliyken de hangi grupta oldugunuz gorunuyor.
     <div className="tabbar" style={{ ["--group-color" as string]: group.color ?? "#6e7681" }}>
+      {showToggle && <SidebarToggle />}
       {crumb ? (
         <TabCrumb
           groupName={groupLabel(group)}

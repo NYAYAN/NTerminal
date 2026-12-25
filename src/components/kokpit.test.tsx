@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Design } from "../lib/design";
+import { railTree, type Design } from "../lib/design";
 import { setLanguage } from "../lib/i18n";
 import { sessions, useStore } from "../store/useStore";
 import type { Appearance, Behavior, Group, TabState } from "../types";
@@ -10,6 +10,7 @@ import { groupInitials } from "../lib/labels";
 import { portLabel } from "../lib/serverLinks";
 import { GroupRail } from "./GroupRail";
 import { GroupSidebar } from "./GroupSidebar";
+import { SessionBoard } from "./SessionBoard";
 import { TabBar } from "./TabBar";
 
 /**
@@ -348,5 +349,77 @@ describe("Kokpit: sekme çubuğu", () => {
     const { container } = render(<TabBar />);
     expect(container.querySelector(".tabbar-crumb")).toBeNull();
     expect(container.querySelector(".tabbar-strip")).not.toBeNull();
+  });
+});
+
+/*
+ * Kenar çubuğunu gizleyen düğme (`SidebarToggle`) her durumda ekranda ve TEK:
+ * çubuk açıkken onun başlığında, gizliyken sekme çubuğunun başında.
+ */
+describe("kenar çubuğu düğmesi", () => {
+  const places = (container: HTMLElement) =>
+    [...container.querySelectorAll(".sidebar-toggle")].map((el) => el.parentElement!.className.split(" ")[0]);
+
+  /** `App`teki sütun koşulunun aynısı. */
+  function screen(appearance: Partial<Appearance>, column: "tabs" | "sessions" = "tabs", groups = [group("g1", [tab("a")])]) {
+    seed(groups, { appearance, design: appearance.design });
+    useStore.getState().setUi({ column });
+    const a = useStore.getState().settings.appearance;
+    return render(
+      <>
+        {a.design === "kokpit" && <GroupRail />}
+        {column === "sessions" ? <SessionBoard /> : !a.sidebarCollapsed && !railTree(a) && <GroupSidebar />}
+        <TabBar />
+      </>,
+    ).container;
+  }
+
+  it.each<[string, Partial<Appearance>, "tabs" | "sessions", string]>([
+    ["Kokpit, sütun açık", {}, "tabs", "group-row"],
+    ["Kokpit, sütun gizli", { sidebarCollapsed: true }, "tabs", "tabbar"],
+    ["Kokpit, sekme ağacı", { railExpanded: true, railTabs: true }, "tabs", "grail-head"],
+    ["Kokpit, ağaç gizli", { railExpanded: true, railTabs: true, sidebarCollapsed: true }, "tabs", "tabbar"],
+    ["Tüm sessionlar", {}, "sessions", "board-bar"],
+    ["Tüm sessionlar, sütun gizliyken", { sidebarCollapsed: true }, "sessions", "board-bar"],
+    ["Klasik, açık", { design: "classic" }, "tabs", "sidebar-head"],
+    ["Klasik, gizli", { design: "classic", sidebarCollapsed: true }, "tabs", "tabbar"],
+    ["Premium, açık", { design: "premium" }, "tabs", "sidebar-head"],
+  ])("%s", (_name, appearance, column, place) => {
+    expect(places(screen(appearance, column))).toEqual([place]);
+  });
+
+  it("gruplanmamış sekmelerde ve hiç grup yokken de var", () => {
+    expect(places(screen({}, "tabs", [group("g1", [tab("a")], { ungrouped: true })]))).toEqual(["group-row"]);
+    cleanup();
+    expect(places(screen({ sidebarCollapsed: true }, "tabs", []))).toEqual(["tabbar"]);
+  });
+
+  it("gizleyip geri getiriyor, durum ayarda; Tüm sessionlar da kapanıyor", () => {
+    const patchAppearance = vi.fn(async () => {});
+    const original = useStore.getState().patchAppearance;
+    useStore.setState({ patchAppearance });
+    try {
+      let c = screen({}, "sessions");
+      let button = c.querySelector(".sidebar-toggle") as HTMLButtonElement;
+      expect(button.title).toBe("Kenar çubuğunu gizle");
+      fireEvent.click(button);
+      expect(useStore.getState().ui.column).toBe("tabs");
+      expect(patchAppearance).toHaveBeenLastCalledWith({ sidebarCollapsed: true });
+      cleanup();
+
+      c = screen({ sidebarCollapsed: true });
+      button = c.querySelector(".sidebar-toggle") as HTMLButtonElement;
+      expect(button.title).toBe("Kenar çubuğunu göster");
+      fireEvent.click(button);
+      expect(patchAppearance).toHaveBeenLastCalledWith({ sidebarCollapsed: false });
+    } finally {
+      useStore.setState({ patchAppearance: original });
+    }
+  });
+
+  it("grubun satırında çift tıklamak yeniden adlandırmıyor", () => {
+    const c = screen({});
+    fireEvent.doubleClick(c.querySelector(".group-row .sidebar-toggle")!);
+    expect(c.querySelector(".group-row input")).toBeNull();
   });
 });

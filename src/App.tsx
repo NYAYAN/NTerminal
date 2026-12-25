@@ -3,7 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { CommandPalette } from "./components/CommandPalette";
 import { FilePalette } from "./components/FilePalette";
-import { FolderIcon, GearIcon, SearchIcon, SidebarIcon } from "./components/Icons";
+import { FolderIcon, GearIcon, SearchIcon } from "./components/Icons";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { FilePanel } from "./components/FilePanel";
 import { GroupRail } from "./components/GroupRail";
@@ -98,8 +98,6 @@ export function App() {
   // Kokpit'te tam sayfa sütunu da örtüyor; öteki tasarımlarda gruplar yalnızca
   // orada, sayfa terminalin yerini alıyor.
   const columnCovered = kokpit && page !== null;
-  // "Tüm sessionlar" aynı sütunda, sekme listesi kapalıyken de açılabiliyor.
-  const columnHidden = (sidebarCollapsed && column === "tabs") || columnCovered;
   const filesShown = treeOpen && page === null;
   const t = useT();
   const key = (action: string) => prettyCombo(settings.keybindings[action] ?? "");
@@ -753,37 +751,11 @@ export function App() {
   return (
     <div className="app">
       <div className="titlebar" data-tauri-drag-region>
-        {/* Baslik cubugunun sol kosesindeki iki GORUNUM dugmesi.
+        {/* Baslik cubugunun sol kosesindeki GORUNUM dugmesi.
          *
-         * Kural "baslik cubugu bir eylem cubugu degil" ve ikisi de ona uyuyor:
-         * bunlar bir sey YAPMIYOR, bir bolmeyi acip kapatiyor. Ikisi de
-         * baska hicbir yerden acilip kapanamiyor - sekme cubugunda yerleri yok
-         * (sekmeye ait degiller), durum cubugunda da yer kalmadi.
-         *
-         * Siralari duzenin sirasini izliyor: soldaki en soldaki paneli
-         * (gruplar), sagdaki onun sagindaki gorunumu (dosya agaci) aciyor. */}
-
-        {/* Grup kenar cubugu.
-         *
-         * Durum AYARDA tutuluyor, gecici arayuz durumunda degil: cubugu
-         * kapatan kullanici uygulamayi yeniden actiginda da kapali bekliyor
-         * (bkz. `Appearance.sidebarCollapsed`).
-         *
-         * `on` sinifi bilincli olarak YOK: kenar cubugu varsayilan olarak acik
-         * ve surekli vurgulu duran bir dugme baslik cubugunda gurultu. Durumu
-         * zaten cubugun kendisi soyluyor. */}
-        <button
-          className="icon-btn view-btn"
-          title={t(columnHidden ? "app.sidebarShow" : "app.sidebarHide")}
-          aria-pressed={!columnHidden}
-          onClick={() => {
-            // Sayfa sütunu örtmüyorsa (Klasik, Premium) onu gizlemek sayfayı kapatmıyor.
-            setUi({ column: "tabs", page: columnCovered ? null : page });
-            void useStore.getState().patchAppearance({ sidebarCollapsed: !columnHidden });
-          }}
-        >
-          <SidebarIcon size={13} />
-        </button>
+         * Kural "baslik cubugu bir eylem cubugu degil" ve bu ona uyuyor: bir
+         * sey YAPMIYOR, bir bolmeyi acip kapatiyor. Kenar cubugunun dugmesi
+         * de buradaydi; ait oldugu basligin yanina tasindi (`SidebarToggle`). */}
 
         {/* Dosya paneli: bulunulan dizini GRUPLARIN SAGINDA, terminalin
          * USTUNDE aciyor (terminali daraltmiyor - bkz. `FilePanel`).

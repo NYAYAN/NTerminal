@@ -6,7 +6,8 @@ import { setLanguage } from "../lib/i18n";
 import { api } from "../lib/ipc";
 import { setPlatform } from "../lib/platform";
 import { useStore } from "../store/useStore";
-import type { FileText } from "../types";
+import type { FileText, GitChange, GitInfo } from "../types";
+import { SIDE_BY_SIDE_MIN } from "./FileDiff";
 import { FileViewer } from "./FileViewer";
 
 /*
@@ -286,5 +287,168 @@ describe("aramadan gelinen satır", () => {
     fireEvent.click(close);
     expect(useStore.getState().ui.viewerPath).toBe(null);
     expect(useStore.getState().ui.treeOpen).toBe(true);
+  });
+});
+
+/*
+ * İSTEK: "diff ilgili dosyada içerisinde göster olmalı, yeni pencere açmamalı."
+ * Fark dosyanın yerinde açılıyor; yazılmamış düzenleme de farkta ve bakmak
+ * dosyayı kaydettirmiyor.
+ */
+describe("farkları göster", () => {
+  const CWD = "/depo/src";
+  const initial = useStore.getState();
+  const info = (changes: GitChange[], more: Partial<GitInfo> = {}): GitInfo => ({
+    branch: "main",
+    detached: false,
+    ahead: 0,
+    behind: 0,
+    upstream: null,
+    unborn: false,
+    staged: 0,
+    stashCount: 0,
+    changes,
+    root: "/depo",
+    ...more,
+  });
+  const changed: GitChange = { status: " M", path: "src/a.ts" };
+  let base: FileText | null = null;
+  let stamp = 1;
+  let sides: ReturnType<typeof vi.spyOn>;
+  let write: ReturnType<typeof vi.spyOn>;
+  let windowOpen: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    base = text("bir\nESKİ\n");
+    stamp = 1;
+    sides = vi.spyOn(api, "gitDiffSides").mockImplementation(async () => ({ base, current: disk, head: "abc" }));
+    write = vi.spyOn(api, "writeTextFile").mockResolvedValue(undefined);
+    windowOpen = vi.spyOn(api, "diffWindowOpen").mockResolvedValue(undefined);
+    vi.spyOn(api, "statFile").mockImplementation(async () => ({ size: 1, modifiedMs: stamp }) as never);
+    vi.spyOn(api, "gitInfo").mockImplementation(async () => info([changed]));
+    vi.spyOn(api, "gitFingerprint").mockResolvedValue("x");
+  });
+  afterEach(() => {
+    expect(windowOpen, "yeni pencere açılmamalı").not.toHaveBeenCalled();
+    useStore.setState({ gitInfo: initial.gitInfo, ui: initial.ui });
+  });
+
+  async function show(git: GitInfo | null, path = PATH) {
+    useStore.setState({ gitInfo: { [CWD]: git } });
+    const { container } = render(<FileViewer path={path} root={CWD} />);
+    await settle();
+    return container;
+  }
+  const press = async (c: HTMLElement, name: string) => {
+    fireEvent.click(tool(c, name));
+    await settle();
+  };
+  const diffText = (c: HTMLElement) => [...c.querySelectorAll(".viewer-diff .dw-line")].map((e) => e.textContent?.trim());
+
+  it("aynı alanda açılıp kapanıyor; başlıkta fark sayısı", async () => {
+    const c = await show(info([changed]));
+    expect(tool(c, "diff").title).toBe("Farkları göster");
+    expect(tool(c, "diff").getAttribute("aria-pressed")).toBe("false");
+    await press(c, "diff");
+    expect(sides).toHaveBeenCalledWith("/depo", "src/a.ts", undefined, false);
+    expect(c.querySelector(".viewer-body"), "dosyanın yerinde").toBe(null);
+    expect(diffText(c)).toEqual(expect.arrayContaining(["ESKİ", "iki"]));
+    expect(c.querySelector(".viewer-size")?.textContent).toBe("1 fark");
+    expect(tool(c, "diff").getAttribute("aria-pressed")).toBe("true");
+    expect(tool(c, "diff").title).toBe("Dosyaya dön");
+    await press(c, "diff");
+    expect(c.querySelector(".viewer-diff")).toBe(null);
+    expect(c.querySelectorAll(".viewer-line")).toHaveLength(3);
+    expect(tool(c, "diff-next")).toBe(null);
+  });
+
+  it("dar alanda tek sütun, genişte yan yana", async () => {
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(SIDE_BY_SIDE_MIN - 1);
+    let c = await show(info([changed]));
+    await press(c, "diff");
+    expect(c.querySelector(".dw-sbs")).toBe(null);
+    expect(c.querySelector(".dw-unified")).not.toBe(null);
+    cleanup();
+    width.mockReturnValue(SIDE_BY_SIDE_MIN);
+    c = await show(info([changed]));
+    await press(c, "diff");
+    expect(c.querySelector(".dw-sbs")).not.toBe(null);
+  });
+
+  it("Windows yolu da eşleşiyor", async () => {
+    const c = await show(info([changed], { root: "C:/depo" }), "c:\\depo\\src\\a.ts");
+    await press(c, "diff");
+    expect(sides).toHaveBeenCalledWith("C:/depo", "src/a.ts", undefined, false);
+  });
+
+  it("commit'te olmayan dosyanın tamamı eklenmiş görünüyor", async () => {
+    base = null;
+    const c = await show(info([{ status: "??", path: "src/a.ts" }]));
+    await press(c, "diff");
+    expect(sides).toHaveBeenCalledWith("/depo", "src/a.ts", undefined, true);
+    expect(c.querySelectorAll(".viewer-diff .dw-line.ins")).toHaveLength(3);
+  });
+
+  it("değişiklik yoksa ya da dosya depoda değilse soluk ve nedenini söylüyor", async () => {
+    let c = await show(info([]));
+    expect(tool(c, "diff").disabled).toBe(true);
+    expect(tool(c, "diff").title).toBe("Bu dosyada değişiklik yok");
+    cleanup();
+    c = await show(null);
+    expect(tool(c, "diff").disabled).toBe(true);
+    expect(tool(c, "diff").title).toContain("git deposunda değil");
+    cleanup();
+    c = await show(info([changed]), "/baska/a.ts");
+    expect(tool(c, "diff").disabled).toBe(true);
+  });
+
+  it("kesilmiş listede olmayan dosyaya 'değişmedi' demiyor", async () => {
+    const c = await show(info([], { changeCount: 250 }));
+    expect(tool(c, "diff").disabled).toBe(false);
+  });
+
+  it("yazılmamış düzenleme de farkta; dosya kaydedilmiyor, kalem dosyaya döndürüyor", async () => {
+    const c = await show(info([]));
+    await press(c, "edit");
+    type(c, "bir\niki\nyeni\n");
+    await settle();
+    await press(c, "diff");
+    expect(diffText(c)).toContain("yeni");
+    expect(write).not.toHaveBeenCalled();
+    expect(c.querySelector(".viewer-dirty")).not.toBe(null);
+    expect(tool(c, "edit").getAttribute("aria-pressed"), "fark salt okunur").toBe("false");
+    await press(c, "edit");
+    expect(editor(c).value).toBe("bir\niki\nyeni\n");
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("fark açıkken Ctrl+S yazıyor, arama dosyaya döndürüyor", async () => {
+    const c = await show(info([changed]));
+    await press(c, "edit");
+    type(c, "x\n");
+    await settle();
+    await press(c, "diff");
+    fireEvent.keyDown(tool(c, "diff"), { key: "s", code: "KeyS", ctrlKey: true });
+    await settle();
+    expect(write).toHaveBeenCalledWith(PATH, "bir\niki\n", "x\n");
+    fireEvent.keyDown(tool(c, "diff"), { key: "f", code: "KeyF", ctrlKey: true });
+    await settle();
+    expect(c.querySelector(".viewer-diff")).toBe(null);
+    expect(c.querySelector(".viewer-find")).not.toBe(null);
+  });
+
+  it("dosya diskte değişince fark tazeleniyor", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const c = await show(info([changed]));
+      await press(c, "diff");
+      disk = text("bir\ndışarıdan\n");
+      stamp = 2;
+      act(() => void vi.advanceTimersByTime(1000));
+      await settle();
+      expect(diffText(c)).toContain("dışarıdan");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

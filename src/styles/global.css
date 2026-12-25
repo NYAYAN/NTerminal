@@ -1779,11 +1779,29 @@ button.hit-head:hover {
   position: relative;
 }
 
+/* Kenar cubugunu gizle/goster (`SidebarToggle`): cubuk acikken basliginin
+   solunda, gizliyken sekme cubugunun basinda; ikisi ekranda ayni nokta. */
+.sidebar-toggle {
+  flex: none;
+  width: 26px;
+  min-width: 0;
+  height: 26px;
+  min-height: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.tabbar > .sidebar-toggle {
+  margin-bottom: 4px;
+}
+
 .sidebar-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 9px 8px 5px 12px;
+  gap: 4px;
+  padding: 4px 8px 4px 8px;
   color: var(--text-dim);
   font-size: 0.8077rem;
   font-weight: 600;
@@ -9464,6 +9482,10 @@ button.pop-group {
 }
 
 /* ----------------------------------------------------- surukle-birak / favori */
+
+.sidebar-caption {
+  margin-right: auto;
+}
 
 .sidebar-head-actions {
   display: flex;

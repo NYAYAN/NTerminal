@@ -177,8 +177,8 @@ export const MESSAGES = {
     "File tree of the current directory",
   ],
   "app.filesCloseTitle": ["Dosya ağacını kapat", "Close the file tree"],
-  "app.sidebarHide": ["Grupları daralt", "Collapse groups"],
-  "app.sidebarShow": ["Grupları göster", "Show groups"],
+  "app.sidebarHide": ["Kenar çubuğunu gizle", "Hide sidebar"],
+  "app.sidebarShow": ["Kenar çubuğunu göster", "Show sidebar"],
   "tree.noDir": ["Dizin bilinmiyor", "Directory unknown"],
   "tree.empty": ["Boş klasör", "Empty folder"],
   // Dosya sütununun kendi arama kutusu. Ağaç tembel yüklendiği için arama
@@ -220,6 +220,14 @@ export const MESSAGES = {
   "viewer.cannotEdit": [
     "Bu dosya burada düzenlenemiyor: ikili, yarım megabayttan büyük ya da satır sonları karışık",
     "This file cannot be edited here: binary, larger than half a megabyte, or mixed line endings",
+  ],
+  // Fark aynı alanda, dosyanın yerinde (bkz. `FileDiff`).
+  "viewer.showDiff": ["Farkları göster", "Show changes"],
+  "viewer.hideDiff": ["Dosyaya dön", "Back to the file"],
+  "viewer.noChanges": ["Bu dosyada değişiklik yok", "This file has no changes"],
+  "viewer.notInRepo": [
+    "Bu dosya açık klasörün git deposunda değil",
+    "This file is not in the open folder's git repository",
   ],
   "viewer.failed": ["Dosya okunamadı", "Could not read the file"],
   "viewer.binary": ["İkili dosya — içerik gösterilmiyor", "Binary file — contents not shown"],

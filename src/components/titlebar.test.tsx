@@ -279,7 +279,7 @@ describe("başlık çubuğu içeriği", () => {
     // giriyor. Ağaç bir görünüm ve başka hiçbir yerden açılamıyor, Ayarlar da
     // öyle. Üçüncüsü eklenmek istenirse önce "bunun başka yolu var mı"
     // sorusunun yanıtlanması gerekiyor.
-    const buttons = [...titlebar.matchAll(/className="icon-btn[^"]*"/g)];
+    const buttons = [...titlebar.matchAll(/className=(?:\{filesShown \? )?"icon-btn/g)];
     expect(buttons, "başlık çubuğunda beklenenden fazla düğme var").toHaveLength(2);
     expect(titlebar, "Ayarlar düğmesi yok").toContain("app.settings");
     expect(titlebar, "dosya ağacı düğmesi yok").toContain("app.filesTitle");
@@ -357,21 +357,20 @@ describe("durum çubuğu panel düğmeleri", () => {
 });
 
 /**
- * Başlık çubuğunun sol köşesindeki iki görünüm düğmesi.
+ * Dosya paneli ve kenar çubuğu düğmeleri.
  *
  * İkisi de AÇIP KAPATIYOR. Tek yönlü hâllerinde aynı kusur vardı: düğme
  * açtığı şeyi kapatamıyordu, ikinci tıklama hiçbir şey yapmıyormuş gibi
- * görünüyordu. Dosya ağacını kapatmak için panelin kendi "×" düğmesini bulmak
- * gerekiyordu; grup listesini kapatmanın ise hiçbir yolu yoktu.
+ * görünüyordu.
  *
- * Sıraları düzenin sırasıyla aynı: en soldaki düğme en soldaki paneli açıyor.
+ * Kenar çubuğununki başlık çubuğundan ait olduğu başlığın yanına taşındı
+ * (`SidebarToggle`): "ilgili sayfa başlığının yanında olmasını sağlayalım."
  */
 describe("görünüm düğmeleri", () => {
-  it("kenar çubuğu düğmesi ağacın solunda", () => {
-    const sidebar = APP.indexOf("app.sidebarShow");
-    const tree = APP.indexOf("app.filesTitle");
-    expect(sidebar, "kenar çubuğu düğmesi yok").toBeGreaterThan(-1);
-    expect(sidebar, "düğme sırası düzenin sırasını izlemiyor").toBeLessThan(tree);
+  it("kenar çubuğu düğmesi başlık çubuğunda değil", () => {
+    const titlebar = APP.slice(APP.indexOf('className="titlebar"'), APP.indexOf("<GroupRail"));
+    expect(titlebar).toContain("app.filesTitle");
+    expect(titlebar).not.toMatch(/<Sidebar|app\.sidebar/);
   });
 
   it("kenar çubuğu daraltılmışken çizilmiyor", () => {
@@ -381,12 +380,6 @@ describe("görünüm düğmeleri", () => {
     expect(APP, "kenar çubuğu koşulsuz çiziliyor").toMatch(
       /!sidebarCollapsed && !railTree\(settings\.appearance\) && \(\s*<GroupSidebar \/>/,
     );
-  });
-
-  it("kenar çubuğunun durumu ayarda tutuluyor", () => {
-    // Geçici arayüz durumu olsaydı uygulama her açılışta çubuğu geri
-    // getirirdi; kullanıcı onu kapattığını hatırlıyor, uygulama da hatırlamalı.
-    expect(APP).toMatch(/patchAppearance\(\{ sidebarCollapsed: !columnHidden \}\)/);
   });
 
   it("dosya sütunu düğmesi ikinci tıkta kapatıyor", () => {
@@ -484,11 +477,11 @@ describe("görünüm düğmeleri", () => {
     expect(titlebar, "ağaç simgesi geri gelmiş").not.toContain("<TreeIcon");
   });
 
-  it("iki düğme de basılı durumu bildiriyor", () => {
+  it("dosya düğmesi basılı durumu bildiriyor", () => {
     // Görsel durum yalnızca zeminde; ekran okuyucu için `aria-pressed` şart.
     const titlebar = APP.slice(APP.indexOf('className="titlebar"'), APP.indexOf("<GroupSidebar"));
     const count = [...titlebar.matchAll(/aria-pressed=/g)].length;
-    expect(count, "başlık çubuğunda aria-pressed eksik").toBeGreaterThanOrEqual(2);
+    expect(count, "başlık çubuğunda aria-pressed eksik").toBeGreaterThanOrEqual(1);
   });
 
   it("açık ağaç düğmesi işaretli görünüyor", () => {
