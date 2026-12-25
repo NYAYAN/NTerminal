@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@shikijs/engine-javascript": "^4.6.1",
-    "@shikijs/langs": "^4.5.0",
+    "@shikijs/langs": "^4.8.2",
     "@shikijs/primitive": "^4.5.0",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
