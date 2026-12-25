@@ -149,8 +149,12 @@ async function halt(tabId: string, waiting: Waiting): Promise<boolean> {
   opening.get(tabId)?.();
   setWaiting(tabId, waiting);
   const stopped = await interrupt(tabId);
+  if (waiting.kind === "stopping") {
+    // Süren okuma durmadan önce başladı; kapanan portla satır yine "Çalışıyor" olurdu.
+    await reading;
+    await refresh();
+  }
   setWaiting(tabId, null);
-  void refresh();
   if (!stopped) useStore.getState().toast(t("ports.notStopped"), "err");
   return stopped;
 }

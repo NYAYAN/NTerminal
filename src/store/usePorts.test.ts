@@ -374,6 +374,27 @@ describe("durdurmak", () => {
     expect(waiting()).toEqual({});
   });
 
+  /** Eski portu getiren okuma satırı bir sonraki tazelemeye kadar "Çalışıyor"a döndürüyordu. */
+  it("portun kapandığı okunana kadar durduruluyor", async () => {
+    terminal("web");
+    begin("web", "ng serve");
+    h.ports = [port(4200, "web")];
+    await refresh();
+    let release = () => {};
+    h.hold = new Promise((resolve) => (release = resolve));
+    void refresh();
+    h.ports = [];
+    const shown: string[] = [];
+    const unwatch = usePorts.subscribe((state) => {
+      shown.push(state.waiting.web?.kind ?? (state.ports?.length ? "running" : "idle"));
+    });
+    const done = stop("web");
+    release();
+    expect(await done).toBe(true);
+    unwatch();
+    expect([...new Set(shown)]).toEqual(["stopping", "idle"]);
+  });
+
   it("başlarken durdurulabiliyor", async () => {
     terminal("web");
     run(project, "ng serve");

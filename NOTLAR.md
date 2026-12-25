@@ -2499,7 +2499,7 @@ Kullanımı `docs/ozellikler.md`de. Kod: `ports.rs`, `projects.rs`, `winproc.rs`
 - **"Başlatılıyor" üç şeyle bitiyor** (`awaitPort`): port açılınca, komut bitince ya da 20
   saniyede. Bekleme başlamadan önce başlamış bir okuma saymıyor, orada eski sürecin
   portu görünebiliyor. Yeniden başlarken eski port satırda tutuluyor: satır "Projeler"e
-  inip geri çıkıyordu.
+  inip geri çıkıyordu. "Durduruluyor" da durduktan sonra başlayan bir okumayı bekliyor.
 - **Son derleme geçmişten** (`findBuilds`): uygulama yeniden açılınca da biliniyor, elle
   çalıştırılan da sayılıyor.
 - **Son çıktı xterm'in belleğinden** (`outputTail`), saniyede bir, yalnızca seçili satırın.
