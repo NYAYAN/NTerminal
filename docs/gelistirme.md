@@ -239,6 +239,7 @@ src/                          arayüz (React + TypeScript)
   lib/links.ts                  çıktıda bağlantı bulma, hücre indeksi eşlemesi
   lib/suggest.ts                komut önerisi sıralaması ve kabul dizisi
   lib/agents.ts                 AI araçları: komuttan tanıma, sürdürme komutu
+  lib/agentMeta.ts              session adları, grupları ve alt grupları, ana gruplar: belge ve değişiklikleri
   lib/boardImport.ts            SessionBoard uygulamasının gruplarını içe aktarma
   lib/sessionBoard.ts           "Tüm sessionlar" paneli: klasör ağacı, ana gruplar, elle sıra, arama
   lib/agentSessions.ts          bir session hangi grupta, hangi sırada, hangi sekmede

@@ -3,12 +3,15 @@ import { describe, expect, it } from "vitest";
 import {
   addMainGroup,
   addSessionGroup,
+  addSubgroup,
   BOARD_WIDTH,
   emptyMeta,
   forgetSessions,
+  groupTree,
   setBoard,
   setBoardFolders,
   linkSession,
+  nestGroup,
   putInGroup,
   removeMainGroup,
   removeSessionGroup,
@@ -19,6 +22,7 @@ import {
   togglePart,
   updateMainGroup,
   updateSessionGroup,
+  type AgentMeta,
 } from "./agentMeta";
 
 const KEY = "claude:a";
@@ -68,6 +72,70 @@ describe("session grupları", () => {
     meta = addSessionGroup(meta, "g1", grup("s2"));
     meta = updateSessionGroup(meta, "s2", { name: "Ödeme", collapsed: true });
     expect(meta.groups.g1).toEqual([grup("s1"), { id: "s2", name: "Ödeme", collapsed: true }]);
+  });
+});
+
+describe("alt gruplar", () => {
+  const g = (id: string, parent?: string) => ({ id, name: id, collapsed: false, parent });
+  const tree = (groups: ReturnType<typeof g>[]) =>
+    groupTree(groups).map(({ group, parent }) => (parent ? `${parent}>${group.id}` : group.id));
+  const base: AgentMeta = {
+    ...emptyMeta(),
+    groups: { app: [g("a"), g("b", "a"), g("c", "b")], web: [g("w")] },
+    members: { "claude:1": "a", "claude:2": "b", "claude:3": "c" },
+  };
+
+  it("üstü bulunamayan ya da birbirinin altında duran grup kaybolmuyor", () => {
+    expect(tree([g("c", "a"), g("a"), g("b")])).toEqual(["a", "a>c", "b"]);
+    expect(tree([g("a", "yok"), g("b", "a")])).toEqual(["a", "a>b"]);
+    expect(tree([g("a", "b"), g("b", "a"), g("c", "c"), g("d")])).toEqual(["d", "a", "a>b", "c"]);
+  });
+
+  it("kendi altına ya da torununun altına taşınamıyor", () => {
+    for (const parent of ["a", "b", "c", "yok"]) expect(nestGroup(base, "a", parent)).toBe(base);
+    expect(nestGroup(base, "b", "a")).toBe(base);
+    expect(nestGroup(base, "a", null)).toBe(base);
+  });
+
+  it("alt gruplarıyla, yeni üstünün listesine taşınıyor; üyelikler aynı", () => {
+    const next = nestGroup(base, "b", "w");
+    expect(next.groups.app.map(({ id }) => id)).toEqual(["a"]);
+    expect(tree(next.groups.web as never)).toEqual(["w", "w>b", "b>c"]);
+    expect(next.members).toBe(base.members);
+  });
+
+  it("silinince içindekiler bir üst düzeye geçiyor, hiçbir session kaybolmuyor", () => {
+    const next = removeSessionGroup(base, "b");
+    expect(tree(next.groups.app as never)).toEqual(["a", "a>c"]);
+    expect(next.members).toEqual({ "claude:1": "a", "claude:2": "a", "claude:3": "c" });
+    const top = removeSessionGroup(next, "a");
+    expect(tree(top.groups.app as never)).toEqual(["c"]);
+    expect(top.members).toEqual({ "claude:3": "c" });
+  });
+
+  it("yeni alt grup üstünün listesinde ve klasöründe; kapalı üst açılıyor", () => {
+    const meta = {
+      ...base,
+      groups: { app: [{ id: "a", name: "a", collapsed: true, folder: "/w" }] },
+    };
+    expect(addSubgroup(meta, "a", { id: "n", name: "Yeni" }).groups).toEqual({
+      app: [
+        { id: "a", name: "a", collapsed: false, folder: "/w" },
+        { id: "n", name: "Yeni", collapsed: false, folder: "/w", parent: "a" },
+      ],
+    });
+    expect(addSubgroup(meta, "yok", { id: "n", name: "Yeni" })).toBe(meta);
+  });
+
+  it("dosyaya yazılıp okunuyor; üst grubu olmayan eski kayıt olduğu gibi", () => {
+    const old = { groups: { app: [{ id: "a", name: "a", collapsed: false }] } };
+    expect(sanitizeMeta(old).groups).toEqual(old.groups);
+    expect("parent" in sanitizeMeta(old).groups.app[0]).toBe(false);
+    const read = sanitizeMeta(JSON.parse(JSON.stringify(base)));
+    expect(tree(read.groups.app as never)).toEqual(["a", "a>b", "b>c"]);
+    expect(sanitizeMeta({ groups: { app: [{ ...g("a"), parent: 5 }] } }).groups.app[0].parent).toBe(
+      undefined,
+    );
   });
 });
 

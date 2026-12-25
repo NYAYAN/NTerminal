@@ -9,6 +9,7 @@ import { emptyMeta, type AgentMeta } from "../lib/agentMeta";
 import { setLanguage } from "../lib/i18n";
 import { useAgents } from "../store/useAgents";
 import { sessions as terminals, useStore } from "../store/useStore";
+import { dataTransfer as transfer, dragOverAt, withRect } from "../test/drag";
 import type { AgentSession, AgentTool, Group, TabState } from "../types";
 import { AgentSessions } from "./AgentSessions";
 import { GroupRail } from "./GroupRail";
@@ -117,7 +118,10 @@ const meta = () => useAgents.getState().meta;
 function part(title: string): HTMLElement {
   const parts = [...document.querySelectorAll<HTMLElement>(".agents-part")];
   const found = parts.find((el) =>
-    [...el.querySelectorAll(".agents-group-name")].some((label) => label.textContent === title),
+    // Alt grubun adı üstünde sayılmasın: yalnızca kendi başlığı.
+    [...el.querySelectorAll(":scope > .agents-group-head .agents-group-name")].some(
+      (label) => label.textContent === title,
+    ),
   );
   if (!found) throw new Error(`bölme yok: ${title}`);
   return found;
@@ -293,6 +297,7 @@ describe("katlanan bölmeler", () => {
     render(<AgentSessions showGroup={false} />);
     const dataTransfer = { setData: () => {}, effectAllowed: "" };
     fireEvent.dragStart(rowOf(part("Ödeme"), "Başlık s1"), { dataTransfer });
+    fireEvent.dragOver(part("Gruplanmamış"), { dataTransfer });
     fireEvent.drop(part("Gruplanmamış"), { dataTransfer });
     expect(meta().members).toEqual({});
     expect(baslik("Gruplanmamış").textContent).toBe("Gruplanmamış2");
@@ -464,6 +469,7 @@ describe("gruplar", () => {
     expect(part("Ödeme").hasAttribute("data-into")).toBe(false);
 
     fireEvent.dragStart(rowOf(part("Ödeme"), "Başlık s3"), { dataTransfer });
+    fireEvent.dragOver(part("Gruplanmamış"), { dataTransfer });
     fireEvent.drop(part("Gruplanmamış"), { dataTransfer });
     expect(names(part("Gruplanmamış"))).toEqual(["Başlık s2", "Başlık s3"]);
   });
@@ -892,6 +898,136 @@ describe("yükseklik", () => {
   });
 });
 
+/**
+ * İSTEK: "Ana grup kapanınca alt grupları ve sessionları da gizlensin … açılınca
+ * en son bırakıldıkları haliyle gelsin … alt gruba eklenen session kendiliğinden
+ * girintili görünsün."
+ */
+describe("alt gruplar", () => {
+  const JIRA = { id: "j", name: "JIRA MADDELERİ", collapsed: false };
+  const LAYOUT: Partial<AgentMeta> = {
+    groups: {
+      app: [
+        JIRA,
+        { id: "k1", name: "ŞA", collapsed: false, parent: "j" },
+        { id: "k2", name: "OKUL MODÜLÜ", collapsed: true, parent: "j" },
+        { id: "d", name: "Diğer", collapsed: false },
+      ],
+    },
+    members: { "claude:s1": "j", "claude:s2": "k1", "claude:s3": "k2" },
+  };
+  const show = (patch: Partial<AgentMeta> = {}) => {
+    seed(many(4), { ...LAYOUT, ...patch });
+    render(<AgentSessions showGroup={false} />);
+  };
+  const headOf = (title: string) => part(title).querySelector<HTMLElement>(".agents-group-head")!;
+  const toggle = (title: string) =>
+    fireEvent.click(headOf(title).querySelector(".agents-toggle")!);
+  const shown = () =>
+    [...document.querySelectorAll(".agents-group .agents-group-name")].map((el) => el.textContent);
+  const parents = () =>
+    Object.fromEntries(meta().groups.app.map((g) => [g.name, g.parent ?? null]));
+
+  it("ana grup kapanınca hepsi gizli, açılınca alt gruplar bırakıldıkları hâlde", () => {
+    show();
+    expect(shown()).toEqual(["JIRA MADDELERİ", "ŞA", "OKUL MODÜLÜ", "Diğer"]);
+    expect(names(part("JIRA MADDELERİ"))).toEqual(["Başlık s2", "Başlık s1"]);
+    // Başlıktaki sayı alt gruplarla birlikte: kapalıyken içinde ne kadar olduğu belli.
+    expect(headOf("JIRA MADDELERİ").querySelector(".agents-count")!.textContent).toBe("3");
+
+    toggle("JIRA MADDELERİ");
+    expect(shown()).toEqual(["JIRA MADDELERİ", "Diğer"]);
+    expect(names(part("JIRA MADDELERİ"))).toEqual([]);
+
+    toggle("JIRA MADDELERİ");
+    expect(names(part("ŞA"))).toEqual(["Başlık s2"]);
+    expect(names(part("OKUL MODÜLÜ"))).toEqual([]);
+  });
+
+  it("alt grup üstünün İÇİNDE çiziliyor ve CSS onu içeri alıyor", () => {
+    show();
+    const css = readFileSync(join(process.cwd(), "src/styles/global.css"), "utf8");
+    expect(css).toMatch(/\.agents-group \.agents-group,\s*\.board-sub \.board-sub \{\s*margin-left: \d+px/);
+    expect(part("JIRA MADDELERİ").contains(part("ŞA"))).toBe(true);
+    expect(part("ŞA").contains(rowOf(part("ŞA"), "Başlık s2"))).toBe(true);
+  });
+
+  it("sağ tıktan 'Alt grup ekle': kapalı grup açılıyor, ad soruluyor", () => {
+    show({ groups: { app: [{ ...JIRA, collapsed: true }] }, members: {} });
+    fireEvent.contextMenu(headOf("JIRA MADDELERİ"));
+    fireEvent.click(menuItem("Alt grup ekle"));
+    expect(document.activeElement).toBe(renameBox());
+    fireEvent.change(renameBox()!, { target: { value: "NPRTL-231" } });
+    fireEvent.keyDown(renameBox()!, { key: "Enter" });
+    expect(parents()).toEqual({ "JIRA MADDELERİ": null, "NPRTL-231": "j" });
+    expect(part("JIRA MADDELERİ").contains(part("NPRTL-231"))).toBe(true);
+  });
+
+  it("menüden taşınıyor: kendi altı seçenek değil, session listesinde üstüyle yazıyor", () => {
+    show();
+    fireEvent.contextMenu(headOf("JIRA MADDELERİ"));
+    submenu("Gruba taşı");
+    const labels = () => [...document.querySelectorAll(".ctx-label")].map((el) => el.textContent);
+    expect(labels()).toContain("Diğer");
+    expect(labels()).not.toContain("ŞA");
+    fireEvent.click(menuItem("Diğer"));
+    expect(parents()).toMatchObject({ "JIRA MADDELERİ": "d", ŞA: "j" });
+
+    fireEvent.contextMenu(headOf("JIRA MADDELERİ"));
+    submenu("Gruba taşı");
+    fireEvent.click(menuItem("Gruptan çıkar"));
+    expect(parents()).toMatchObject({ "JIRA MADDELERİ": null });
+
+    fireEvent.contextMenu(rowOf(part("Gruplanmamış"), "Başlık s4"));
+    submenu("Gruba taşı");
+    fireEvent.click(menuItem("JIRA MADDELERİ / OKUL MODÜLÜ"));
+    expect(meta().members["claude:s4"]).toBe("k2");
+  });
+
+  it("sürükleyerek: ortası altına, kenarları yanına, gruplanmamışlar en üst düzeye", () => {
+    show();
+    const drag = (from: string, to: string, y: number) => {
+      const dt = transfer();
+      for (const el of document.querySelectorAll(".agents-group")) {
+        withRect(el, { width: 200, height: 100 });
+      }
+      fireEvent.dragStart(headOf(from), { dataTransfer: dt });
+      dragOverAt(part(to), dt, 50, y);
+      const { into, drop } = part(to).dataset;
+      fireEvent.drop(part(to), { dataTransfer: dt });
+      fireEvent.dragEnd(headOf("Diğer"));
+      return into === "" ? "içine" : drop;
+    };
+    expect(drag("Diğer", "JIRA MADDELERİ", 50)).toBe("içine");
+    expect(parents()).toMatchObject({ Diğer: "j" });
+    expect(drag("Diğer", "Gruplanmamış", 50)).toBe("içine");
+    expect(parents()).toMatchObject({ Diğer: null });
+    expect(drag("Diğer", "ŞA", 2)).toBe("before");
+    expect(shown()).toEqual(["JIRA MADDELERİ", "Diğer", "ŞA", "OKUL MODÜLÜ"]);
+    // Kendi altına bırakılamıyor: işaret de yok.
+    const before = meta();
+    expect(drag("JIRA MADDELERİ", "ŞA", 50)).toBeUndefined();
+    expect(meta()).toBe(before);
+  });
+
+  it("silinen alt grubun sessionları ana gruba geçiyor; soru bunu söylüyor", async () => {
+    show();
+    const ask = vi.fn(async (_: { message: string }) => true);
+    useStore.setState({ askConfirm: ask as never });
+    fireEvent.contextMenu(headOf("ŞA"));
+    await act(async () => void fireEvent.click(menuItem("Grubu sil")));
+    expect(ask.mock.calls[0][0].message).toContain('"JIRA MADDELERİ" grubuna geçer');
+    expect(names(part("JIRA MADDELERİ"))).toEqual(["Başlık s1", "Başlık s2"]);
+
+    fireEvent.contextMenu(headOf("JIRA MADDELERİ"));
+    await act(async () => void fireEvent.click(menuItem("Grubu sil")));
+    expect(ask.mock.calls[1][0].message).toContain("alt gruplar kendi başına kalır");
+    expect(shown()).toEqual(["OKUL MODÜLÜ", "Diğer"]);
+    expect(names(part("Gruplanmamış"))).toEqual(["Başlık s1", "Başlık s2", "Başlık s4"]);
+    expect(meta().members).toEqual({ "claude:s3": "k2" });
+  });
+});
+
 describe("ana klasör", () => {
   const refresh = useAgents.getState().refresh;
   const ustte = session("ust", { cwd: "/w", folderKey: "/w", root: null, rootKey: null });
@@ -925,6 +1061,30 @@ describe("ana klasör", () => {
     fireEvent.click(menuItem("Ana klasör seçimini kaldır"));
     expect(meta().folders).toEqual({});
     expect(names(document)).toEqual([]);
+  });
+
+  it("sonradan seçilince o klasörde önceden açılmış session grupları da geliyor", async () => {
+    // Klasör kimsenin değilken panelden açılan grup klasörün kendi listesinde.
+    seed([ustte], {
+      groups: {
+        "folder:/w": [
+          { id: "g", name: "Ödeme", collapsed: false, folder: "/w" },
+          { id: "k", name: "Boş alt", collapsed: false, folder: "/w", parent: "g" },
+          { id: "x", name: "Boş", collapsed: false, folder: "/w" },
+        ],
+        "folder:/z": [{ id: "z", name: "Başka klasör", collapsed: false, folder: "/z" }],
+      },
+      members: { "claude:ust": "g" },
+    });
+    render(<AgentSessions showGroup={false} />);
+    expect(document.querySelector(".agents-group")).toBe(null);
+    dialog.open.mockResolvedValue("/w");
+    const link = document.querySelector<HTMLElement>(".agents-hint .agents-link")!;
+    await act(async () => void fireEvent.click(link));
+    expect(
+      [...document.querySelectorAll(".agents-group .agents-group-name")].map((el) => el.textContent),
+    ).toEqual(["Ödeme", "Boş alt", "Boş"]);
+    expect(names(part("Ödeme"))).toEqual(["Başlık ust"]);
   });
 
   it("vazgeçmek seçimi değiştirmiyor; kapalı bölümde seçince bölüm açılıyor", async () => {

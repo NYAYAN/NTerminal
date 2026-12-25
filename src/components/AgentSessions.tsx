@@ -2,6 +2,8 @@ import { memo, useMemo, useState } from "react";
 
 import {
   addSessionGroup,
+  addSubgroup,
+  nestGroup,
   putInGroup,
   removeSessionGroup,
   renameSession,
@@ -9,6 +11,7 @@ import {
   setTool,
   togglePart,
   updateSessionGroup,
+  type AgentMeta,
   type SessionGroup,
 } from "../lib/agentMeta";
 import { AGENT_TOOLS, agentKey, copyCommands, type AgentKey } from "../lib/agents";
@@ -23,12 +26,13 @@ import {
   shownTool,
   splitByGroup,
   toolCounts,
+  type GroupSection,
 } from "../lib/agentSessions";
 import { baseName, formatAgo } from "../lib/format";
 import { tp, useT } from "../lib/i18n";
-import { groupLabel } from "../lib/labels";
+import { deleteGroupMessage, groupLabel } from "../lib/labels";
 import { pickFolder } from "../lib/pickFolder";
-import { inOrder } from "../lib/sessionBoard";
+import { placeSessionGroup, sectionGroups, type BoardDrop } from "../lib/sessionBoard";
 import { readableAccent } from "../lib/themes";
 import { useAgents } from "../store/useAgents";
 import { newId, useStore } from "../store/useStore";
@@ -47,12 +51,14 @@ import {
 import {
   copyCommand,
   copyLabel,
+  nestMenu,
   RenameInput,
   sessionMenu,
   sessionTooltip,
   ToolMark,
   useMinuteTick,
 } from "./sessionShared";
+import { groupDropAt } from "./useBoardDrag";
 
 /** Uzun listede bir seferde çizilen satır; Codex kayıtlarını hiç silmiyor. */
 const LIST_STEP = 100;
@@ -119,16 +125,17 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
   const [editing, setEditing] = useState<string | null>(null);
   /** Rengi seçilen session grubu. */
   const [colorFor, setColorFor] = useState<string | null>(null);
-  const [dragKey, setDragKey] = useState<AgentKey | null>(null);
-  const [dropOn, setDropOn] = useState<string | null>(null);
+  const [drag, setDrag] = useState<{ kind: "session" | "group"; id: string } | null>(null);
+  /** `id` boşsa gruplanmamışlar. */
+  const [drop, setDrop] = useState<BoardDrop | null>(null);
   const menu = useContextMenu();
   useMinuteTick();
 
-  const all = useMemo(() => {
+  const [all, projects] = useMemo(() => {
     const sessions = scan?.sessions ?? [];
     const known = new Map((scan?.folders ?? []).map((folder) => [folder.path, folder]));
     const projects = groupProjects(useStore.getState().groups, known, sessions, meta.links, meta.folders);
-    return sessionsOfGroup(groupId, sessions, projects, meta.links);
+    return [sessionsOfGroup(groupId, sessions, projects, meta.links), projects];
     // `folders`: `groups`un listeyi ilgilendiren kısmı (bkz. `folderSignature`).
   }, [scan, meta.links, meta.folders, folders, groupId]);
 
@@ -145,8 +152,10 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
   ).length;
   const tools = toolCounts(shown, tool);
   const recent = recentSessions(list, meta.links, running);
-  // Sırası "Tüm sessionlar"da elle verilebiliyor.
-  const sessionGroups = inOrder(meta.groups[groupId] ?? [], meta.groupOrder, (group) => group.id);
+  const sessionGroups = useMemo(
+    () => sectionGroups(groupId, all, scan?.sessions ?? [], projects, meta),
+    [groupId, all, scan, projects, meta],
+  );
   const { groups, ungrouped } = splitByGroup(list, sessionGroups, meta.members);
   // Grup birden çok projeye yayılıyorsa satırda projenin adı da yazıyor.
   const mixed = new Set(list.map((session) => session.rootKey)).size > 1;
@@ -162,6 +171,13 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
       return { ...(member ? putInGroup(next, member, group.id) : next), open: true };
     });
     setEditing(group.id);
+  };
+
+  const addKid = ({ group }: GroupSection) => {
+    const id = newId("sgr");
+    const kids = groups.filter((other) => other.parent === group.id).length;
+    changeMeta((m) => addSubgroup(m, group.id, { id, name: t("group.newName", { n: kids + 1 }) }));
+    setEditing(id);
   };
 
   const mainFolder = meta.folders[groupId] ?? null;
@@ -186,7 +202,7 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
   const deleteGroup = async (group: SessionGroup) => {
     const ok = await useStore.getState().askConfirm({
       title: t("agents.deleteGroupTitle"),
-      message: t("agents.deleteGroupMessage", { name: group.name }),
+      message: deleteGroupMessage(meta, group),
       confirmLabel: t("confirm.delete"),
       danger: true,
     });
@@ -234,12 +250,19 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
     },
   ];
 
-  const groupMenu = (group: SessionGroup): MenuEntry[] => [
-    { kind: "item", label: t("menu.rename"), run: () => setEditing(group.id) },
-    { kind: "item", label: t("group.changeColor"), run: () => setColorFor(group.id) },
-    { kind: "separator" },
-    { kind: "item", label: t("group.delete"), danger: true, run: () => void deleteGroup(group) },
-  ];
+  const groupMenu = (section: GroupSection): MenuEntry[] => {
+    const { group } = section;
+    return [
+      { kind: "item", label: t("menu.rename"), run: () => setEditing(group.id) },
+      { kind: "item", label: t("group.changeColor"), run: () => setColorFor(group.id) },
+      { kind: "item", label: t("agents.addSubgroup"), run: () => addKid(section) },
+      ...nestMenu(t, sessionGroups, group.id, (id) =>
+        changeMeta((m) => nestGroup(m, group.id, id)),
+      ),
+      { kind: "separator" },
+      { kind: "item", label: t("group.delete"), danger: true, run: () => void deleteGroup(group) },
+    ];
+  };
 
   const menuOf = (session: AgentSession, rowId: RowId): MenuEntry[] => {
     const key = agentKey(session);
@@ -262,22 +285,38 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
   // ----------------------------------------------------------- sürükle-bırak
 
   const endDrag = () => {
-    setDragKey(null);
-    setDropOn(null);
+    setDrag(null);
+    setDrop(null);
   };
 
-  /** Bir session grubu (`null`: gruplanmamışlar) bırakma hedefi olarak. */
-  const dropTarget = (id: string | null) => ({
-    "data-into": dragKey && dropOn === (id ?? "") ? "" : undefined,
+  const applyDrop = (m: AgentMeta) => {
+    if (!drag || !drop) return m;
+    if (drag.kind === "session") return putInGroup(m, drag.id, drop.id || null);
+    if (!drop.id) return nestGroup(m, drag.id, null);
+    return placeSessionGroup(m, sessionGroups.map(({ id }) => id), drag.id, drop);
+  };
+  // Bırakınca bir şey değişmeyecekse işaret yok; "Tüm sessionlar"daki gibi.
+  const mark = applyDrop(meta) === meta ? null : drop;
+
+  /**
+   * Bir session grubu (boş kimlik: gruplanmamışlar) bırakma hedefi olarak. Alt
+   * grup üstünün içinde duruyor: olay ona çıkmıyor.
+   */
+  const dropTarget = (id: string) => ({
+    "data-into": mark?.id === id && mark.where === "into" ? "" : undefined,
+    "data-drop": mark?.id === id && mark.where !== "into" ? mark.where : undefined,
     onDragOver: (e: React.DragEvent) => {
-      if (!dragKey) return;
+      if (!drag) return;
       e.preventDefault();
-      setDropOn(id ?? "");
+      e.stopPropagation();
+      const where = drag.kind === "group" && id ? groupDropAt(e) : "into";
+      setDrop((old) => (old?.id === id && old.where === where ? old : { where, id }));
     },
     onDrop: (e: React.DragEvent) => {
-      if (!dragKey) return;
+      if (!drag) return;
       e.preventDefault();
-      changeMeta((m) => putInGroup(m, dragKey, id));
+      e.stopPropagation();
+      if (mark) changeMeta(applyDrop);
       endDrag();
     },
   });
@@ -297,7 +336,7 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
         lastRun={lastRunAt(session, meta.links)}
         place={mixed ? baseName(session.root ?? session.cwd) : null}
         running={running.has(key)}
-        dragging={dragKey === key}
+        dragging={drag?.id === key}
         editing={editing === rowId}
         onOpen={() => void open(session, groupId)}
         onOpenApp={apps.includes(session.tool) ? () => void openInApp(session) : null}
@@ -308,7 +347,7 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
           if (name !== null) changeMeta((m) => renameSession(m, key, name));
         }}
         onMenu={(e) => menu.open(e, menuOf(session, rowId))}
-        onDragStart={() => setDragKey(key)}
+        onDragStart={() => setDrag({ kind: "session", id: key })}
       />
     );
   };
@@ -338,6 +377,74 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
       {t(key)}
     </button>
   );
+
+  /** Session grubu, alt gruplarıyla. */
+  const groupView = (section: GroupSection): React.ReactNode => {
+    const { group, sessions } = section;
+    const kids = groups.filter((other) => other.parent === group.id);
+    return (
+      <div
+        className={`agents-part agents-group${drag?.id === group.id ? " dragging" : ""}`}
+        key={group.id}
+        {...dropTarget(group.id)}
+      >
+        <div
+          className="agents-group-head"
+          // Ad yazarken sürükleme kapalı: metin seçmek grubu taşımasın.
+          draggable={editing !== group.id}
+          onDragStart={(e) => {
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setData("text/plain", group.name);
+            setDrag({ kind: "group", id: group.id });
+          }}
+          onContextMenu={(e) => menu.open(e, groupMenu(section))}
+        >
+          {editing === group.id ? (
+            <RenameInput
+              initial={group.name}
+              placeholder={t("group.namePlaceholder")}
+              onDone={(name) => {
+                setEditing(null);
+                // Boş ad yok sayılıyor: grup adsız kalmıyor.
+                if (name) changeMeta((m) => updateSessionGroup(m, group.id, { name }));
+              }}
+            />
+          ) : (
+            partToggle(
+              group.name,
+              !group.collapsed,
+              () =>
+                changeMeta((m) => updateSessionGroup(m, group.id, { collapsed: !group.collapsed })),
+              { count: section.all.length, color: group.color },
+            )
+          )}
+          <button
+            type="button"
+            className="icon-btn"
+            title={t("group.menuTitle")}
+            aria-label={t("group.menuTitle")}
+            onClick={(e) => menu.open(e, groupMenu(section))}
+          >
+            ⋯
+          </button>
+        </div>
+        {colorFor === group.id && (
+          <GroupColorPicker
+            color={group.color ?? null}
+            onChange={(color) =>
+              changeMeta((m) => updateSessionGroup(m, group.id, { color: color ?? undefined }))
+            }
+            onClose={() => setColorFor(null)}
+          />
+        )}
+        {!group.collapsed && kids.map(groupView)}
+        {!group.collapsed &&
+          (sessions.length > 0
+            ? sessions.map((session) => row(session, group.id, session.createdAt))
+            : kids.length === 0 && <p className="agents-hint">{t("agents.groupEmpty")}</p>)}
+      </div>
+    );
+  };
 
   const height = meta.open ? meta.height : null;
 
@@ -446,65 +553,10 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
             </div>
           )}
 
-          {groups.map(({ group, sessions }) => (
-            <div className="agents-part agents-group" key={group.id} {...dropTarget(group.id)}>
-              <div
-                className="agents-group-head"
-                onContextMenu={(e) => menu.open(e, groupMenu(group))}
-              >
-                {editing === group.id ? (
-                  <RenameInput
-                    initial={group.name}
-                    placeholder={t("group.namePlaceholder")}
-                    onDone={(name) => {
-                      setEditing(null);
-                      // Boş ad yok sayılıyor: grup adsız kalmıyor.
-                      if (name) changeMeta((m) => updateSessionGroup(m, group.id, { name }));
-                    }}
-                  />
-                ) : (
-                  partToggle(
-                    group.name,
-                    !group.collapsed,
-                    () =>
-                      changeMeta((m) =>
-                        updateSessionGroup(m, group.id, { collapsed: !group.collapsed }),
-                      ),
-                    { count: sessions.length, color: group.color },
-                  )
-                )}
-                <button
-                  type="button"
-                  className="icon-btn"
-                  title={t("group.menuTitle")}
-                  aria-label={t("group.menuTitle")}
-                  onClick={(e) => menu.open(e, groupMenu(group))}
-                >
-                  ⋯
-                </button>
-              </div>
-              {colorFor === group.id && (
-                <GroupColorPicker
-                  color={group.color ?? null}
-                  onChange={(color) =>
-                    changeMeta((m) =>
-                      updateSessionGroup(m, group.id, { color: color ?? undefined }),
-                    )
-                  }
-                  onClose={() => setColorFor(null)}
-                />
-              )}
-              {!group.collapsed &&
-                (sessions.length > 0 ? (
-                  sessions.map((session) => row(session, group.id, session.createdAt))
-                ) : (
-                  <p className="agents-hint">{t("agents.groupEmpty")}</p>
-                ))}
-            </div>
-          ))}
+          {groups.filter((section) => !section.parent).map(groupView)}
 
           {ungrouped.length > 0 && (
-            <div className="agents-part" {...dropTarget(null)}>
+            <div className="agents-part" {...dropTarget("")}>
               <div className="agents-group-head">
                 {partToggle(
                   t(groups.length > 0 ? "group.ungrouped" : "agents.all"),

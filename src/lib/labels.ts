@@ -1,4 +1,5 @@
 import { baseName, shortenPath } from "./format";
+import { allGroups, groupTree, type AgentMeta, type SessionGroup } from "./agentMeta";
 import { t } from "./i18n";
 import type { AgentTool, Group, Profile, ShellKind, TabState } from "../types";
 
@@ -32,6 +33,16 @@ export function hasCustomTitle(tab: TabState): boolean {
 export function tabSubtitle(tab: TabState): string {
   if (hasCustomTitle(tab)) return shortenPath(tab.cwd, 2);
   return tab.lastCommand?.trim() || shortenPath(tab.cwd, 2);
+}
+
+/** Session grubunu silmeden önceki soru: içindekilerin nereye gideceği. */
+export function deleteGroupMessage(meta: AgentMeta, { id, name }: SessionGroup): string {
+  const nodes = groupTree(allGroups(meta));
+  const parent = nodes.find(({ group }) => group.id === id)?.parent;
+  const above = nodes.find(({ group }) => group.id === parent)?.group;
+  if (above) return t("agents.deleteSubgroupMessage", { name, parent: above.name });
+  const holds = nodes.some((node) => node.parent === id);
+  return t(holds ? "agents.deleteParentMessage" : "agents.deleteGroupMessage", { name });
 }
 
 const SHELL_BADGES: Record<ShellKind, string> = {

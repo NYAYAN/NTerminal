@@ -7,6 +7,7 @@ import {
   dropOnBoard,
   placeOnBoard,
   placeSessionGroup,
+  sectionGroups,
   type BoardDrag,
   type BoardDrop,
 } from "./sessionBoard";
@@ -196,6 +197,51 @@ describe("session grubu ve session", () => {
     );
   });
 
+  it("alt gruplarıyla tek parça: altına, yanına, en üst düzeye", () => {
+    const tree = (m: AgentMeta) =>
+      buildBoard(SESSIONS, m, "")
+        .folders.find(({ key }) => key === "a")!
+        .groups.map(({ group: { id }, parent }) => (parent ? `${parent}>${id}` : id));
+    const move = (m: AgentMeta, id: string, where: BoardDrop["where"], at: string) =>
+      drop({ kind: "group", ids: [id], folder: "a" }, where, at, m);
+    const nested = move(move(meta, "a2", "into", "a1"), "a3", "into", "a2");
+    expect(tree(nested)).toEqual(["a1", "a1>a2", "a2>a3"]);
+    // Kendi altına ya da torununun yanına: aynı belge.
+    for (const where of ["into", "before", "after"] as const) {
+      expect(move(nested, "a1", where, "a3")).toBe(nested);
+    }
+    expect(move(nested, "a2", "into", "a1")).toBe(nested);
+
+    const out = move(nested, "a2", "after", "a1");
+    expect(tree(out)).toEqual(["a1", "a2", "a2>a3"]);
+    // Zaten ardında: alt gruplar araya girse de sıra değişmiyor.
+    expect(move(out, "a2", "after", "a1")).toBe(out);
+    expect(tree(move(out, "a1", "after", "a2"))).toEqual(["a2", "a2>a3", "a1"]);
+    // Klasörün başlığı üst gruptan çıkarıyor.
+    expect(tree(move(nested, "a3", "into", "a"))).toEqual(["a1", "a1>a2", "a3"]);
+    expect(move(nested, "a1", "into", "a")).toBe(nested);
+  });
+
+  it("boş üst grup dolu alt grubuyla duruyor, klasörsüz boş alt grup üstüyle", () => {
+    const at = (id: string, parent?: string) => ({ id, name: id, collapsed: false, parent });
+    const m: AgentMeta = {
+      ...emptyMeta(),
+      groups: { g: [at("ust"), at("dolu", "ust"), at("bos", "ust"), at("ilgisiz")] },
+      members: { "claude:s-a": "dolu" },
+    };
+    const view = buildBoard(SESSIONS, m, "").folders.map(({ key, groups }) => [
+      key,
+      groups.map((item) => [item.group.id, item.sessions.length, item.all.length]),
+    ]);
+    expect(view[0]).toEqual(["a", [["ust", 0, 1], ["dolu", 1, 1], ["bos", 0, 0]]]);
+    expect(view[1]).toEqual(["b", []]);
+    // Aramada boş olan yok, eşleşenin üstü var.
+    expect(buildBoard(SESSIONS, m, "s-a").folders[0].groups.map((g) => g.group.id)).toEqual([
+      "ust",
+      "dolu",
+    ]);
+  });
+
   it("session gruba giriyor; grup olmayan her yer gruptan çıkarıyor", () => {
     const drag: BoardDrag = { kind: "session", ids: ["claude:s-a"], folder: "a" };
     const inside = drop(drag, "into", "a2");
@@ -203,5 +249,38 @@ describe("session grubu ve session", () => {
     for (const id of ["a/loose", "a"]) expect(drop(drag, "into", id, inside).members).toEqual({});
     expect(drop(drag, "into", "a2", inside)).toBe(inside);
     expect(drop(drag, "into", "a")).toBe(meta);
+  });
+});
+
+describe("sekmelerin altındaki bölümün session grupları", () => {
+  const group = (id: string, folder?: string) => ({ id, name: id, collapsed: false, folder });
+  /** Klasör → sahibi olan N-Terminal grubu; `projects` bunu söylüyor. */
+  const project = (id: string, dir: string) => ({
+    id,
+    folders: [{ folderKey: dir, rootKey: dir, weight: 1 }],
+    chosen: null,
+  });
+  const groups = {
+    g1: [group("kendi")],
+    g2: [group("dolu", "a"), group("bos", "a")],
+    "folder:a": [group("klasorun", "a")],
+    silinmis: [group("sahipsiz", "a"), group("baska", "b")],
+  };
+  const meta: AgentMeta = { ...emptyMeta(), groups, members: { "claude:s-a": "dolu" } };
+  const show = (projects: Parameters<typeof sectionGroups>[3]) =>
+    sectionGroups("g1", [SESSIONS[0]], SESSIONS, projects, meta).map(({ id }) => id);
+
+  it("proje başka gruptan geçtiyse grupları da geliyor", () => {
+    expect(show([project("g1", "a"), project("g2", "b")])).toEqual([
+      "kendi",
+      "dolu",
+      "bos",
+      "klasorun",
+      "sahipsiz",
+    ]);
+  });
+
+  it("öteki grup hâlâ aynı projedeyse boş grubu onda kalıyor", () => {
+    expect(show([project("g1", "a"), project("g2", "a")])).not.toContain("bos");
   });
 });

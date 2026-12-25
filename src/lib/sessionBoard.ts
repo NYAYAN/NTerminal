@@ -1,8 +1,22 @@
 import type { AgentSession } from "../types";
-import { putInGroup, setBoardFolders } from "./agentMeta";
+import {
+  allGroups,
+  groupTree,
+  groupWithin,
+  keepGroups,
+  nestGroup,
+  putInGroup,
+  setBoardFolders,
+} from "./agentMeta";
 import type { AgentMeta, BoardFolder, MainGroup, SessionGroup } from "./agentMeta";
 import { agentKey } from "./agents";
-import { lastRunAt, splitByGroup } from "./agentSessions";
+import {
+  lastRunAt,
+  sessionOwners,
+  splitByGroup,
+  type GroupProject,
+  type GroupSection,
+} from "./agentSessions";
 import { baseName } from "./format";
 import { fold } from "./settingsIndex";
 
@@ -38,6 +52,56 @@ export function folderGroupKey(key: string): string {
   return `folder:${key}`;
 }
 
+/**
+ * Sekmelerin altındaki bölümde görünen session grupları, ağaç sırasıyla.
+ *
+ * Grubun kendi listesi yetmiyor: liste, grubun AÇILDIĞI anda projeye sahip
+ * olanın. ÖLÇÜLEN HATA: projesi hiçbir N-Terminal grubunda olmayan klasörde
+ * açılan session grupları klasörün listesinde duruyor; "Ana klasör" sonradan o
+ * klasöre çevrilince sessionlar bölüme geliyor, grupları gelmiyordu. Bu yüzden
+ * başka listedeki grup da görünüyor:
+ *
+ *  - içinde bu bölümün bir sessionı varsa,
+ *  - boşsa, klasörü bu bölümdeyse ve listesinin sahibinin o klasörle artık ilgisi
+ *    yoksa.
+ */
+export function sectionGroups(
+  groupId: string,
+  mine: readonly AgentSession[],
+  sessions: readonly AgentSession[],
+  projects: readonly GroupProject[],
+  meta: AgentMeta,
+): SessionGroup[] {
+  const memberOf = (session: AgentSession) => meta.members[agentKey(session)];
+  const here = new Set(mine.map(memberOf));
+  const used = new Set(sessions.map(memberOf));
+  const folders = new Set(mine.map(boardKey));
+  const wanted = new Set(
+    Object.entries(meta.groups).flatMap(([owner, list]) =>
+      list
+        .filter(
+          ({ id, folder }) =>
+            owner === groupId ||
+            here.has(id) ||
+            (folder !== undefined &&
+              folders.has(folder) &&
+              !used.has(id) &&
+              !sessions.some(
+                (session) =>
+                  boardKey(session) === folder &&
+                  sessionOwners(session, projects, meta.links).includes(owner),
+              )),
+        )
+        .map(({ id }) => id),
+    ),
+  );
+  return keepGroups(
+    groupTree(inOrder(allGroups(meta), meta.groupOrder, (group) => group.id)),
+    ({ group }) => wanted.has(group.id),
+    ({ group }) => !used.has(group.id),
+  ).map(({ group }) => group);
+}
+
 export interface BoardFolderView {
   key: string;
   label: string;
@@ -49,7 +113,8 @@ export interface BoardFolderView {
   prefs: BoardFolder;
   /** En son çalıştırılan üstte. */
   sessions: AgentSession[];
-  groups: { group: SessionGroup; sessions: AgentSession[] }[];
+  /** Ağaç sırasıyla. */
+  groups: GroupSection[];
   ungrouped: AgentSession[];
 }
 
@@ -90,7 +155,8 @@ export function buildBoard(
   }
 
   const mains = new Map(meta.mainGroups.map((main) => [main.id, main]));
-  const every = inOrder(Object.values(meta.groups).flat(), meta.groupOrder, (group) => group.id);
+  const every = inOrder(allGroups(meta), meta.groupOrder, (group) => group.id);
+  const used = new Set(sessions.map((session) => meta.members[agentKey(session)]));
   const places: { id: string; label: string; main?: string }[] = [];
   const views = new Map<string, BoardFolderView>();
   let hidden = 0;
@@ -123,8 +189,11 @@ export function buildBoard(
       main: main?.id ?? null,
       prefs,
       sessions: mine,
-      groups: split.groups.filter(
+      groups: keepGroups(
+        split.groups,
         ({ group, sessions }) => sessions.length > 0 || (!needle && group.folder === key),
+        // Sekmelerin altında açılan boş alt grubun klasörü yok: üstünün yanında.
+        ({ group }) => !needle && !group.folder && !used.has(group.id),
       ),
       ungrouped: split.ungrouped,
     });
@@ -275,18 +344,34 @@ export function placeOnBoard(
   return setBoardFolders({ ...meta, boardOrder }, entering, { main: target });
 }
 
-/** Session grubunu, klasöründeki sırada (`groups`) başka bir grubun yanına koyar. */
+/**
+ * Session grubunu alt gruplarıyla başka bir grubun yanına ya da altına koyar.
+ *
+ * Bir alt grubun yanına bırakılan, onun düzeyine giriyor. `groups`: görünen
+ * gruplar, ağaç sırasıyla. Kendi altına bırakmak AYNI belge.
+ */
 export function placeSessionGroup(
   meta: AgentMeta,
   groups: readonly string[],
   id: string,
   drop: BoardDrop,
 ): AgentMeta {
-  if (drop.id === id) return meta;
-  const next = place(groups, [id], drop.id, drop.where === "after");
-  if (same(next, groups)) return meta;
+  const all = allGroups(meta);
+  const moving = groupWithin(all, id);
+  if (moving.has(drop.id)) return meta;
+  const into = drop.where === "into";
+  const above = groupTree(all).find(({ group }) => group.id === drop.id)?.parent ?? null;
+  const nested = nestGroup(meta, id, into ? drop.id : above);
+  if (into && nested === meta) return meta;
+
+  // "Arkası" hedefin alt gruplarının da ardı; "altı" en son alt grubun ardı.
+  const target = groupWithin(all, drop.id);
+  const last = groups.filter((other) => target.has(other) && !moving.has(other)).at(-1);
+  const before = drop.where === "before";
+  const next = place(groups, [...moving], before ? drop.id : (last ?? drop.id), !before);
+  if (nested === meta && same(next, groups)) return meta;
   return {
-    ...meta,
+    ...nested,
     groupOrder: [...meta.groupOrder.filter((other) => !groups.includes(other)), ...next],
   };
 }
@@ -309,7 +394,11 @@ export function dropOnBoard(
   if (kind === "folder" || kind === "main") return placeOnBoard(meta, view.order, ids, drop);
   const groups = view.folders.find(({ key }) => key === folder)?.groups ?? [];
   const known = groups.map(({ group }) => group.id);
-  if (kind === "group") return placeSessionGroup(meta, known, ids[0], drop);
+  if (kind === "group") {
+    // Klasörün başlığı: üst grubundan çıkarıyor.
+    if (!known.includes(drop.id)) return nestGroup(meta, ids[0], null);
+    return placeSessionGroup(meta, known, ids[0], drop);
+  }
   // Gruptan başka her yer ("Grupsuz", klasörün başlığı) gruptan çıkarıyor.
   const target = known.includes(drop.id) ? drop.id : null;
   return ids.reduce((next, key) => putInGroup(next, key, target), meta);

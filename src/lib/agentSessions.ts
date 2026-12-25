@@ -1,5 +1,6 @@
 import type { AgentFolder, AgentSession, AgentTool, Group } from "../types";
-import type { AgentLink, AgentMeta, SessionGroup } from "./agentMeta";
+import { groupTree } from "./agentMeta";
+import type { AgentLink, AgentMeta, GroupNode, SessionGroup } from "./agentMeta";
 import { agentKey, type AgentKey } from "./agents";
 
 /**
@@ -236,8 +237,16 @@ export function lastRunAt(
   return Math.max(links[agentKey(session)]?.at ?? 0, session.updatedAt);
 }
 
+export interface GroupSection extends GroupNode {
+  /** Doğrudan bu gruptakiler. */
+  sessions: AgentSession[];
+  /** Alt gruplarındakilerle birlikte: başlıktaki sayı ve durum. */
+  all: AgentSession[];
+}
+
 export interface SessionSections {
-  groups: { group: SessionGroup; sessions: AgentSession[] }[];
+  /** Ağaç sırasıyla (`groupTree`). */
+  groups: GroupSection[];
   ungrouped: AgentSession[];
 }
 
@@ -250,14 +259,21 @@ export function splitByGroup(
   const buckets = new Map<string, AgentSession[]>(groups.map((g) => [g.id, []]));
   const ungrouped: AgentSession[] = [];
   for (const session of mine) {
-    // Başka bir N-Terminal grubunun session grubundaki üyelik burada yok sayılıyor.
+    // Listede olmayan bir gruba üyelik: kaybolmuyor, gruplanmamışlarda.
     const bucket = buckets.get(members[agentKey(session)] ?? "");
     (bucket ?? ungrouped).push(session);
   }
-  return {
-    groups: groups.map((group) => ({ group, sessions: buckets.get(group.id) ?? [] })),
-    ungrouped,
-  };
+  const out = groupTree(groups).map((node): GroupSection => {
+    const sessions = buckets.get(node.group.id) ?? [];
+    return { ...node, sessions, all: sessions };
+  });
+  // Alttan yukarı: alt grubun toplamı üstüne eklenirken kendisi tamamlanmış oluyor.
+  const byId = new Map(out.map((section) => [section.group.id, section]));
+  for (const section of [...out].reverse()) {
+    const above = byId.get(section.parent ?? "");
+    if (above) above.all = [...section.all, ...above.all];
+  }
+  return { groups: out, ungrouped };
 }
 
 // ----------------------------------------------------------- çalışan oturum

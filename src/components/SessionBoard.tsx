@@ -3,6 +3,11 @@ import { useEffect, useState, type HTMLAttributes, type ReactNode } from "react"
 import {
   addMainGroup,
   addSessionGroup,
+  addSubgroup,
+  allGroups,
+  groupTree,
+  keepGroups,
+  nestGroup,
   putInGroup,
   removeMainGroup,
   removeSessionGroup,
@@ -17,11 +22,17 @@ import {
   type SessionGroup,
 } from "../lib/agentMeta";
 import { AGENT_TOOLS, agentKey, copyCommands, type AgentKey } from "../lib/agents";
-import { groupProjects, lastRunAt, sessionOwners } from "../lib/agentSessions";
+import {
+  groupProjects,
+  lastRunAt,
+  sessionOwners,
+  type GroupSection,
+} from "../lib/agentSessions";
 import { importBoard } from "../lib/boardImport";
 import { formatShortAgo } from "../lib/format";
 import { localeTag, useT } from "../lib/i18n";
 import { api } from "../lib/ipc";
+import { deleteGroupMessage } from "../lib/labels";
 import { pickJson } from "../lib/pickFolder";
 import {
   activityOf,
@@ -58,6 +69,7 @@ import {
   copyCommand,
   copyLabel,
   moveMenu,
+  nestMenu,
   RenameInput,
   sessionMenu,
   sessionTooltip,
@@ -181,10 +193,18 @@ export function SessionBoard() {
     setEditing(id);
   };
 
+  const addKid = ({ group }: GroupSection, siblings: GroupSection[]) => {
+    const id = newId("sgr");
+    const kids = siblings.filter((other) => other.parent === group.id).length;
+    arrange((m) => addSubgroup(m, group.id, { id, name: t("group.newName", { n: kids + 1 }) }));
+    setQuery("");
+    setEditing(id);
+  };
+
   const deleteGroup = async (group: SessionGroup) => {
     const ok = await useStore.getState().askConfirm({
       title: t("agents.deleteGroupTitle"),
-      message: t("agents.deleteGroupMessage", { name: group.name }),
+      message: deleteGroupMessage(meta, group),
       confirmLabel: t("confirm.delete"),
       danger: true,
     });
@@ -370,13 +390,26 @@ export function SessionBoard() {
     { kind: "item", label: t("board.deleteMain"), danger: true, run: () => void deleteMain(main) },
   ];
 
-  const groupMenu = (group: SessionGroup, folder: BoardFolderView): MenuEntry[] => {
-    const siblings = folder.groups.map((other) => other.group.id);
+  const groupMenu = (section: GroupSection, folder: BoardFolderView): MenuEntry[] => {
+    const { group, parent } = section;
+    const known = folder.groups.map((other) => other.group);
+    const siblings = folder.groups
+      .filter((other) => other.parent === parent)
+      .map((other) => other.group.id);
     return [
       item(t("menu.rename"), () => setEditing(group.id)),
       item(t("group.changeColor"), () => setColorFor(group.id)),
+      item(t("agents.addSubgroup"), () => addKid(section, folder.groups)),
+      ...nestMenu(t, known, group.id, (id) => arrange((m) => nestGroup(m, group.id, id))),
       ...stepMenu(group.id, siblings, (drop) =>
-        changeMeta((m) => placeSessionGroup(m, siblings, group.id, drop)),
+        changeMeta((m) =>
+          placeSessionGroup(
+            m,
+            known.map(({ id }) => id),
+            group.id,
+            drop,
+          ),
+        ),
       ),
       { kind: "separator" },
       { kind: "item", label: t("group.delete"), danger: true, run: () => void deleteGroup(group) },
@@ -387,21 +420,19 @@ export function SessionBoard() {
     const key = agentKey(session);
     const keys = pick.keysWith(rowId, key);
     const owner = ownerOf(session);
-    const groups = inOrder(
-      [
-        ...((owner && meta.groups[owner]) || []),
-        ...(meta.groups[folderGroupKey(boardKey(session))] ?? []),
-      ],
-      meta.groupOrder,
-      (group) => group.id,
-    );
-    // Başka bir N-Terminal grubunda açılmış session grubunda duruyor olabilir.
+    const folder = boardKey(session);
     const within = keys.map((id) => meta.members[id] ?? null);
-    const others = Object.values(meta.groups)
-      .flat()
-      .filter((group) => within.includes(group.id) && !groups.includes(group));
+    const lists = [(owner && meta.groups[owner]) || [], meta.groups[folderGroupKey(folder)] ?? []];
+    // Klasörün grubu başka bir N-Terminal grubunun listesinde de olabilir (`sectionGroups`).
+    const groups = keepGroups(
+      groupTree(inOrder(allGroups(meta), meta.groupOrder, (group) => group.id)),
+      ({ group }) =>
+        within.includes(group.id) ||
+        group.folder === folder ||
+        lists.some((list) => list.includes(group)),
+    ).map(({ group }) => group);
     const moving = {
-      groups: [...others, ...groups],
+      groups,
       within,
       move: (id: string | null) =>
         arrange((m) => keys.reduce((next, one) => putInGroup(next, one, id), m)),
@@ -581,13 +612,14 @@ export function SessionBoard() {
     );
   };
 
-  /** Bir klasördeki session grubu; `null`: gruplanmamışlar. */
-  const groupView = (folder: BoardFolderView, item: BoardFolderView["groups"][number] | null) => {
+  /** Bir klasördeki session grubu, alt gruplarıyla; `null`: gruplanmamışlar. */
+  const groupView = (folder: BoardFolderView, item: GroupSection | null): ReactNode => {
     const loose = `${folder.key}/loose`;
     const group = item?.group;
     const id = group?.id ?? loose;
     const name = group?.name ?? t("board.ungrouped");
     const sessions = item?.sessions ?? folder.ungrouped;
+    const kids = item ? folder.groups.filter((other) => other.parent === item.group.id) : [];
     const isOpen = searching || !(group ? group.collapsed : folder.prefs.looseClosed);
     const movable = group && !searching && editing !== id;
     return (
@@ -615,21 +647,20 @@ export function SessionBoard() {
             if (group) changeMeta((m) => updateSessionGroup(m, id, { collapsed: isOpen }));
             else patchFolder(folder.key, { looseClosed: isOpen });
           }}
-          sessions={sessions}
+          sessions={item?.all ?? sessions}
           color={group?.color}
           onClick={pick.clear}
-          onContextMenu={group && ((e) => menu.open(e, groupMenu(group, folder)))}
+          onContextMenu={item ? (e) => menu.open(e, groupMenu(item, folder)) : undefined}
           {...(movable && dnd.source({ kind: "group", ids: [id], folder: folder.key }, name))}
         />
         {colorPicker(id, group?.color, (color) =>
           changeMeta((m) => updateSessionGroup(m, id, { color })),
         )}
+        {isOpen && kids.map((kid) => groupView(folder, kid))}
         {isOpen &&
-          (sessions.length > 0 ? (
-            rows(sessions, id)
-          ) : (
-            <p className="agents-hint">{t("agents.groupEmpty")}</p>
-          ))}
+          (sessions.length > 0
+            ? rows(sessions, id)
+            : kids.length === 0 && <p className="agents-hint">{t("agents.groupEmpty")}</p>)}
       </div>
     );
   };
@@ -687,7 +718,7 @@ export function SessionBoard() {
             rows(ungrouped, `${key}/loose`)
           ) : (
             <div className="board-nested">
-              {groups.map((item) => groupView(folder, item))}
+              {groups.filter((item) => !item.parent).map((item) => groupView(folder, item))}
               {ungrouped.length > 0 && groupView(folder, null)}
             </div>
           ))}

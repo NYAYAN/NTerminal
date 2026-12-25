@@ -2339,6 +2339,27 @@ terminalin oturumu.
   - Hepsi tek `SHFileOperationW` çağrısında (ayrı ayrı çağrı 90–170 ms tutuyor). Kilitli
     dosyada çağrı orada DURUYOR (0x20), kalanlar tek tek deneniyor. Neyin silindiğini
     dönen kod değil disk söylüyor: hata verse de bir kısmı gitmiş oluyor.
+- **Alt gruplar** (0.4.23'ten sonra). İSTEK: "session gruplarının altına alt grup …
+  ana grup kapanınca alt grupları ve sessionları da gizlensin". Kullanıcı bunu grup
+  adının başına boşluk koyarak taklit ediyordu; ana grup kapanınca onlar kapanmıyordu.
+  - Üst grup `SessionGroup.parent`ta, gruplar yine düz listede. Okuyan her yer
+    `groupTree`den geçiyor: üstü bulunamayan ve (elle düzenlenmiş dosyada) birbirinin
+    altında duran gruplar en üst düzeyde, kaybolmuyor. Alan yoksa grup eskisi gibi.
+  - Düzey sınırı yok. İki düzeyle sınırlamak ayrı bir yasak isterdi ("alt grubu olan
+    grup taşınamaz"); böyle tek kural var, grup kendi altına giremiyor.
+  - Silmek içindekileri BİR üst düzeye bırakıyor: alt grubun sessionları ana gruba, ana
+    grubun alt grupları en üst düzeye. Soru nereye gideceklerini yazıyor.
+  - Session grubu üstüne sürüklenen grup eskiden yarısına göre önüne ya da arkasına
+    giderdi; şimdi 8 px'lik kenarlar yanına, ortası altına (`groupDropAt`).
+  - Bölümde görünen gruplar `sectionGroups`tan. **Bulunan hata:** "Ana klasör" sonradan
+    seçilince o klasörde önceden açılmış gruplar bölümde görünmüyordu. Liste, grup
+    açılırken projenin sahibi olanın anahtarında; sahibi yokken `folder:<yol>`da
+    kalıyor, sahiplik değişince sessionlar geçiyor, grupları geçmiyordu. Kayıtlar
+    taşınmıyor, okurken bulunuyor: seçim geri alınınca da doğru.
+  - 0.4.23 ve öncesi `parent`ı tanımıyor: eski sürüm dosyayı yazarsa alt gruplar düz
+    gruba döner, sessionları yerinde kalır.
+  - Windows'ta gerçek fareyle ve gerçek dosyalarla denendi (ayrı veri klasörü; üç
+    tasarım, koyu ve açık tema). **Denenmedi:** macOS.
 - **Hangi araç.** Önce komut metni, anında; takma ad, betik ve entegrasyonsuz
   sekme için ön plandaki süreçler (`agent_running`). Yoklama yalnızca bir araç ya
   da tanınmayan yeni bir komut çalışırken; boşta zamanlayıcı yok.
@@ -2439,6 +2460,9 @@ Kullanımı ve izinler `docs/ozellikler.md`de. Kod: `mcp.rs` (kapı), `mcp_tools
   `run_project`, `delete_sessions`; `rename_*` araçları renk de alıyor. `run_project`
   yalnızca projenin listelenen komutlarını çalıştırıyor. `delete_sessions` panelin
   silmesini kullanıyor (`useAgents.remove`), yalnızca onayı değişiyor.
+- **Alt gruplar** (0.4.23'ten sonra): `create_session_group`ta `parent_id`,
+  `list_session_folders`ta grubun `parent_id`si. Aynı ad kuralı artık aynı YERE bakıyor:
+  iki grubun altında da "Taslak" olabilir.
 
 **Doğrulama.** `mcp_tests.rs`, `mcpTools.test.ts`, `mcpPanel.test.tsx`,
 `ConfirmDialog.test.tsx`. Windows'ta gerçek pencerede, ayrı veri klasörüyle: Claude

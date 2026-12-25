@@ -1,6 +1,7 @@
 import {
   addMainGroup,
   addSessionGroup,
+  addSubgroup,
   emptyMeta,
   putInGroup,
   removeMainGroup,
@@ -19,7 +20,7 @@ import { stagePaths, unstagePaths } from "../lib/gitStage";
 import { joinDir, sameDir } from "../lib/dirs";
 import { t, tp } from "../lib/i18n";
 import { api, onMcpCall } from "../lib/ipc";
-import { groupLabel, tabLabel } from "../lib/labels";
+import { deleteGroupMessage, groupLabel, tabLabel } from "../lib/labels";
 import { buildPorts, type ProjectRow } from "../lib/projects";
 import { canCloseTab, canDeleteGroup } from "../lib/tabs";
 import {
@@ -502,9 +503,10 @@ export const TOOLS: Record<string, Tool> = {
         hidden: folder.prefs.hidden === true,
         color: folder.prefs.color ?? null,
         sessions: folder.sessions.length,
-        groups: folder.groups.map(({ group, sessions: mine }) => ({
+        groups: folder.groups.map(({ group, parent, sessions: mine }) => ({
           id: group.id,
           name: group.name,
+          parent_id: parent,
           color: group.color ?? null,
           sessions: mine.length,
         })),
@@ -575,15 +577,23 @@ export const TOOLS: Record<string, Tool> = {
     const { sessions: all, meta, changeMeta } = await agents();
     const folder = folderByKey(sessionBoard(all, meta), args.folder);
     const name = nameOf(args.name);
-    // İstek yinelenirse ikinci kopya oluşmasın.
-    const same = folder.groups.find(({ group }) => group.name === name)?.group;
+    const parent: string | null = args.parent_id || null;
+    if (parent && !folder.groups.some(({ group }) => group.id === parent)) {
+      fail("The folder has no such session group. Call list_session_folders.");
+    }
+    // İstek yinelenirse ikinci kopya oluşmasın; başka bir grubun altındaki aynı ad ayrı.
+    const same = folder.groups.find((item) => item.parent === parent && item.group.name === name)?.group;
     if (same) return { id: same.id, existing: true };
     const id = newId("sgr");
     const owner = groupOwner(folder);
     changeMeta((m) =>
-      setBoardFolders(addSessionGroup(m, owner, { id, name, collapsed: false, folder: folder.key }), [folder.key], {
-        open: true,
-      }),
+      setBoardFolders(
+        parent
+          ? addSubgroup(m, parent, { id, name })
+          : addSessionGroup(m, owner, { id, name, collapsed: false, folder: folder.key }),
+        [folder.key],
+        { open: true },
+      ),
     );
     return { id };
   },
@@ -598,14 +608,14 @@ export const TOOLS: Record<string, Tool> = {
 
   async delete_session_group(args) {
     const { meta, changeMeta } = await agents();
-    const { id, name } = sessionGroup(meta, args.id);
+    const group = sessionGroup(meta, args.id);
     await confirm({
       title: t("agents.deleteGroupTitle"),
-      message: t("agents.deleteGroupMessage", { name }),
+      message: deleteGroupMessage(meta, group),
       confirmLabel: t("confirm.delete"),
       danger: true,
     });
-    changeMeta((m) => removeSessionGroup(m, id));
+    changeMeta((m) => removeSessionGroup(m, group.id));
     return "Deleted.";
   },
 

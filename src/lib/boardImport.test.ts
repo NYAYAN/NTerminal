@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { AgentSession } from "../types";
-import { addSessionGroup, emptyMeta, putInGroup } from "./agentMeta";
+import { addSessionGroup, allGroups, emptyMeta, groupTree, putInGroup } from "./agentMeta";
 import { importBoard, type BoardImport } from "./boardImport";
 
 /** SessionBoard'dan içe aktarma: gerçek dosyanın yapısında, uydurma içerikle. */
@@ -69,7 +69,7 @@ describe("SessionBoard'dan içe aktarma", () => {
     expect(meta.groups).toEqual({
       [`folder:${PORTAL}`]: [
         { id: "sb-a", name: "Raporlar", collapsed: true, folder: PORTAL },
-        { id: "sb-b", name: "Raporlar / Çetele", collapsed: false, folder: PORTAL },
+        { id: "sb-b", name: "Çetele", collapsed: false, folder: PORTAL, parent: "sb-a" },
         { id: "sb-bos", name: "Boş", collapsed: false, folder: PORTAL },
       ],
       "g-app": [{ id: "sb-c", name: "Arayüz", collapsed: false, folder: "c:/work/app" }],
@@ -98,12 +98,36 @@ describe("SessionBoard'dan içe aktarma", () => {
     meta = putInGroup(meta, "claude:s2", "x");
     const next = run(meta).meta;
     expect(next.members).toMatchObject({ "claude:s1": "y", "claude:s2": "x" });
-    expect(next.groups[mine].map((g) => g.name)).toEqual([
-      "Benim",
-      "Raporlar",
-      "Raporlar / Çetele",
-      "Boş",
+    expect(next.groups[mine].map((g) => [g.name, g.parent])).toEqual([
+      ["Benim", undefined],
+      ["Raporlar", undefined],
+      ["Çetele", "y"],
+      ["Boş", undefined],
     ]);
+  });
+
+  it("üstünden önce yazılmış ya da birbirinin altında duran alt gruplar", () => {
+    const groups = [
+      { id: "b", name: "Taslak", parent: "a" },
+      { id: "c", name: "Taslak", parent: "d" },
+      { id: "a", name: "Raporlar" },
+      { id: "d", name: "Arayüz" },
+      { id: "x", name: "Bozuk", parent: "y" },
+      { id: "y", name: "Kayıt", parent: "x" },
+    ];
+    const board = { ids: {}, state: { workspaces: { [PORTAL]: { groups } }, assignments: {} } };
+    const { meta, ...counts } = run(emptyMeta(), board);
+    expect(counts.groups).toBe(6);
+    const tree = groupTree(allGroups(meta)).map(({ group, parent }) => [group.id, parent]);
+    expect(tree).toEqual([
+      ["sb-a", null],
+      ["sb-b", "sb-a"],
+      ["sb-d", null],
+      ["sb-c", "sb-d"],
+      ["sb-y", null],
+      ["sb-x", "sb-y"],
+    ]);
+    expect(run(meta, board).meta).toEqual(meta);
   });
 
   it("bozuk alanlar atlanıyor", () => {

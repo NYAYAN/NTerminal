@@ -12,6 +12,15 @@ import type { AgentSession } from "../types";
 
 /** Ana grup başlığının "önüne" sayılan üst kenarı (px); kalanı "içine". */
 const EDGE = 6;
+/** Session grubunun "önüne" ve "arkasına" sayılan kenarları: 25px'lik başlığın üçte biri. */
+const GROUP_EDGE = 8;
+
+/** Bir session grubuna bırakılan grup kenarlarda yanına, ortada altına. */
+export function groupDropAt(e: React.DragEvent): BoardDrop["where"] {
+  const { top, bottom } = e.currentTarget.getBoundingClientRect();
+  if (e.clientY < top + GROUP_EDGE) return "before";
+  return e.clientY > bottom - GROUP_EDGE ? "after" : "into";
+}
 
 /**
  * "Tüm sessionlar"da sürükle-bırak. İSTEK: "Sürükle bırak yapabilmeliyiz …
@@ -98,8 +107,9 @@ export function useBoardDrag(
     overFolder: (folder: BoardFolderView) => (e: React.DragEvent) => {
       if (drag?.kind === "folder" || (drag?.kind === "main" && !folder.main)) {
         beside(e, folder.key);
-      } else if (drag?.kind === "session" && drag.folder === folder.key) {
-        // Hepsi gruptayken "Grupsuz" çizilmiyor; gruptan çıkarmanın yeri başlık.
+      } else if (drag && drag.kind !== "main" && drag.folder === folder.key) {
+        // Hepsi gruptayken "Grupsuz" çizilmiyor; gruptan (alt grubu da üstünden)
+        // çıkarmanın yeri başlık.
         const head = e.target instanceof Element && e.target.closest(".board-head");
         if (head) aim(e, "into", folder.key);
       }
@@ -110,8 +120,8 @@ export function useBoardDrag(
       (e: React.DragEvent) => {
         if (drag?.folder !== folder.key) return;
         if (drag.kind === "session") aim(e, "into", id ?? loose);
-        else if (id) beside(e, id);
-        else aim(e, "after", folder.groups[folder.groups.length - 1].group.id);
+        else if (id) aim(e, groupDropAt(e), id);
+        else aim(e, "after", folder.groups.filter((item) => !item.parent).at(-1)!.group.id);
       },
 
     tree: {

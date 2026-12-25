@@ -114,8 +114,15 @@ tanınmıyor. Bu araçlardan hiçbiri kullanılmamış bir bilgisayarda bölüm 
   bırakmak aracın kendi başlığına döner.
 - **Gruplar.** Başlıktaki artı yeni bir session grubu açar. Sessionlar sürüklenerek
   ya da sağ tık → *Gruba taşı* ile taşınır; grubu silmek içindeki sessionları
-  silmez. Her projenin session grupları kendine ait. Sağ tık → *Rengi değiştir*
-  grubun başlığını boyar.
+  silmez. Sağ tık → *Rengi değiştir* grubun başlığını boyar. Bir projenin session
+  grupları projeyle gider: *Ana klasör* seçince o klasörde önceden açılmış gruplar da
+  gelir.
+- **Alt gruplar.** Gruba sağ tık → *Alt grup ekle*. Grubu başka bir grubun ortasına
+  sürüklemek altına, üst ya da alt kenarına sürüklemek yanına koyar; *Gruplanmamış*'a
+  bırakmak ya da sağ tık → *Gruba taşı › Gruptan çıkar* en üst düzeye alır. Üst grup
+  kapanınca içindekiler de gizlenir, açılınca alt gruplar bırakıldıkları gibi gelir;
+  başlıktaki sayı alt gruplarla birliktedir. Düzey sınırı yok, bir grup yalnızca kendi
+  altına giremez. Silinen grubun sessionları ve alt grupları bir üst düzeye geçer.
 - **Silmek.** Sağ tık → *Sessionı sil* aracın kaydını çöp kutusuna taşır; oradan geri
   yüklenene kadar sürdürülemez. Açık olan session silinmez.
 - **Eski sessionlar.** N-Terminal'in tarih sınırı yok, diskte ne varsa listelenir.
@@ -844,6 +851,9 @@ raydaki bir grup sekmelere döndürür. Komut paletinde de var (**Tüm sessionla
 - **Session'ı gruplamak.** Kendi klasöründeki bir gruba sürükleyin. *Grupsuz*'a ya da
   klasörün başlığına bırakmak gruptan çıkarır. Başka klasöre taşınamaz, çünkü klasör
   sessionın çalıştığı yerdir.
+- **Alt gruplar** sekmelerin altındaki bölümdeki gibi: sağ tık → *Alt grup ekle* ya da
+  bir grubu ötekinin ortasına sürüklemek. Klasörün başlığına bırakmak en üst düzeye
+  alır.
 - **Renk.** Klasör, ana grup ve session grubu sağ tık → *Rengi değiştir* ile boyanır.
 - **Silmek.** Sağ tık → *Sessionı sil* ya da Delete. Kayıt çöp kutusuna gider, açık
   sessionlar atlanır.
@@ -855,10 +865,10 @@ raydaki bir grup sekmelere döndürür. Komut paletinde de var (**Tüm sessionla
 - **Arama** session adında, klasörde ve git dalında; "cetele" yazınca "Çetele" de
   bulunur.
 - **SessionBoard'dan içe aktarma.** ⋯ menüsünden, bu bilgisayardaki kayıttan ya da
-  seçilen bir `state.json` dosyasından (`~/.sessionboard/`). Gruplar, favori, gizli
-  ve ad verilmiş klasörler gelir; alt grup "Üst / Alt" adıyla düz grup olur. Önce ne
-  geleceği gösterilir. Buradaki gruplar değişmez, yeniden aktarmak kopya üretmez.
-  Bu bilgisayarda kaydı olmayan sessionlar atlanır; elle sıralama ve birleştirilmiş
+  seçilen bir `state.json` dosyasından (`~/.sessionboard/`). Gruplar alt
+  gruplarıyla, favori, gizli ve ad verilmiş klasörler gelir. Önce ne geleceği
+  gösterilir. Buradaki gruplar değişmez, yeniden aktarmak kopya üretmez. Bu
+  bilgisayarda kaydı olmayan sessionlar atlanır; elle sıralama ve birleştirilmiş
   klasörler aktarılmaz.
 
 Sürükleyerek yapılan her şey sağ tık menüsünde de var. Masaüstü ve IDE sessionları
@@ -1036,7 +1046,8 @@ Enter onaylamaz: pencere siz yazarken de açılabilir.
 **Neler istenebilir.** "Çetele'de yeni sekme aç, testleri çalıştır, hata varsa
 söyle", "dün çalıştırdığım docker komutunu bul, favorilere ekle", "API projesini
 yeniden başlat", "1453 portunu kim kullanıyor", "bu projenin sessionlarını konularına
-göre grupla", "scratch klasörlerini bir ana gruba topla",
+göre grupla", "Hatalar grubunun altına Ödeme diye bir alt grup aç", "scratch
+klasörlerini bir ana gruba topla",
 "SessionBoard'daki gruplarımı buraya aktar".
 
 **Yapamadıkları.** Kendi izinlerini, sekme kapatma onayını, kayıt silen sınırları

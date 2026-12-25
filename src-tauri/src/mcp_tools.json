@@ -55,7 +55,7 @@
   {
     "name": "list_session_folders",
     "permission": "read",
-    "description": "List the project folders of the \"All sessions\" panel with their session groups, and the main groups that hold several folders under one heading. Session groups organize AI sessions and are not the tab groups of get_state.",
+    "description": "List the project folders of the \"All sessions\" panel with their session groups, and the main groups that hold several folders under one heading. Session groups organize AI sessions and are not the tab groups of get_state. A group with parent_id is a subgroup of that group; \"sessions\" counts only the sessions directly in the group.",
     "inputSchema": { "type": "object", "properties": {} }
   },
   {
@@ -295,12 +295,13 @@
   {
     "name": "create_session_group",
     "permission": "write",
-    "description": "Create a session group in a folder of the \"All sessions\" panel. Returns the existing group when the folder already has one with this name.",
+    "description": "Create a session group in a folder of the \"All sessions\" panel. Returns the existing group when there is already one with this name in the same place.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "folder": { "type": "string", "description": "Folder key from list_session_folders." },
-        "name": { "type": "string" }
+        "name": { "type": "string" },
+        "parent_id": { "type": "string", "description": "Session group of the same folder to create this one under, as a subgroup." }
       },
       "required": ["folder", "name"]
     }
@@ -323,7 +324,7 @@
     "name": "delete_session_group",
     "permission": "write",
     "confirm": true,
-    "description": "Delete a session group; its sessions are kept and become ungrouped. The user confirms in the app.",
+    "description": "Delete a session group; its sessions and subgroups are kept and move up to its parent group, or out of any group when it has none. The user confirms in the app.",
     "inputSchema": {
       "type": "object",
       "properties": { "id": { "type": "string" } },

@@ -111,6 +111,14 @@ export interface SessionGroup {
   color?: string;
   /** "Tüm sessionlar"da hangi klasörde açıldı: içi boşken de orada görünsün. */
   folder?: string;
+  /** Altında durduğu grup. Doğrudan değil `groupTree` ile okunuyor. */
+  parent?: string;
+}
+
+/** Grup ve gerçekten altında durduğu grup; en üst düzeydeyse null. */
+export interface GroupNode {
+  group: SessionGroup;
+  parent: string | null;
 }
 
 export function emptyMeta(): AgentMeta {
@@ -176,6 +184,7 @@ export function sanitizeMeta(raw: unknown): AgentMeta {
             collapsed: g.collapsed === true,
             ...colorOf(g),
             ...(typeof g.folder === "string" ? { folder: g.folder } : {}),
+            ...(typeof g.parent === "string" ? { parent: g.parent } : {}),
           }))
       : null,
   );
@@ -346,13 +355,129 @@ export function updateSessionGroup(
   return mapGroups(meta, (list) => list.map((g) => (g.id === id ? { ...g, ...patch } : g)));
 }
 
-/** Grubu siler; içindeki oturumlar gruplanmamışlara dönüyor. */
+// Session grupları iç içe durabiliyor. İSTEK: "ana grup kapanınca alt grupları ve
+// sessionları da gizlensin". Düzey sınırı yok; tek kural bir grubun kendi altına
+// girememesi.
+
+export function allGroups(meta: AgentMeta): SessionGroup[] {
+  return Object.values(meta.groups).flat();
+}
+
+/**
+ * Gruplar ağaç sırasıyla: her grubun ardından alt grupları. Kardeşler geldikleri
+ * sırada.
+ *
+ * Üstü listede olmayan grup en üst düzeyde. Birbirinin altında görünen gruplardan
+ * (elle düzenlenmiş dosya) ilki de öyle: hiçbir grup kaybolmuyor.
+ */
+export function groupTree(groups: readonly SessionGroup[]): GroupNode[] {
+  const known = new Set(groups.map((group) => group.id));
+  const kids = new Map<string, SessionGroup[]>();
+  const tops: SessionGroup[] = [];
+  for (const group of groups) {
+    if (!group.parent || !known.has(group.parent)) tops.push(group);
+    else kids.set(group.parent, [...(kids.get(group.parent) ?? []), group]);
+  }
+  const out: GroupNode[] = [];
+  const seen = new Set<string>();
+  const visit = (group: SessionGroup, parent: string | null) => {
+    if (seen.has(group.id)) return;
+    seen.add(group.id);
+    out.push({ group, parent });
+    for (const kid of kids.get(group.id) ?? []) visit(kid, group.id);
+  };
+  for (const group of [...tops, ...groups]) visit(group, null);
+  return out;
+}
+
+/** Grubun kendisi ve altındaki bütün gruplar. */
+export function groupWithin(groups: readonly SessionGroup[], id: string): Set<string> {
+  const out = new Set([id]);
+  for (const { group, parent } of groupTree(groups)) if (parent && out.has(parent)) out.add(group.id);
+  return out;
+}
+
+/**
+ * İstenen gruplar, üstleriyle birlikte: üstü çizilmeyen alt grup yerini
+ * kaybederdi. `follows`: üstü kalıyorsa onunla kalan (boş) alt grup.
+ *
+ * `nodes` ağaç sırasında.
+ */
+export function keepGroups<T extends GroupNode>(
+  nodes: readonly T[],
+  wanted: (node: T) => boolean,
+  follows: (node: T) => boolean = () => false,
+): T[] {
+  const kept = new Set<string>();
+  for (const node of [...nodes].reverse()) {
+    if (!kept.has(node.group.id) && !wanted(node)) continue;
+    kept.add(node.group.id);
+    if (node.parent) kept.add(node.parent);
+  }
+  for (const node of nodes) {
+    if (node.parent && kept.has(node.parent) && follows(node)) kept.add(node.group.id);
+  }
+  return nodes.filter((node) => kept.has(node.group.id));
+}
+
+/** Alt grup, üstünün durduğu yerde; ad kutusu görünsün diye üstü açılıyor. */
+export function addSubgroup(
+  meta: AgentMeta,
+  parent: string,
+  { id, name }: Pick<SessionGroup, "id" | "name">,
+): AgentMeta {
+  for (const [owner, list] of Object.entries(meta.groups)) {
+    const above = list.find((group) => group.id === parent);
+    if (!above) continue;
+    const { folder } = above;
+    return addSessionGroup(updateSessionGroup(meta, parent, { collapsed: false }), owner, {
+      id,
+      name,
+      collapsed: false,
+      parent,
+      ...(folder ? { folder } : {}),
+    });
+  }
+  return meta;
+}
+
+/**
+ * Grubu alt gruplarıyla başka bir grubun altına, `null` ile en üst düzeye taşır.
+ * Kendi altına taşınamıyor; bir şey değişmiyorsa AYNI belge.
+ */
+export function nestGroup(meta: AgentMeta, id: string, parent: string | null): AgentMeta {
+  const all = allGroups(meta);
+  const node = groupTree(all).find(({ group }) => group.id === id);
+  if (!node || node.parent === parent) return meta;
+  const patched = updateSessionGroup(meta, id, { parent: parent ?? undefined });
+  if (parent === null) return patched;
+
+  const moving = groupWithin(all, id);
+  if (moving.has(parent) || !all.some((group) => group.id === parent)) return meta;
+  // Üstüyle aynı listede dursun: liste N-Terminal grubu başına.
+  const block = allGroups(patched).filter((group) => moving.has(group.id));
+  return mapGroups(patched, (list) => {
+    const rest = list.filter((group) => !moving.has(group.id));
+    return rest.some((group) => group.id === parent) ? [...rest, ...block] : rest;
+  });
+}
+
+/** Grubu siler; içindeki oturumlar ve alt gruplar bir üst düzeye geçiyor. */
 export function removeSessionGroup(meta: AgentMeta, id: string): AgentMeta {
+  const nodes = groupTree(allGroups(meta));
+  const above = nodes.find(({ group }) => group.id === id)?.parent ?? null;
+  const kids = new Set(nodes.filter(({ parent }) => parent === id).map(({ group }) => group.id));
   const members = Object.fromEntries(
-    Object.entries(meta.members).filter(([, member]) => member !== id),
+    Object.entries(meta.members).flatMap(([key, member]) =>
+      member !== id ? [[key, member]] : above ? [[key, above]] : [],
+    ),
   );
   return {
-    ...mapGroups(meta, (list) => list.filter((g) => g.id !== id)),
+    ...mapGroups(meta, (list) =>
+      list
+        .filter((g) => g.id !== id)
+        .map((g) => (kids.has(g.id) ? { ...g, parent: above ?? undefined } : g)),
+    ),
     members,
     groupOrder: meta.groupOrder.filter((other) => other !== id),
   };

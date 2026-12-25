@@ -939,6 +939,7 @@ export const MESSAGES = {
   "agents.newSession": ["Yeni {tool} session", "New {tool} session"],
   "agents.newGroup": ["Yeni session grubu", "New session group"],
   "agents.newGroupEntry": ["Yeni grup…", "New group…"],
+  "agents.addSubgroup": ["Alt grup ekle", "Add subgroup"],
   "agents.leaveGroup": ["Gruptan çıkar", "Remove from group"],
   "agents.groupEmpty": ["Sessionları buraya sürükleyin", "Drag sessions here"],
   "agents.untitled": ["Adsız session", "Untitled session"],
@@ -1103,6 +1104,14 @@ export const MESSAGES = {
   "agents.deleteGroupMessage": [
     "\"{name}\" grubu silinecek. İçindeki sessionlar silinmez, gruptan çıkar.",
     "The \"{name}\" group will be deleted. Its sessions are kept and leave the group.",
+  ],
+  "agents.deleteSubgroupMessage": [
+    "\"{name}\" alt grubu silinecek. İçindekiler silinmez, \"{parent}\" grubuna geçer.",
+    "The \"{name}\" subgroup will be deleted. Its contents are kept and move to \"{parent}\".",
+  ],
+  "agents.deleteParentMessage": [
+    "\"{name}\" grubu silinecek. Alt grupları ve sessionlar silinmez: alt gruplar kendi başına kalır, doğrudan bu gruptaki sessionlar gruptan çıkar.",
+    "The \"{name}\" group will be deleted. Its subgroups and sessions are kept: the subgroups stay on their own, sessions directly in this group leave it.",
   ],
 
   // --------------------------------------------------------- tüm sessionlar

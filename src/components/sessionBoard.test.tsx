@@ -634,12 +634,61 @@ describe("sürükle-bırak ve ana grup", () => {
     board();
     const sub = (name: string) =>
       within(folder("portal")).getByRole("group", { name }).querySelector(".board-head")!;
-    expect(drag(sub("Hata"), sub("Rapor"), 0.1)).toBe("Rapor: before");
+    expect(drag(sub("Hata"), sub("Rapor"), 0.05)).toBe("Rapor: before");
     expect(inside("portal")).toEqual(["Hata", "Rapor", "Grupsuz"]);
     // "Grupsuz" hep sonda: üstüne bırakmak son grubun ardı demek.
     expect(drag(sub("Hata"), sub("Grupsuz"), 0.1)).toBe("Rapor: after");
     expect(inside("portal")).toEqual(["Rapor", "Hata", "Grupsuz"]);
     expect(hold(sub("Hata"), head("app")).accepted).toBe(false);
+  });
+
+  it("alt grup: sürükleyerek giriyor, çıkıyor; ana grup kapanınca gizleniyor", () => {
+    board({ members: { "claude:Giriş hatası": "g1", "claude:Üçüncü iş": "g2" } });
+    const sub = (name: string) => within(folder("portal")).getByRole("group", { name });
+    const top = (name: string) => sub(name).querySelector<HTMLElement>(".board-head")!;
+    expect(drag(top("Hata"), top("Rapor"))).toBe("Rapor: içine");
+    expect(inside("portal")).toEqual(["Rapor", "Grupsuz"]);
+    expect(section(sub("Rapor"))).toEqual(["Hata"]);
+    expect(names(sub("Rapor"))).toEqual(["Üçüncü iş", "Giriş hatası"]);
+    expect(top("Rapor").querySelector(".board-count")!.textContent).toBe("2");
+    // Kendi altına giremiyor.
+    expect(drag(top("Rapor"), top("Hata"))).toBeUndefined();
+
+    fireEvent.click(toggle(sub("Hata")));
+    fireEvent.click(toggle(sub("Rapor")));
+    expect(names(sub("Rapor"))).toEqual([]);
+    expect(within(folder("portal")).queryByRole("group", { name: "Hata" })).toBe(null);
+    // Alt grup bırakıldığı gibi, kapalı geliyor.
+    fireEvent.click(toggle(sub("Rapor")));
+    expect(names(sub("Rapor"))).toEqual(["Giriş hatası"]);
+
+    expect(drag(top("Hata"), head("portal"))).toBe("portal: içine");
+    expect(inside("portal")).toEqual(["Rapor", "Hata", "Grupsuz"]);
+  });
+
+  it("alt grup sağ tıktan açılıyor, sıralanıyor ve silinince sessionı üstüne geçiyor", async () => {
+    useStore.setState({ askConfirm: async () => true });
+    board();
+    const sub = (name: string) => within(folder("portal")).getByRole("group", { name });
+    const top = (name: string) => sub(name).querySelector<HTMLElement>(".board-head")!;
+    for (const name of ["ŞA", "NPRTL-231"]) {
+      fireEvent.contextMenu(top("Rapor"));
+      choose("Alt grup ekle");
+      rename(name);
+    }
+    expect(section(sub("Rapor"))).toEqual(["ŞA", "NPRTL-231"]);
+    fireEvent.contextMenu(top("NPRTL-231"));
+    choose("Yukarı taşı");
+    expect(section(sub("Rapor"))).toEqual(["NPRTL-231", "ŞA"]);
+
+    fireEvent.contextMenu(row(folder("portal"), "Üçüncü iş"));
+    submenu("Gruba taşı");
+    choose("Rapor / ŞA");
+    expect(names(sub("ŞA"))).toEqual(["Üçüncü iş"]);
+    fireEvent.contextMenu(top("ŞA"));
+    await act(async () => choose("Grubu sil"));
+    expect(section(sub("Rapor"))).toEqual(["NPRTL-231"]);
+    expect(names(sub("Rapor"))).toEqual(["Giriş hatası", "Üçüncü iş"]);
   });
 
   it("yeri değiştirmeyecek bırakmada işaret yok, dosyaya da yazılmıyor", () => {

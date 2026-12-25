@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { SessionGroup } from "../lib/agentMeta";
+import { groupTree, groupWithin, type SessionGroup } from "../lib/agentMeta";
 import { AGENT_TOOLS, copyCommands } from "../lib/agents";
 import { formatFullDate } from "../lib/format";
 import type { Translate } from "../lib/i18n";
@@ -39,28 +39,50 @@ export interface MoveActions {
   /** Taşınanların şu an içinde olduğu gruplar; tek session'da bir tane. */
   within: readonly (string | null)[];
   move: (group: string | null) => void;
-  moveToNew: () => void;
+  /** Yoksa "Yeni grup…" yok. */
+  moveToNew?: () => void;
 }
 
-/** "Gruba taşı" alt menüsü. */
+/** "Gruba taşı" alt menüsü. Alt grubun adı üstüyle: "Tasarım / Taslak". */
 export function moveMenu(t: Translate, { groups, within, move, moveToNew }: MoveActions): MenuEntry {
+  const labels = new Map<string, string>();
+  const nodes = groupTree(groups);
+  for (const { group, parent } of nodes) {
+    const above = labels.get(parent ?? "");
+    labels.set(group.id, above ? `${above} / ${group.name}` : group.name);
+  }
   return {
     kind: "submenu",
     label: t("menu.moveToGroup"),
     entries: [
-      ...groups.map((group) => ({
+      ...nodes.map(({ group }) => ({
         kind: "check" as const,
-        label: group.name,
+        label: labels.get(group.id)!,
         checked: within.every((id) => id === group.id),
         run: () => move(group.id),
       })),
       ...(groups.some((group) => within.includes(group.id))
         ? [{ kind: "item" as const, label: t("agents.leaveGroup"), run: () => move(null) }]
         : []),
-      ...(groups.length > 0 ? [{ kind: "separator" as const }] : []),
-      { kind: "item", label: t("agents.newGroupEntry"), run: moveToNew },
+      ...(groups.length > 0 && moveToNew ? [{ kind: "separator" as const }] : []),
+      ...(moveToNew
+        ? [{ kind: "item" as const, label: t("agents.newGroupEntry"), run: moveToNew }]
+        : []),
     ],
   };
+}
+
+/** Session grubunu başka bir grubun altına taşımanın menüsü; gidecek yer yoksa boş. */
+export function nestMenu(
+  t: Translate,
+  groups: readonly SessionGroup[],
+  id: string,
+  move: (parent: string | null) => void,
+): MenuEntry[] {
+  const parent = groupTree(groups).find(({ group }) => group.id === id)?.parent ?? null;
+  const inside = groupWithin(groups, id);
+  const targets = groups.filter((group) => !inside.has(group.id));
+  return targets.length > 0 ? [moveMenu(t, { groups: targets, within: [parent], move })] : [];
 }
 
 export interface SessionMenuActions extends MoveActions {

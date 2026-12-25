@@ -1,6 +1,7 @@
 import type { AgentSession } from "../types";
 import {
   addSessionGroup,
+  allGroups,
   putInGroup,
   setBoardFolders,
   type AgentMeta,
@@ -65,22 +66,39 @@ export function importBoard(
     const folder = boardKey(sample);
     const owner = ownerOf(sample);
 
-    for (const group of groups) {
-      const parent = groups.find((other) => other.id === group.parent && other !== group);
-      const name = [parent, group].flatMap((g) => (g ? [text(g.name)] : [])).join(" / ");
-      const id = `sb-${text(group.id)}`;
+    /** Önce üstü: burada başka bir kimlikle duruyor olabilir. */
+    const place = (group: Row): string => {
+      const own = text(group.id);
+      const placed = targets.get(own);
+      if (placed) return placed;
+      const id = `sb-${own}`;
+      targets.set(own, id);
+      const above = groups.find((other) => other.id === group.parent && other !== group);
+      const parent = above && place(above);
+      const name = text(group.name);
       // Ad da bakılıyor: aynı grubu burada elle açmış olabilir.
       const known =
-        Object.values(out.meta.groups)
-          .flat()
-          .find((g) => g.id === id) ??
-        out.meta.groups[owner]?.find((g) => g.name === name && (g.folder ?? folder) === folder);
-      targets.set(text(group.id), known?.id ?? id);
-      if (known) continue;
-      const added = { id, name, collapsed: group.collapsed === true, folder };
-      out.meta = addSessionGroup(out.meta, owner, added);
+        allGroups(out.meta).find((g) => g.id === id) ??
+        out.meta.groups[owner]?.find(
+          (g) => g.name === name && g.parent === parent && (g.folder ?? folder) === folder,
+        );
+      if (known) {
+        targets.set(own, known.id);
+        return known.id;
+      }
+      const lists = Object.entries(out.meta.groups);
+      const list = lists.find(([, items]) => items.some((g) => g.id === parent))?.[0] ?? owner;
+      out.meta = addSessionGroup(out.meta, list, {
+        id,
+        name,
+        collapsed: group.collapsed === true,
+        folder,
+        ...(parent ? { parent } : {}),
+      });
       out.groups += 1;
-    }
+      return id;
+    };
+    groups.forEach(place);
 
     // Alt klasörün "gizli"si bütün projeyi gizlemesin: yalnızca projenin kendisi.
     if (slug(folder) !== slug(path)) continue;

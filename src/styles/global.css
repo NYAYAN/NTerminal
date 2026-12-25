@@ -2644,6 +2644,30 @@ button.hit-head:hover {
   margin-top: 8px;
 }
 
+/* Alt grup, sessionlarıyla bir basamak içeride. Grubun kendi sessionları da: alt
+   grupların ardındaki satır grubun dışında sanılıyordu. */
+.agents-group .agents-group,
+.board-sub .board-sub {
+  margin-left: 14px;
+}
+
+.agents-group > .agent-row,
+.agents-group > .agents-hint {
+  margin-left: 14px;
+}
+
+.agents-part.agents-group .agents-group {
+  margin-top: 2px;
+}
+
+.agents-group {
+  position: relative;
+}
+
+.agents-group.dragging {
+  opacity: 0.45;
+}
+
 /* Bırakılacak grup. Çerçeve gölgeyle: kenarlık satırları kaydırırdı ve WebKit
    sürüklenen öğe yerinden oynayınca sürüklemeyi iptal ediyor. */
 .agents-part[data-into] {
@@ -2876,6 +2900,8 @@ button.hit-head:hover {
 
 /* Bırakma yeri: araya çizgi, içine çerçeve. İkisi de sözde öğe: eklenen bir öğe
    ya da kenarlık satırları kaydırırdı, WebKit de sürüklemeyi iptal ederdi. */
+.agents-group[data-drop="before"]::before,
+.agents-group[data-drop="after"]::after,
 .board-tree [data-drop="before"]::before,
 .board-tree [data-drop="after"]::after,
 .board-tree [data-into]::after {
@@ -2886,6 +2912,8 @@ button.hit-head:hover {
 }
 
 /* Çizgi düzeyin girintisinden başlıyor: ana grubun içi mi dışı mı belli olsun. */
+.agents-group[data-drop="before"]::before,
+.agents-group[data-drop="after"]::after,
 .board-tree [data-drop="before"]::before,
 .board-tree [data-drop="after"]::after {
   left: calc(8px + var(--board-line, 0px) + var(--board-indent, 0px));
@@ -2895,10 +2923,12 @@ button.hit-head:hover {
   background: var(--accent);
 }
 
+.agents-group[data-drop="before"]::before,
 .board-tree [data-drop="before"]::before {
   top: -1px;
 }
 
+.agents-group[data-drop="after"]::after,
 .board-tree [data-drop="after"]::after {
   bottom: -1px;
 }

@@ -269,6 +269,35 @@ describe("session grupları", () => {
     expect((await json("create_session_group", { folder: "c:/y", name: "G" })).id).not.toBe(first.id);
   });
 
+  it("alt grup açılıyor, listede üst grubu yazıyor; silinince sessionı üstüne geçiyor", async () => {
+    const top = await json("create_session_group", { folder: "c:/x", name: "JIRA" });
+    const kid = await json("create_session_group", { folder: "c:/x", name: "ŞA", parent_id: top.id });
+    // Aynı ad yalnızca aynı yerdeyse aynı grup.
+    expect(await json("create_session_group", { folder: "c:/x", name: "ŞA", parent_id: top.id })).toEqual({ id: kid.id, existing: true });
+    expect((await json("create_session_group", { folder: "c:/x", name: "ŞA" })).id).not.toBe(kid.id);
+    await call("move_sessions", { sessions: ["claude:a"], group_id: kid.id });
+    expect((await json("list_session_folders")).folders[0].groups).toMatchObject([
+      { id: top.id, parent_id: null, sessions: 0 },
+      { id: kid.id, parent_id: top.id, sessions: 1 },
+      { name: "ŞA", parent_id: null },
+    ]);
+
+    const done = call("delete_session_group", { id: kid.id });
+    await tick();
+    expect(store().ui.confirm?.message).toContain('"JIRA" grubuna geçer');
+    resolveConfirm(store().ui.confirm!.id, true);
+    expect((await done).ok).toBe(true);
+    expect(meta().members).toEqual({ "claude:a": top.id });
+  });
+
+  it("alt grup yalnızca aynı klasördeki bir grubun altına", async () => {
+    const top = await json("create_session_group", { folder: "c:/x", name: "JIRA" });
+    for (const args of [{ folder: "c:/y", parent_id: top.id }, { folder: "c:/x", parent_id: "yok" }]) {
+      expect((await call("create_session_group", { ...args, name: "ŞA" })).ok).toBe(false);
+    }
+    expect(Object.values(meta().groups).flat()).toHaveLength(1);
+  });
+
   it("bilinmeyen session varsa hiçbiri taşınmıyor", async () => {
     const { id } = await json("create_session_group", { folder: "c:/x", name: "G" });
     expect((await call("move_sessions", { sessions: ["claude:a", "claude:yok"], group_id: id })).ok).toBe(false);
