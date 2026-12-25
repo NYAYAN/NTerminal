@@ -11,15 +11,18 @@ import {
   setBoardFolders,
   updateMainGroup,
   updateSessionGroup,
+  type AgentMeta,
   type BoardFolder,
   type MainGroup,
   type SessionGroup,
 } from "../lib/agentMeta";
 import { AGENT_TOOLS, agentKey, copyCommands, type AgentKey } from "../lib/agents";
 import { groupProjects, lastRunAt, sessionOwners } from "../lib/agentSessions";
+import { importBoard } from "../lib/boardImport";
 import { formatShortAgo } from "../lib/format";
 import { localeTag, useT } from "../lib/i18n";
 import { api } from "../lib/ipc";
+import { pickJson } from "../lib/pickFolder";
 import {
   activityOf,
   boardKey,
@@ -210,6 +213,40 @@ export function SessionBoard() {
   const place = (ids: string[], drop: BoardDrop) =>
     arrange((m) => placeOnBoard(m, order, ids, drop));
 
+  const importSessionBoard = async (chooseFile: boolean) => {
+    const { askConfirm, toast } = useStore.getState();
+    try {
+      const path = chooseFile ? await pickJson(t("board.importPick")) : null;
+      if (chooseFile && !path) return;
+      const [found] = await Promise.all([api.sessionBoardRead(path), refresh()]);
+      if (!found) return toast(t("board.importNotFound"), "err");
+      const run = (m: AgentMeta) =>
+        importBoard(
+          m,
+          found,
+          useAgents.getState().scan?.sessions ?? [],
+          (session) => ownerOf(session) ?? folderGroupKey(boardKey(session)),
+        );
+      const { groups, sessions, folders: settings, missing } = run(useAgents.getState().meta);
+      const detail = missing > 0 ? t("board.importMissing", { n: missing }) : undefined;
+      if (groups + sessions + settings === 0) {
+        return toast([t("board.importNothing"), detail].filter(Boolean).join(" "), "ok");
+      }
+      const ok = await askConfirm({
+        title: t("board.import"),
+        message: t("board.importMessage", { groups, sessions, folders: settings }),
+        detail,
+        confirmLabel: t("board.importConfirm"),
+      });
+      if (!ok) return;
+      // Onay beklerken değişmiş olabilir: güncel belgeye yeniden uygulanıyor.
+      changeMeta((m) => run(m).meta);
+      toast(t("board.imported"), "ok");
+    } catch (error) {
+      toast(t("board.importFailed", { error: String(error) }), "err");
+    }
+  };
+
   // ------------------------------------------------------------------ menüler
 
   const item = (label: string, run: () => void): MenuEntry => ({ kind: "item", label, run });
@@ -254,6 +291,15 @@ export function SessionBoard() {
     ...(meta.boardOrder.length > 0
       ? [item(t("board.sortByName"), () => changeMeta((m) => ({ ...m, boardOrder: [] })))]
       : []),
+    { kind: "separator" },
+    {
+      kind: "submenu",
+      label: t("board.import"),
+      entries: [
+        item(t("board.importOwn"), () => void importSessionBoard(false)),
+        item(t("board.importFile"), () => void importSessionBoard(true)),
+      ],
+    },
   ];
 
   /** "Ana gruba taşı" alt menüsü. */

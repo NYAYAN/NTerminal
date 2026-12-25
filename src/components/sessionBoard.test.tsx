@@ -4,12 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { emptyMeta, type AgentMeta } from "../lib/agentMeta";
 import { setLanguage } from "../lib/i18n";
+import { api } from "../lib/ipc";
 import { useAgents } from "../store/useAgents";
-import { useStore } from "../store/useStore";
+import { resolveConfirm, useStore } from "../store/useStore";
 import { dataTransfer, dragOverAt, withRect } from "../test/drag";
 import type { AgentSession, Group } from "../types";
 import { GroupRail } from "./GroupRail";
 import { SessionBoard } from "./SessionBoard";
+
+const dialog = vi.hoisted(() => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => dialog);
 
 /**
  * "Tüm sessionlar" paneli.
@@ -138,6 +142,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   useAgents.setState(initial, true);
   useStore.setState({ groups: [], activeGroupId: null, settings: store.settings, ui: store.ui });
 });
@@ -300,6 +305,57 @@ it("klasör menüsünden açılan boş grup klasöründe duruyor, session içine
   expect(names(raporlar())).toEqual(["Çetele raporu"]);
   fireEvent.click(toggle(raporlar()));
   expect(names(folder("portal"))).toEqual(["Giriş hatası"]);
+});
+
+describe("SessionBoard'dan içe aktarma", () => {
+  const board = {
+    state: {
+      workspaces: { "\\w\\portal": { groups: [{ id: "a", name: "Raporlar" }] } },
+      assignments: { local_1: "a" },
+    },
+    ids: { local_1: "Çetele raporu" },
+  };
+  const pick = (entry: string) => {
+    vi.useFakeTimers();
+    fireEvent.click(button("Sessions menüsü"));
+    choose("SessionBoard'dan içe aktar");
+    act(() => void vi.advanceTimersByTime(500));
+    choose(entry);
+    vi.useRealTimers();
+  };
+  const confirm = () => useStore.getState().ui.confirm;
+  const answer = (ok: boolean) => act(async () => resolveConfirm(confirm()!.id, ok));
+
+  it("önce ne geleceğini gösteriyor; vazgeçince hiçbir şey değişmiyor", async () => {
+    const read = vi.spyOn(api, "sessionBoardRead").mockResolvedValue(board);
+    seed();
+    render(<SessionBoard />);
+    pick("Bu bilgisayardaki kayıttan");
+    await vi.waitFor(() => expect(confirm()?.message).toMatch(/1 grup, 1 session/));
+    expect(read).toHaveBeenCalledWith(null);
+    await answer(false);
+    expect(meta().groups).toEqual({});
+
+    pick("Bu bilgisayardaki kayıttan");
+    await vi.waitFor(() => expect(confirm()).toBeTruthy());
+    await answer(true);
+    await vi.waitFor(() => expect(meta().members["claude:Çetele raporu"]).toBe("sb-a"));
+  });
+
+  it("kayıt yoksa ve dosya bozuksa söylüyor", async () => {
+    const read = vi.spyOn(api, "sessionBoardRead").mockResolvedValue(null);
+    seed();
+    render(<SessionBoard />);
+    const toast = () => useStore.getState().ui.toast?.text;
+    pick("Bu bilgisayardaki kayıttan");
+    await vi.waitFor(() => expect(toast()).toMatch(/kaydı yok/));
+
+    dialog.open.mockResolvedValue("C:/x.json");
+    read.mockRejectedValue("C:/x.json");
+    pick("Dosya seçerek…");
+    await vi.waitFor(() => expect(toast()).toMatch(/okunamadı: C:\/x\.json/));
+    expect(read).toHaveBeenLastCalledWith("C:/x.json");
+  });
 });
 
 describe("arama", () => {

@@ -404,6 +404,18 @@ async fn agent_delete(sessions: Vec<agents::SessionRef>) -> CmdResult<Vec<agents
     .map_err(fail)
 }
 
+/// SessionBoard'un kaydi: `path` ya da bu bilgisayardaki; yoksa `None`.
+/// Hata iletisi okunamayan dosyanin yolu.
+#[tauri::command]
+async fn session_board_read(path: Option<String>) -> CmdResult<Option<agents::BoardImport>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(roots) = agents::Roots::from_env() else { return Ok(None) };
+        agents::read_session_board(&roots, path.as_deref().map(std::path::Path::new))
+    })
+    .await
+    .map_err(fail)?
+}
+
 /// Kullanicinin session adlari, gruplari ve baglari; yoksa `None`.
 #[tauri::command]
 fn agent_meta_load(state: State<AppState>) -> Option<serde_json::Value> {
@@ -1690,6 +1702,7 @@ pub fn run() {
             agent_delete,
             open_ports,
             projects_scan,
+            session_board_read,
             agent_meta_load,
             agent_meta_save,
             scrollback_save,

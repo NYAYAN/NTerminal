@@ -2293,6 +2293,12 @@ terminalin oturumu.
     açıkken liste 20 sn'de bir tazeleniyor.
   - Aynı adlı klasörlerin yanında yolu yazıyor (proje D:'den C:'ye taşınmıştı);
     `.claude/worktrees/<ad>` projesine sayılıyor.
+  - **İçe aktarma** (`lib/boardImport.ts`, `agents::read_session_board`).
+    SessionBoard oturumu Claude uygulamasının `local_*` kimliğiyle kaydediyor;
+    karşılığı uygulamanın aynı adlı kayıt dosyasındaki `cliSessionId`. Claude Ekim
+    2026'da bu kayıtları `%LOCALAPPDATA%\Claude-Data`ya taşıdı; eski yere bakan
+    `claude_app_id` de o zamandan beri boş dönüyordu ("uygulamada aç" kopya
+    ekleyebiliyordu), birlikte düzeldi.
   - SessionBoard'dan alınmayanlar: klasör birleştirme, kopya session, arşiv.
 - **Ana grup ve sürükle-bırak** (0.4.23; `useBoardDrag.ts`, `useBoardPick.ts`).
   İSTEK: "Sürükle bırak yapabilmeliyiz … ana grup oluşturup, bir kaç grubu altına

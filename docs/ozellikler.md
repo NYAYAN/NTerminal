@@ -854,6 +854,12 @@ raydaki bir grup sekmelere döndürür. Komut paletinde de var (**Tüm sessionla
   *Grupsuz* başlıkları da daralır.
 - **Arama** session adında, klasörde ve git dalında; "cetele" yazınca "Çetele" de
   bulunur.
+- **SessionBoard'dan içe aktarma.** ⋯ menüsünden, bu bilgisayardaki kayıttan ya da
+  seçilen bir `state.json` dosyasından (`~/.sessionboard/`). Gruplar, favori, gizli
+  ve ad verilmiş klasörler gelir; alt grup "Üst / Alt" adıyla düz grup olur. Önce ne
+  geleceği gösterilir. Buradaki gruplar değişmez, yeniden aktarmak kopya üretmez.
+  Bu bilgisayarda kaydı olmayan sessionlar atlanır; elle sıralama ve birleştirilmiş
+  klasörler aktarılmaz.
 
 Sürükleyerek yapılan her şey sağ tık menüsünde de var. Masaüstü ve IDE sessionları
 burada görünür; ⋯ menüsünden gizlenebilir. Verilen adlar ve session grupları

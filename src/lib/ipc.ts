@@ -52,6 +52,7 @@ import type {
   Workspace,
 } from "../types";
 import type { AgentMeta } from "./agentMeta";
+import type { BoardImport } from "./boardImport";
 
 export const api = {
   bootstrap: () => invoke<Bootstrap>("app_bootstrap"),
@@ -116,6 +117,9 @@ export const api = {
   /** Klasörlerdeki projeler ve komutları; hiçbir şey çalıştırmıyor. */
   projectsScan: (folders: { path: string; deep: boolean }[]) =>
     invoke<Project[]>("projects_scan", { folders }),
+  /** SessionBoard'un kaydı: verilen dosya ya da bu bilgisayardaki; yoksa null. */
+  sessionBoardRead: (path: string | null) =>
+    invoke<BoardImport | null>("session_board_read", { path }),
   /** Kullanıcının session adları, grupları ve bağları (bkz. `lib/agentMeta.ts`). */
   agentMetaLoad: () => invoke<unknown>("agent_meta_load"),
   agentMetaSave: (meta: AgentMeta) => invoke<void>("agent_meta_save", { meta }),

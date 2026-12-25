@@ -784,6 +784,45 @@ fn baska_yerde_acik_oturum_isaretli() {
 }
 
 #[test]
+fn claude_uygulamasinin_klasoru_yeni_yeriyle() {
+    let d = Dir::new("claude-yeri");
+    let (local, config) = (d.0.join("local"), d.0.join("config"));
+    let bul = || claude_app_dir_in(Some(&local), &config);
+    assert_eq!(bul(), config.join("Claude").join("claude-code-sessions"));
+    let eski = d.dir(
+        "local/Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude/claude-code-sessions",
+    );
+    assert_eq!(bul(), eski);
+    // Ekim 2026: kayitlar tasindi, eskisi yerinde kalabiliyor.
+    let yeni = d.dir("local/Claude-Data/claude_pzs8sxrjxfjjc/claude-code-sessions");
+    assert_eq!(bul(), yeni);
+    assert_eq!(claude_app_dir_in(None, &config), config.join("Claude/claude-code-sessions"));
+}
+
+#[test]
+fn session_board_kaydi_konusma_kimlikleriyle_geliyor() {
+    let d = Dir::new("board");
+    let kayit = |id: &str| format!("claude-app/hesap/kurum/{id}.json");
+    d.write(&kayit("local_a"), &json!({"sessionId": "local_a", "cliSessionId": A}).to_string());
+    d.write(&kayit("local_b"), &json!({"sessionId": "local_b"}).to_string());
+    d.write("claude-app/hesap/gizli.json", &json!({"cliSessionId": B}).to_string());
+    let state = json!({
+        "workspaces": {},
+        "assignments": {"local_a": "g", "local_b": "g", "local_yok": "g", "../gizli": "g"},
+    });
+    let file = d.write("state.json", &state.to_string());
+    let read = |file: &Path| read_session_board(&d.roots(), Some(file));
+    let found = read(&file).unwrap().unwrap();
+    assert_eq!(found.state, state);
+    assert_eq!(found.ids, HashMap::from([("local_a".to_string(), A.to_string())]));
+
+    // Baska bir JSON ya da bozuk dosya: hata, bos sonuc degil.
+    assert!(read(&d.write("baska.json", "{}")).is_err());
+    assert!(read(&d.write("bozuk.json", "{")).is_err());
+    assert!(read(&d.0.join("yok.json")).is_err());
+}
+
+#[test]
 fn acik_oturumun_isi_surec_kaydindan() {
     // Surec araniyor ama adi "claude" olmali (Windows baslangici bilmiyor):
     // kural dogrudan, uydurma bir surecle sinaniyor.

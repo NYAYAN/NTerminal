@@ -1451,20 +1451,64 @@ fn app_link(roots: &Roots, tool: Tool, id: &str) -> Option<String> {
 }
 
 /// Claude uygulamasinin session kayitlari.
-///
+fn claude_app_dir() -> Option<PathBuf> {
+    let local = if cfg!(windows) { dirs::data_local_dir() } else { None };
+    Some(claude_app_dir_in(local.as_deref(), &dirs::config_dir()?))
+}
+
 /// Windows'ta magaza paketinin %APPDATA%'ya yazdiklarini sistem paketin kendi
 /// klasorune yonlendiriyor, disaridan %APPDATA%'da gorunmuyorlar
-/// (anthropics/claude-code 93152).
-fn claude_app_dir() -> Option<PathBuf> {
-    let sessions = Path::new("Claude").join("claude-code-sessions");
-    if cfg!(windows) {
-        let package = dirs::data_local_dir()?.join("Packages").join("Claude_pzs8sxrjxfjjc");
-        let dir = package.join("LocalCache").join("Roaming").join(&sessions);
-        if dir.is_dir() {
-            return Some(dir);
-        }
-    }
-    Some(dirs::config_dir()?.join(sessions))
+/// (anthropics/claude-code 93152). Ekim 2026'dan beri kayitlar
+/// `%LOCALAPPDATA%\Claude-Data\<paket>` altinda; eski yer guncellenmis
+/// makinede bos kalabildigi icin yenisi once.
+fn claude_app_dir_in(local: Option<&Path>, config: &Path) -> PathBuf {
+    let sessions = "claude-code-sessions";
+    let moved = local.into_iter().flat_map(|dir| entries(&dir.join("Claude-Data")));
+    let package = local.map(|dir| {
+        dir.join("Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude").join(sessions)
+    });
+    moved
+        .map(|dir| dir.join(sessions))
+        .chain(package)
+        .find(|dir| dir.is_dir())
+        .unwrap_or_else(|| config.join("Claude").join(sessions))
+}
+
+/// SessionBoard uygulamasinin kaydi, ice aktarmak icin.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoardImport {
+    /// `state.json` oldugu gibi; anlami arayuzde (`lib/boardImport.ts`).
+    pub state: Value,
+    /// SessionBoard oturumu Claude uygulamasinin kimligiyle (`local_*`) taniyor,
+    /// biz konusmanin kimligiyle: atanmis oturumlar icin karsiligi.
+    pub ids: HashMap<String, String>,
+}
+
+/// `file` yoksa bu bilgisayardaki kayit; o da yoksa `None`.
+pub fn read_session_board(roots: &Roots, file: Option<&Path>) -> Result<Option<BoardImport>, String> {
+    let own = dirs::home_dir().map(|home| home.join(".sessionboard/state.json"));
+    let Some(path) = file.map(Path::to_path_buf).or(own.filter(|p| p.is_file())) else {
+        return Ok(None);
+    };
+    let state = read_json(&path)
+        .filter(|state| state.get("workspaces").is_some_and(Value::is_object))
+        .ok_or_else(|| format!("{}", path.display()))?;
+    let folders: Vec<PathBuf> =
+        entries(&roots.claude_app).iter().flat_map(|account| entries(account)).collect();
+    let assigned = state.get("assignments").and_then(Value::as_object);
+    let ids = assigned
+        .into_iter()
+        .flat_map(|map| map.keys())
+        // Kimlik dosya adi oluyor; elle secilen dosya baska yere baktirmasin.
+        .filter(|id| valid_id(id))
+        .filter_map(|id| {
+            let name = format!("{id}.json");
+            let record = folders.iter().find_map(|dir| read_json(&dir.join(&name)))?;
+            Some((id.clone(), text(&record, "cliSessionId")?.to_string()))
+        })
+        .collect();
+    Ok(Some(BoardImport { state, ids }))
 }
 
 /// Uygulamanin bu oturum icin simdi kullandigi kimlik, degistiyse.
