@@ -231,6 +231,8 @@ function MenuPanel({
       <div
         className="ctx-menu"
         role="menu"
+        // Esc menünün: arkadaki pencereyi ya da sayfayı da kapatmasın.
+        data-owns-escape=""
         onKeyDown={onKeyDown}
         ref={panelRef}
         style={{ left: at.x, top: at.y }}

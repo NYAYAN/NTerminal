@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatAgo, formatShortAgo } from "./format";
+import { formatAgo, formatShortAgo, formatUptime } from "./format";
 
 describe("geçen süre", () => {
   const simdi = new Date(2026, 10, 9, 23, 0, 0).getTime();
@@ -29,6 +29,14 @@ describe("geçen süre", () => {
     expect(formatAgo(0, simdi)).toBe("");
     expect(formatAgo(simdi + 5 * dk, simdi)).toBe("az önce");
   });
+});
+
+it("çalışma süresi en çok iki birimle", () => {
+  const dk = 60_000;
+  const sureler = [0, 59_999, dk, 59 * dk, 134 * dk, 24 * 60 * dk, 77 * 60 * dk].map(formatUptime);
+  expect(sureler).toEqual(["0 sn", "59 sn", "1 dk", "59 dk", "2 sa 14 dk", "1 g 0 sa", "3 g 5 sa"]);
+  // Saat geri alınırsa eksi süre yazmasın.
+  expect(formatUptime(-5000)).toBe("0 sn");
 });
 
 describe("formatShortAgo", () => {

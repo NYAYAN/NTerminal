@@ -12,3 +12,8 @@ export function focusWorkArea() {
   }
   useStore.getState().activeSession()?.focus();
 }
+
+/** Tam sayfanın arama kutusu. */
+export function focusPageSearch() {
+  document.querySelector<HTMLInputElement>(".page-bar input")?.focus();
+}

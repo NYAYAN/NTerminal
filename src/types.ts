@@ -948,6 +948,8 @@ export interface Project {
   path: string;
   /** Başlatan ve derleyenlerin en uygunu önce. */
   commands: string[];
+  /** `package.json` betiği komutu → çalıştırdığı satır: `npm run dev` → `vite`. */
+  scripts: Record<string, string>;
   /** Bulunduğu istek klasörleri (sıra numaraları). */
   sources: number[];
 }

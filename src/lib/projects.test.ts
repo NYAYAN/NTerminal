@@ -3,12 +3,26 @@ import { describe, expect, it } from "vitest";
 import type { Group, OpenPort, TabState } from "../types";
 import {
   buildPorts,
+  commandName,
   commandRole,
-  filterPorts,
   projectFolders,
   withGroups,
   type FoundProject,
 } from "./projects";
+
+it("komutun listede yazan kısa adı", () => {
+  const names = {
+    "npm run dev": "dev",
+    "npm run start:dev -- --port 4201": "start:dev",
+    "pnpm --filter web run build": "build",
+    "cd web && yarn test": "test",
+    "dotnet publish -c Release": "publish",
+    "python manage.py runserver": "runserver",
+    "docker compose up": "up",
+    vite: "vite",
+  };
+  for (const [command, name] of Object.entries(names)) expect(commandName(command), command).toBe(name);
+});
 
 describe("komutun işi", () => {
   const roles = (commands: string[]) => commands.map(commandRole);
@@ -120,9 +134,10 @@ const found = (path: string, groupIds: string[], commands: string[]): FoundProje
   path,
   groupIds,
   commands,
+  scripts: {},
 });
 
-describe("panel", () => {
+describe("sayfa", () => {
   const base = {
     ports: [] as OpenPort[],
     projects: [
@@ -150,7 +165,7 @@ describe("panel", () => {
     expect(row.ports.map((p) => p.port)).toEqual([1453, 9229]);
     expect(row.project?.serving).toEqual({ tabId: "web", command: "ng serve" });
     expect(view.projects.map((p) => p.name)).toEqual(["Api"]);
-    expect(view.computer.map((p) => p.name)).toEqual(["postgres"]);
+    expect(view.computer.map((p) => p.name)).toEqual(["PostgreSQL"]);
   });
 
   it("portu olmayan çalışan komut projenin satırında", () => {
@@ -196,13 +211,14 @@ describe("panel", () => {
     expect(web.others).toEqual(["npm run lint", "npm install"]);
   });
 
-  it("dışarıda çalışan proje: bilgisayarda projenin adıyla, projede portuyla", () => {
-    const view = buildPorts({
-      ...base,
-      ports: [port(1452, { process: "Api", folder: API }), port(1455, { folder: WEB })],
-    });
-    expect(view.computer.map((p) => [p.name, p.detail])).toEqual([["Api", ""], ["Web", "node"]]);
-    expect(view.projects.map((p) => p.outside)).toEqual([[1455], [1452]]);
+  it("dışarıda çalışan projenin portu kendi satırında; sekmede de çalışıyorsa bilgisayarda", () => {
+    const outside = [port(1452, { process: "Api", folder: API }), port(1455, { folder: WEB })];
+    const view = buildPorts({ ...base, ports: outside });
+    expect(view.projects.map((p) => p.outside.map((o) => o.port))).toEqual([[1455], [1452]]);
+    expect(view.computer).toEqual([]);
+    const both = buildPorts({ ...base, ports: [port(4200, { tabId: "web" }), ...outside] });
+    expect(both.projects.map((p) => p.name)).toEqual(["Api"]);
+    expect(both.computer.map((p) => [p.name, p.ports[0].port])).toEqual([["Web", 1455]]);
   });
 
   it("programın portları tek satırda, sistemin süreçleri adıyla; kapanmış sekmeninki dışarıda", () => {
@@ -221,24 +237,8 @@ describe("panel", () => {
     const rows = (list: { name: string; ports: OpenPort[] }[]) =>
       list.map((row) => [row.name, ...row.ports.map((p) => p.port)]);
     expect(rows(view.system)).toEqual([["svchost", 135, 5040]]);
-    expect(rows(view.computer)).toEqual([["Veeam", 6160, 6162], ["node", 3000]]);
+    expect(rows(view.computer)).toEqual([["Veeam", 6160, 6162], ["Node.js", 3000]]);
     expect(rows(view.servers)).toEqual([["", 5500]]);
-  });
-
-  it("arama porta, ada, gruba ve klasöre bakıyor", () => {
-    const view = buildPorts({
-      ...base,
-      ports: [port(1453, { tabId: "web" }), port(5432, { process: "postgres" })],
-    });
-    const hits = (query: string) => {
-      const { servers, projects, computer } = filterPorts(view, query);
-      return [...servers, ...projects, ...computer].map((row) => row.name);
-    };
-    expect(hits(":1453")).toEqual(["Web"]);
-    expect(hits("543")).toEqual(["postgres"]);
-    expect(hits("is\\api")).toEqual(["Api"]);
-    expect(hits("ng serve")).toEqual(["Web"]);
-    expect(hits(" ")).toHaveLength(3);
   });
 });
 
@@ -252,6 +252,6 @@ it("klasörler gruplarıyla bir kez; ana klasörün altına da bakılıyor", () 
     { path: "C:\\is", deep: true, groupIds: ["a"] },
     { path: WEB, deep: false, groupIds: ["a", "b"] },
   ]);
-  const project = { path: WEB, commands: [], sources: [0, 1] };
+  const project = { path: WEB, commands: [], scripts: {}, sources: [0, 1] };
   expect(withGroups([project], folders)[0].groupIds).toEqual(["a", "b"]);
 });

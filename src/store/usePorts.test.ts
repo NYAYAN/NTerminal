@@ -1,20 +1,28 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Group, OpenPort, Project, TabState } from "../types";
+import type { Group, HistoryEntry, OpenPort, Project, TabState } from "../types";
 
-/** "Portlar ve projeler" panelinin deposu: komut hangi sekmede koşuyor, nasıl duruyor. */
+/** "Portlar ve projeler" sayfasının deposu: komut hangi sekmede koşuyor, nasıl duruyor. */
 
 const h = vi.hoisted(() => ({
   ports: [] as OpenPort[],
   projects: [] as Project[],
+  history: [] as Partial<HistoryEntry>[],
   asked: [] as { path: string; deep: boolean }[],
+  /** Okumayı bekleten söz. */
+  hold: Promise.resolve(),
 }));
 
 vi.mock("../lib/ipc", () => ({
   api: new Proxy(
     {
-      openPorts: async () => h.ports,
+      openPorts: async () => {
+        const { ports } = h;
+        await h.hold;
+        return ports;
+      },
+      historyQuery: async () => ({ entries: h.history, total: 0, grandTotal: 0 }),
       projectsScan: async (folders: { path: string; deep: boolean }[]) => {
         h.asked = folders;
         return h.projects;
@@ -96,15 +104,23 @@ function end(id: string) {
   useStore.setState({ running: { ...useStore.getState().running, [id]: false } });
 }
 
-const { run, stop, restart, refresh, findProjects } = usePorts.getState();
+function port(number: number, tabId: string | null): OpenPort {
+  const rest = { exposed: false, folder: null, own: false, system: false };
+  return { port: number, pid: number, process: "node", tabId, ...rest };
+}
+
+const { run, stop, restart, refresh, findProjects, findBuilds } = usePorts.getState();
+const waiting = () => usePorts.getState().waiting;
 const activeTab = () => useStore.getState().activeTab()?.tab.id;
 const project = { path: WEB, groupId: "is" };
 let stopAgents = () => {};
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.setSystemTime(1_000_000);
   terminals.clear();
-  usePorts.setState({ ports: null, projects: null, stopping: {}, built: {} });
+  Object.assign(h, { ports: [], projects: [], history: [], hold: Promise.resolve() });
+  usePorts.setState({ ports: null, projects: null, waiting: {}, built: {}, launched: {} });
   const { settings } = useStore.getState();
   useStore.setState({
     ready: true,
@@ -172,17 +188,88 @@ describe("başlatmak", () => {
     expect(web.insertCommand).not.toHaveBeenCalled();
   });
 
-  it("panelden başlatılan derlemenin sonucu saklanıyor", async () => {
+  /** Başlatmak sekmeyi etkin yapıyor; etkin sekme değişince sayfa kapanıyor (`leavePage`). */
+  it("sayfadan başlatınca sayfa açık kalıyor, sekme arkada", () => {
+    terminal("web");
+    useStore.getState().setUi({ page: "ports" });
+    for (const command of ["ng serve", "npm run build"]) {
+      const tabId = run(project, command);
+      expect([useStore.getState().ui.page, activeTab()], command).toEqual(["ports", tabId]);
+      // Ayrıntıdaki "Son çıktı" bu sekmenin.
+      expect(usePorts.getState().launched).toEqual({ [WEB]: tabId });
+    }
+  });
+
+  it("portu açılana kadar 'başlatılıyor'", async () => {
+    terminal("web");
+    run(project, "ng serve");
+    expect(waiting()).toEqual({ web: { kind: "starting", path: WEB, ports: [] } });
+    await refresh();
+    expect(waiting()).toHaveProperty("web");
+    h.ports = [port(4200, "web")];
+    await refresh();
+    expect(waiting()).toEqual({});
+  });
+
+  /** `npm start` hata verip çıkınca satır yirmi saniye boşuna dönerdi. */
+  it("komut bitince ya da port hiç açılmayınca da sona eriyor", async () => {
+    terminal("web");
+    run(project, "ng serve");
+    end("web");
+    expect(waiting()).toEqual({});
+    run(project, "ng serve");
+    await vi.advanceTimersByTimeAsync(19_000);
+    expect(waiting()).toHaveProperty("web");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(waiting()).toEqual({});
+  });
+
+  it("sayfadan başlatılan derlemenin sonucu ve zamanı saklanıyor", async () => {
     useStore.getState().updateTab("web", { lastCommand: "npm run build" });
     const web = terminal("web");
     for (const [code, ok] of [[1, false], [0, true]] as const) {
+      const before = usePorts.getState().built;
       run(project, "npm run build");
-      expect(usePorts.getState().built).toEqual({});
+      expect(usePorts.getState().built).toBe(before);
+      await vi.advanceTimersByTimeAsync(5000);
       web.exitCode = code;
       end("web");
-      expect(usePorts.getState().built).toEqual({ [WEB]: ok });
-      await vi.advanceTimersByTimeAsync(0);
+      expect(usePorts.getState().built).toEqual({ [WEB]: { ok, at: Date.now() } });
     }
+    expect(waiting()).toEqual({});
+  });
+});
+
+/** Uygulama yeniden açılınca da son derlemenin sonucu yazıyor: kaynağı komut geçmişi. */
+describe("son derleme geçmişten", () => {
+  const entry = (command: string, startedAt: number, exitCode: number | null) => ({
+    command,
+    cwd: "c:/is/web",
+    startedAt,
+    durationMs: 500,
+    exitCode,
+  });
+
+  it("klasördeki en yeni biten derleme", async () => {
+    usePorts.setState({ projects: [{ path: WEB, groupIds: [], commands: [], scripts: {} }] });
+    h.history = [
+      entry("npm run build", 9000, null),
+      entry("npm test", 8000, 0),
+      { ...entry("npm run build", 7000, 0), cwd: "C:\\is\\Api" },
+      entry("npm run build:prod", 6000, 1),
+      entry("npm run build", 5000, 0),
+    ];
+    await findBuilds();
+    expect(usePorts.getState().built).toEqual({ [WEB]: { ok: false, at: 6500 } });
+  });
+
+  it("az önce biten derlemenin üstüne eski kayıt yazılmıyor", async () => {
+    const built = { [WEB]: { ok: true, at: 9000 } };
+    const projects = [{ path: WEB, groupIds: [], commands: [], scripts: {} }];
+    usePorts.setState({ projects, built });
+    h.history = [entry("npm run build", 6000, 1)];
+    await findBuilds();
+    expect(usePorts.getState().built).toEqual(built);
   });
 });
 
@@ -192,13 +279,13 @@ describe("durdurmak", () => {
     begin("web", "npm start");
     web.onInterrupt = () => window.setTimeout(() => end("web"), 1000);
     const done = stop("web");
-    expect(usePorts.getState().stopping).toEqual({ web: true });
+    expect(waiting()).toEqual({ web: { kind: "stopping", path: null, ports: [] } });
     // Beklerken ikinci basış yeni bir Ctrl+C yollamıyor: `docker compose` onu zorla kapat sayıyor.
     expect(await stop("web")).toBe(false);
     await vi.advanceTimersByTimeAsync(1200);
     expect(await done).toBe(true);
     expect(web.sendKeys).toHaveBeenCalledExactlyOnceWith(SIGINT);
-    expect(usePorts.getState().stopping).toEqual({});
+    expect(waiting()).toEqual({});
   });
 
   it("toplu iş dosyasının sorusuna ikinci Ctrl+C", async () => {
@@ -248,14 +335,60 @@ describe("durdurmak", () => {
     expect(await done).toBe(true);
     expect(web.insertCommand).toHaveBeenCalledExactlyOnceWith("ng serve --port 9", true);
   });
+
+  /**
+   * Port kapanıp açılırken satır "Projeler"e inip geri çıkmasın: eski portu
+   * yenisi açılana kadar tutuluyor.
+   */
+  it("yeniden başlarken portu, yenisi açılana kadar tutuluyor", async () => {
+    terminal("web").onInterrupt = () => window.setTimeout(() => end("web"), 300);
+    begin("web", "ng serve");
+    const old = port(4200, "web");
+    h.ports = [old];
+    await refresh();
+    const held = { web: { kind: "restarting", path: null, ports: [old] } };
+    const done = restart("web");
+    expect(waiting()).toEqual(held);
+    h.ports = [];
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await done).toBe(true);
+    await refresh();
+    expect(waiting()).toEqual(held);
+    h.ports = [port(4201, "web")];
+    await refresh();
+    expect(waiting()).toEqual({});
+  });
+
+  /** Okuma sürerken yeniden başlayan sekmede sonuç hâlâ eski sürecin portunu gösteriyor. */
+  it("eski okuma beklemeyi bitirmiyor", async () => {
+    terminal("web");
+    let release = () => {};
+    h.hold = new Promise((resolve) => (release = resolve));
+    h.ports = [port(4200, "web")];
+    const reading = refresh();
+    run(project, "ng serve");
+    release();
+    await reading;
+    expect(waiting()).toHaveProperty("web");
+    await refresh();
+    expect(waiting()).toEqual({});
+  });
+
+  it("başlarken durdurulabiliyor", async () => {
+    terminal("web");
+    run(project, "ng serve");
+    expect(await stop("web")).toBe(true);
+    expect(waiting()).toEqual({});
+  });
 });
 
 it("projeler gruplarıyla geliyor", async () => {
-  h.projects = [{ path: WEB, commands: ["npm run start"], sources: [1] }];
+  const scripts = { "npm run start": "ng serve" };
+  h.projects = [{ path: WEB, commands: ["npm run start"], scripts, sources: [1] }];
   await Promise.all([refresh(), findProjects()]);
   expect(h.asked.map((folder) => folder.path)).toEqual(["C:\\ev", WEB]);
   expect(usePorts.getState()).toMatchObject({
     ports: [],
-    projects: [{ path: WEB, commands: ["npm run start"], groupIds: ["is"] }],
+    projects: [{ path: WEB, commands: ["npm run start"], scripts, groupIds: ["is"] }],
   });
 });

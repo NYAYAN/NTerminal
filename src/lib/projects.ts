@@ -3,7 +3,7 @@ import { relativePath, sameDir } from "./dirs";
 import type { SuggestEntry } from "./suggest";
 
 /**
- * "Portlar ve projeler" panelinin kuralları: hangi komut başlatıyor, hangisi
+ * "Portlar ve projeler" sayfasının kuralları: hangi komut başlatıyor, hangisi
  * derliyor; hangi port hangi sekmenin ve projenin.
  */
 
@@ -31,6 +31,21 @@ const ROLES: Record<string, Role> = {
   ...{ build: "build", bundle: "build", compile: "build", assemble: "build", dist: "build" },
 };
 
+/** Komut zincirinin halkaları. */
+const LINKS = /&&|\|\||;/;
+
+/** Halkanın aracı ve ardından gelen adlar, asıl alt komut başta: `npm run dev` → `npm`, `dev`. */
+function parse(link: string): { tool: string; names: string[] } {
+  const words = link.replace(VALUE_FLAG, "").trim().split(/\s+/);
+  while (words.length > 0 && CARRIERS.test(words[0]) && !/^tauri$/i.test(words[0])) words.shift();
+  let tool = toolName(words.shift());
+  if (/^py(thon3?)?$/.test(tool) && words[0] === "-m") tool = toolName(words[1]);
+  const names = words.filter((word) => !word.startsWith("-"));
+  if (MANAGERS.has(tool) && names[0] === "run") names.shift();
+  while (names.length > 0 && CARRIERS.test(names[0])) names.shift();
+  return { tool, names };
+}
+
 /**
  * Komut bir projeyi başlatıyor mu, derliyor mu; ikisi de değilse `null`.
  *
@@ -39,20 +54,20 @@ const ROLES: Record<string, Role> = {
  */
 export function commandRole(command: string | null): Role | null {
   let role: Role | null = null;
-  for (const part of (command ?? "").split(/&&|\|\||;/)) {
-    const words = part.replace(VALUE_FLAG, "").trim().split(/\s+/);
-    while (words.length > 0 && CARRIERS.test(words[0]) && !/^tauri$/i.test(words[0])) words.shift();
-    let tool = toolName(words.shift());
-    if (/^py(thon3?)?$/.test(tool) && words[0] === "-m") tool = toolName(words[1]);
+  for (const link of (command ?? "").split(LINKS)) {
+    const { tool, names } = parse(link);
     if (!TOOLS.has(tool)) continue;
-    const names = words.filter((word) => !word.startsWith("-"));
-    if (MANAGERS.has(tool) && names[0] === "run") names.shift();
-    while (names.length > 0 && CARRIERS.test(names[0])) names.shift();
     const name = names[0]?.split(":")[0].toLowerCase() ?? "";
     if (tool === "dotnet" && name === "publish") role = "build";
     else role = ROLES[name] ?? (SERVERS.has(tool) ? "start" : role);
   }
   return role;
+}
+
+/** Listede yazan kısa ad: `npm run dev` → `dev`, `cargo build --release` → `build`. */
+export function commandName(command: string): string {
+  const { tool, names } = parse(command.split(LINKS).pop() ?? "");
+  return names[0] ?? (tool || command);
 }
 
 /** `C:\nvm\npm.cmd` → `npm`. */
@@ -91,10 +106,12 @@ export interface ProjectRow {
   starts: string[];
   builds: string[];
   others: string[];
+  /** Betik komutu → çalıştırdığı satır (`Project.scripts`). */
+  scripts: Record<string, string>;
   serving: TabRun | null;
   building: TabRun | null;
   /** N-Terminal'in dışında açtığı portlar. */
-  outside: number[];
+  outside: OpenPort[];
 }
 
 /** Portu olan bir sekme; `tabId` yoksa N-Terminal'in kendisi (MCP sunucusu). */
@@ -111,8 +128,6 @@ export interface ServerRow {
 /** Bilgisayardaki bir program ve portları. */
 export interface ProgramRow {
   name: string;
-  /** Ad projeden geliyorsa programın adı. */
-  detail: string;
   folder: string | null;
   ports: OpenPort[];
 }
@@ -129,6 +144,7 @@ export interface PortsView {
 export interface FoundProject {
   path: string;
   commands: string[];
+  scripts: Record<string, string>;
   groupIds: string[];
 }
 
@@ -157,9 +173,10 @@ export function withGroups(
   found: readonly Project[],
   folders: readonly { groupIds: string[] }[],
 ): FoundProject[] {
-  return found.map(({ path, commands, sources }) => ({
+  return found.map(({ path, commands, scripts, sources }) => ({
     path,
     commands,
+    scripts,
     groupIds: [...new Set(sources.flatMap((at) => folders[at]?.groupIds ?? []))],
   }));
 }
@@ -180,12 +197,11 @@ export function buildPorts(input: {
   const projects = groups.flatMap((group) =>
     input.projects
       .filter(({ groupIds }) => groups.find(({ id }) => groupIds.includes(id)) === group)
-      .map(({ path, commands }): ProjectRow => {
+      .map(({ path, commands, scripts }): ProjectRow => {
         const ofRole = (role: Role | null) => commands.filter((c) => commandRole(c) === role);
         const known = (role: Role) => [
           ...new Set([...used(history, path, role), ...ofRole(role)]),
         ];
-        const outside = ports.filter((p) => !p.tabId && p.folder && sameDir(p.folder, path));
         return {
           path,
           name: baseName(path),
@@ -193,9 +209,10 @@ export function buildPorts(input: {
           starts: known("start"),
           builds: known("build"),
           others: ofRole(null),
+          scripts,
           serving: null,
           building: null,
-          outside: outside.map((p) => p.port),
+          outside: ports.filter((p) => !p.tabId && p.folder && sameDir(p.folder, path)),
         };
       }),
   );
@@ -233,15 +250,36 @@ export function buildPorts(input: {
     const row = { tabId: null, group: null, command: null, running: false, project: null };
     servers.push({ ...row, name: "", ports: own });
   }
-  const shown = new Set(servers.flatMap((row) => row.ports));
+  const others = projects.filter((project) => !servers.some((row) => row.project === project));
+  // Dışarıda çalışan projenin portu kendi satırında.
+  const shown = new Set([
+    ...servers.flatMap((row) => row.ports),
+    ...others.flatMap((project) => project.outside),
+  ]);
   const rest = ports.filter((p) => !shown.has(p));
   return {
     servers: servers.sort((a, b) => a.ports[0].port - b.ports[0].port),
-    projects: projects.filter((project) => !servers.some((row) => row.project === project)),
+    projects: others,
     computer: programs(rest.filter((p) => !p.system)),
     system: programs(rest.filter((p) => p.system)),
   };
 }
+
+/** Sürecin adından ne olduğu anlaşılmayan bilinen programlar. */
+const PROGRAMS: Record<string, string> = {
+  postgres: "PostgreSQL",
+  mysqld: "MySQL",
+  mariadbd: "MariaDB",
+  mongod: "MongoDB",
+  sqlservr: "SQL Server",
+  "redis-server": "Redis",
+  "com.docker.backend": "Docker Desktop",
+  "docker-proxy": "Docker",
+  wslrelay: "WSL",
+  node: "Node.js",
+  httpd: "Apache",
+  w3wp: "IIS",
+};
 
 /** Programa göre toplar; sistemin aynı adlı süreçleri (`svchost`) tek satır. */
 function programs(ports: readonly OpenPort[]): ProgramRow[] {
@@ -252,28 +290,9 @@ function programs(ports: readonly OpenPort[]): ProgramRow[] {
     const row = rows.get(key);
     if (row) row.ports.push(port);
     else {
-      const name = folder ? baseName(folder) : process;
-      rows.set(key, { name, detail: name === process ? "" : process, folder, ports: [port] });
+      const name = folder ? baseName(folder) : (PROGRAMS[process.toLowerCase()] ?? process);
+      rows.set(key, { name, folder, ports: [port] });
     }
   }
   return [...rows.values()];
-}
-
-/** Aranan metin satırın adında, grubunda, yolunda ya da portunda geçiyor mu. */
-export function filterPorts(view: PortsView, query: string): PortsView {
-  const q = query.trim().replace(/^:/, "").toLocaleLowerCase();
-  if (!q) return view;
-  const hit = (texts: (string | null | undefined)[], ports: readonly number[]) =>
-    texts.some((text) => text?.toLocaleLowerCase().includes(q)) ||
-    ports.some((port) => String(port).includes(q));
-  const numbers = (row: { ports: OpenPort[] }) => row.ports.map((p) => p.port);
-  const program = (row: ProgramRow) => hit([row.name, row.detail, row.folder], numbers(row));
-  return {
-    servers: view.servers.filter((row) =>
-      hit([row.name, row.group?.name, row.command, row.project?.path], numbers(row)),
-    ),
-    projects: view.projects.filter((row) => hit([row.name, row.group.name, row.path], row.outside)),
-    computer: view.computer.filter(program),
-    system: view.system.filter(program),
-  };
 }

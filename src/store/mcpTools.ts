@@ -662,7 +662,7 @@ export const TOOLS: Record<string, Tool> = {
       other: project.others,
       running: run(project.serving),
       building: run(project.building),
-      ports_outside_app: project.outside,
+      ports_outside_app: project.outside.map((p) => p.port),
     }));
   },
 

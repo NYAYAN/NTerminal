@@ -1520,6 +1520,21 @@ export class TerminalSession {
     return [...this.serverUrls];
   }
 
+  /** Çalışan komutun başladığı an; çalışan yoksa `null`. */
+  runningSince(): number | null {
+    return this.running ? this.activeStartedAt : null;
+  }
+
+  /** Son komutun çıktısının satırları; istem ve komutun kendisi dışında. */
+  outputRange(): { from: number; to: number } {
+    const last = this.snapshotBlocks().at(-1);
+    const anchor = this.scanAnchor?.isDisposed ? undefined : this.scanAnchor?.line;
+    return {
+      from: Math.max(anchor ?? 0, last?.startLine ?? 0),
+      to: last?.endLine ?? this.term.buffer.active.length - 1,
+    };
+  }
+
   /**
    * Görünüm gerçekten en altta mı.
    *

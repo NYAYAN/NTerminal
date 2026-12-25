@@ -79,6 +79,15 @@ import type {
  */
 const SUGGEST_SOURCE_LIMIT = 400;
 
+/** Tam sayfanın altında kalan yerler: biri açılınca sayfa kapanıyor. */
+const UNDER_PAGE = ["column", "historyOpen", "treeOpen", "findOpen"] as const;
+
+/** Sayfanın arkasındaki sekmeye bir şey yapıldı: kullanıcı onu görmek istiyor. */
+function leavePage() {
+  const { ui, setUi } = useStore.getState();
+  if (ui.page) setUi({ page: null });
+}
+
 export const sessions = new Map<string, TerminalSession>();
 
 /** `ViewerReveal.seq` için: aynı satıra ikinci gidiş de görüntüleyiciyi kaydırsın. */
@@ -253,8 +262,15 @@ export interface ConfirmRequest {
 }
 
 export interface UiState {
-  /** Sekme sütununun yerinde duran: "Tüm sessionlar" ve portlar onun yerine açılıyor. */
-  column: "tabs" | "sessions" | "ports";
+  /** Sekme sütununun yerinde duran: "Tüm sessionlar" onun yerine açılıyor. */
+  column: "tabs" | "sessions";
+  /**
+   * Terminalin ÜSTÜNDE açılan tam sayfa; kapalıyken null.
+   *
+   * `column`dan ayrı: sayfa bir katman, altındaki sütun değişmiyor. Değişseydi
+   * terminalin genişliği de değişir, kabuk ekranı yeniden çizerdi.
+   */
+  page: "ports" | null;
   historyOpen: boolean;
   historyScope: HistoryScope;
   panelMode: SidePanelMode;
@@ -698,7 +714,9 @@ interface Store {
 
   setUi: (patch: Partial<UiState>) => void;
   /** Sekme sütununun yerine paneli açar; o panel açıksa sekmelere döner. */
-  toggleColumn: (column: "sessions" | "ports") => void;
+  toggleColumn: (column: "sessions") => void;
+  /** Tam sayfayı açar; açıksa terminale döner. */
+  togglePage: (page: "ports") => void;
   /** Onay penceresini açar; kullanıcı karar verene kadar bekler. */
   askConfirm: (request: Omit<ConfirmRequest, "id">) => Promise<boolean>;
   loadSuggestHistory: () => Promise<void>;
@@ -1085,6 +1103,7 @@ export const useStore = create<Store>((set, get) => ({
   appInputSink: null,
   ui: {
     column: "tabs",
+    page: null,
     historyOpen: false,
     historyScope: "tab",
     panelMode: "history",
@@ -1332,6 +1351,7 @@ export const useStore = create<Store>((set, get) => ({
       tabs: [],
     };
     set({ groups: [...groups, group], activeGroupId: id });
+    leavePage();
     void get().persistNow();
     return id;
   },
@@ -1446,6 +1466,7 @@ export const useStore = create<Store>((set, get) => ({
   },
 
   setActiveGroup(id) {
+    leavePage();
     if (get().activeGroupId === id) return;
     set({ activeGroupId: id });
     get().schedulePersist();
@@ -1548,6 +1569,7 @@ export const useStore = create<Store>((set, get) => ({
       ),
       activeGroupId: group.id,
     });
+    leavePage();
     void get().persistNow();
     return tab.id;
   },
@@ -1672,6 +1694,7 @@ export const useStore = create<Store>((set, get) => ({
     const groups = get().groups;
     const group = groups.find((g) => g.tabs.some((t) => t.id === tabId));
     if (!group) return;
+    leavePage();
     if (get().activeGroupId === group.id && group.activeTabId === tabId) return;
 
     set({
@@ -2373,11 +2396,20 @@ export const useStore = create<Store>((set, get) => ({
   // --------------------------------------------------------------------- UI
 
   toggleColumn(column) {
-    set((s) => ({ ui: { ...s.ui, column: s.ui.column === column ? "tabs" : column } }));
+    // Sayfa sütunu örtüyor olabilir: arkada açık duran panel "kapat" değil, "göster".
+    const shown = get().ui.page === null && get().ui.column === column;
+    get().setUi({ column: shown ? "tabs" : column });
+  },
+
+  togglePage(page) {
+    get().setUi({ page: get().ui.page === page ? null : page });
   },
 
   setUi(patch) {
-    set({ ui: { ...get().ui, ...patch } });
+    const ui = { ...get().ui, ...patch };
+    // Sayfanın altında kalacak bir şey açıldı: kullanıcı onu görmek istiyor.
+    if (!("page" in patch) && UNDER_PAGE.some((key) => patch[key])) ui.page = null;
+    set({ ui });
   },
 
   /**
@@ -2799,6 +2831,7 @@ export const useStore = create<Store>((set, get) => ({
     set({
       ui: {
         ...ui,
+        page: null,
         treeOpen: true,
         viewerPath: path,
         viewerReveal: at ? { ...at, seq: ++revealSeq } : null,
@@ -2827,6 +2860,7 @@ export const useStore = create<Store>((set, get) => ({
    * `cd` ile aynı yerden (`quoteFor`): kabuğa göre.
    */
   insertPath(path) {
+    leavePage();
     const text = quoteFor(get().activeSession())(path);
     const sink = get().appInputSink;
     if (sink) {
@@ -2847,6 +2881,7 @@ export const useStore = create<Store>((set, get) => ({
    * kalmıyor, dolayısıyla iki kipte de aynı iş.
    */
   insertCommand(command, execute) {
+    leavePage();
     const sink = get().appInputSink;
     if (sink && !execute) {
       sink(command, "replace");

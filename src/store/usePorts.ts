@@ -3,28 +3,40 @@ import { create } from "zustand";
 import { sameDir } from "../lib/dirs";
 import { t } from "../lib/i18n";
 import { api } from "../lib/ipc";
+import type { Waiting } from "../lib/portItems";
 import { commandRole, projectFolders, withGroups, type FoundProject } from "../lib/projects";
 import type { OpenPort } from "../types";
 import type { TerminalSession } from "../terminal/TerminalSession";
 import { launch, launchIn } from "./useAgents";
 import { sessions as terminals, useStore } from "./useStore";
 
+/** Projenin son derlemesi. */
+export interface Build {
+  ok: boolean;
+  /** Bittiği an. */
+  at: number;
+}
+
 /**
- * "Portlar ve projeler" panelinin deposu. Kendi zamanlayıcısı yok: panel
+ * "Portlar ve projeler" sayfasının deposu. Kendi zamanlayıcısı yok: sayfa
  * açıkken o tazeliyor, kapalıyken hiçbir şey okunmuyor.
  */
 interface PortsState {
   /** İlk okumaya kadar `null`. */
   ports: OpenPort[] | null;
   projects: FoundProject[] | null;
-  /** Durdurulmakta olan sekmeler. */
-  stopping: Record<string, boolean>;
-  /** Proje → panelden başlatılmış son derlemesi başarılı mı. */
-  built: Record<string, boolean>;
+  /** Başlayan, duran ve yeniden başlayan sekmeler. */
+  waiting: Record<string, Waiting>;
+  /** Proje → son derlemesi. */
+  built: Record<string, Build>;
+  /** Proje → sayfadan en son başlatılan komutun sekmesi. */
+  launched: Record<string, string>;
 
   refresh: () => Promise<void>;
   /** Grupların klasörlerindeki projeleri yeniden arar. */
   findProjects: () => Promise<void>;
+  /** Projelerin son derlemesini komut geçmişinden okur. */
+  findBuilds: () => Promise<void>;
   /**
    * Komutu projenin klasöründe çalıştırır: orada aynı işi yapmış boş bir sekme
    * varsa onda, yoksa grupta yeni bir sekmede. Dönen değer sekme.
@@ -39,19 +51,29 @@ interface PortsState {
 /** `docker compose` kapsayıcıları kapatırken on saniye bekleyebiliyor. */
 const STOP_MS = 15_000;
 const POLL_MS = 200;
+/** Portu bu sürede açılmayan komut "başlıyor" değil, "çalışıyor". */
+const OPEN_MS = 20_000;
+/** Son derlemenin arandığı en yeni kayıtlar. */
+const BUILD_SOURCE = 1000;
 
 let reading: Promise<void> | null = null;
 
 export const usePorts = create<PortsState>((set, get) => ({
   ports: null,
   projects: null,
-  stopping: {},
+  waiting: {},
   built: {},
+  launched: {},
 
   refresh() {
+    // Beklemesi okuma sürerken başlayan sekmede eski sürecin portu görünebilir.
+    const awaited = [...opening];
     reading ??= api
       .openPorts()
-      .then((ports) => set({ ports }))
+      .then((ports) => {
+        set({ ports });
+        for (const [tabId, done] of awaited) if (ports.some((p) => p.tabId === tabId)) done();
+      })
       .catch(() => {})
       .finally(() => {
         reading = null;
@@ -66,42 +88,95 @@ export const usePorts = create<PortsState>((set, get) => ({
     if (found) set({ projects: withGroups(found, folders) });
   },
 
+  async findBuilds() {
+    const filter = { limit: BUILD_SOURCE, dedupe: false };
+    const page = await api.historyQuery(filter).catch(() => null);
+    const builds = page?.entries.filter(
+      ({ command, exitCode }) => exitCode !== null && commandRole(command) === "build",
+    );
+    if (!builds) return;
+    const built = { ...get().built };
+    for (const { path } of get().projects ?? []) {
+      const last = builds.find(({ cwd }) => cwd && sameDir(cwd, path));
+      if (!last) continue;
+      const at = last.startedAt + (last.durationMs ?? 0);
+      // Az önce biten derleme geçmişe daha yazılmamış olabilir.
+      if (!(built[path]?.at >= at)) built[path] = { ok: last.exitCode === 0, at };
+    }
+    set({ built });
+  },
+
   run({ path, groupId }, command) {
+    const { page } = useStore.getState().ui;
+    const role = commandRole(command);
     const idle = idleTab(path, command);
     if (idle) {
       useStore.getState().setActiveTab(idle);
       launchIn(idle, command);
     }
     const tabId = idle ?? launch(command, groupId, path);
-    if (tabId && commandRole(command) === "build") {
-      const { [path]: _, ...built } = get().built;
-      set({ built });
+    // Sayfadan başlatan sayfada kalıyor; sekme arkada açılıyor.
+    useStore.getState().setUi({ page });
+    if (!tabId) return null;
+    set({ launched: { ...get().launched, [path]: tabId } });
+    if (role === "start") awaitPort(tabId, { kind: "starting", path, ports: [] });
+    if (role === "build") {
       onceEnded(tabId, () => {
         const code = terminals.get(tabId)?.snapshotBlocks().at(-1)?.exitCode;
-        if (typeof code === "number") set({ built: { ...get().built, [path]: code === 0 } });
+        if (typeof code !== "number") return;
+        set({ built: { ...get().built, [path]: { ok: code === 0, at: Date.now() } } });
       });
     }
     return tabId;
   },
 
-  async stop(tabId) {
-    if (get().stopping[tabId]) return false;
-    set({ stopping: { ...get().stopping, [tabId]: true } });
-    const stopped = await interrupt(tabId);
-    const { [tabId]: _, ...stopping } = get().stopping;
-    set({ stopping });
-    void get().refresh();
-    if (!stopped) useStore.getState().toast(t("ports.notStopped"), "err");
-    return stopped;
-  },
+  stop: (tabId) => halt(tabId, { kind: "stopping", path: null, ports: [] }),
 
   async restart(tabId) {
     const command = tabById(tabId)?.lastCommand;
-    if (!command || !(await get().stop(tabId))) return false;
+    const ports = (get().ports ?? []).filter((port) => port.tabId === tabId);
+    const waiting: Waiting = { kind: "restarting", path: null, ports };
+    if (!command || !(await halt(tabId, waiting))) return false;
     launchIn(tabId, command);
+    if (ports.length > 0) awaitPort(tabId, waiting);
     return true;
   },
 }));
+
+async function halt(tabId: string, waiting: Waiting): Promise<boolean> {
+  const { waiting: now, refresh } = usePorts.getState();
+  if (now[tabId] && now[tabId].kind !== "starting") return false;
+  opening.get(tabId)?.();
+  setWaiting(tabId, waiting);
+  const stopped = await interrupt(tabId);
+  setWaiting(tabId, null);
+  void refresh();
+  if (!stopped) useStore.getState().toast(t("ports.notStopped"), "err");
+  return stopped;
+}
+
+function setWaiting(tabId: string, next: Waiting | null) {
+  const { [tabId]: _, ...waiting } = usePorts.getState().waiting;
+  usePorts.setState({ waiting: next ? { ...waiting, [tabId]: next } : waiting });
+}
+
+/** Portu beklenen sekmeler ve beklemeyi bitiren işlev. */
+const opening = new Map<string, () => void>();
+
+/** Geçiş, port açılınca (`refresh`), komut bitince ya da süre dolunca sona eriyor. */
+function awaitPort(tabId: string, waiting: Waiting) {
+  opening.get(tabId)?.();
+  const done = () => {
+    window.clearTimeout(limit);
+    unwatch();
+    opening.delete(tabId);
+    setWaiting(tabId, null);
+  };
+  const limit = window.setTimeout(done, OPEN_MS);
+  const unwatch = onceEnded(tabId, done);
+  opening.set(tabId, done);
+  setWaiting(tabId, waiting);
+}
 
 function tabById(tabId: string) {
   return useStore

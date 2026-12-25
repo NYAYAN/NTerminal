@@ -814,6 +814,34 @@ export function PortsIcon(props: IconProps) {
   );
 }
 
+/** Ağa açık — küre. */
+export function GlobeIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="8" cy="8" r="5.8" />
+      <path d="M2.2 8 H13.8 M8 2.2 C10 4 10.6 6 10.6 8 C10.6 10 10 12 8 13.8 C6 12 5.4 10 5.4 8 C5.4 6 6 4 8 2.2" />
+    </Svg>
+  );
+}
+
+/** Oldu — onay işareti. */
+export function CheckIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M3.5 8.4 L6.6 11.4 L12.5 4.8" />
+    </Svg>
+  );
+}
+
+/** Diğer işlemler — üç nokta. */
+export function MoreIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M3.6 8 H3.61 M8 8 H8.01 M12.4 8 H12.41" strokeWidth="2.4" />
+    </Svg>
+  );
+}
+
 /** Başlat. */
 export function PlayIcon(props: IconProps) {
   return (

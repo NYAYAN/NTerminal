@@ -50,6 +50,7 @@ export function GroupSidebar() {
   const sidebarWidth = useStore((s) => s.settings.appearance.sidebarWidth);
   const onlyFavorites = useStore((s) => s.settings.behavior.showOnlyFavoriteGroups);
   const kokpit = useStore((s) => s.settings.appearance.design === "kokpit");
+  const portsOpen = useStore((s) => s.ui.page === "ports");
   const patchAppearance = useStore((s) => s.patchAppearance);
   const patchBehavior = useStore((s) => s.patchBehavior);
   const keybindings = useStore((s) => s.settings.keybindings);
@@ -307,9 +308,10 @@ export function GroupSidebar() {
         <span>{t("group.heading")}</span>
         <span className="sidebar-head-actions">
           <button
-            className="icon-btn"
+            className={portsOpen ? "icon-btn on" : "icon-btn"}
             title={t("ports.title")}
-            onClick={() => store().toggleColumn("ports")}
+            aria-pressed={portsOpen}
+            onClick={() => store().togglePage("ports")}
           >
             <PortsIcon size={14} />
           </button>

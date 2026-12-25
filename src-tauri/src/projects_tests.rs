@@ -55,6 +55,17 @@ fn package(scripts: &str) -> String {
     format!("{{\"scripts\": {{{scripts}}}}}")
 }
 
+/// Panelde "dev" yaninda "vite" yaziyor; betik olmayan komutun satiri yok.
+#[test]
+fn a_script_command_carries_the_line_it_runs() {
+    let package = package(r#""dev": "vite", "build": "tsc -b && vite build", "kotu ad": "x""#);
+    let dir = Dir::new(&[("package.json", &package), ("compose.yaml", "")]);
+    let project = scan(&[dir.folder("", false)]).remove(0);
+    let scripts: Vec<_> = project.scripts.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    assert_eq!(scripts, [("npm run build", "tsc -b && vite build"), ("npm run dev", "vite")]);
+    assert!(project.commands.contains(&"npm install".to_string()));
+}
+
 const WEB: &str = r#"<Project Sdk="Microsoft.NET.Sdk.Web"></Project>"#;
 const LIBRARY: &str = r#"<Project Sdk="Microsoft.NET.Sdk"></Project>"#;
 

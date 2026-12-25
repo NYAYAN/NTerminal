@@ -863,27 +863,38 @@ sekmelerin altındaki bölümle ortaktır. Panel sağ kenarından boyutlanır.
 
 Raydaki en üst araç simgesi (Premium ve Klasik tasarımda sütun başlığında, komut paletinde
 **Portlar ve projeler**) bilgisayarda dinlenen TCP portlarını ve gruplardaki projeleri
-sekme sütununun yerinde açar. Panel açıkken iki saniyede bir tazelenir.
+tam sayfada gösterir. Sayfa terminalin üstünde açılır; çalışan komutlar arkada aynen
+sürer. Geri oku, `Esc`, `Ctrl+W` ya da bir sekmeye gitmek terminale döndürür. Sayfa
+açıkken iki saniyede bir tazelenir.
 
-- **N-Terminal.** Sekmelerde açılmış portlar en üstte. Porta tıklamak adresi tarayıcıda,
-  ada tıklamak sekmesini açar. Sunucu `https` yazdıysa adres öyle açılır.
+- **N-Terminal.** Sekmelerde açılmış portlar en üstte: komutu, sekmesi, ağdan erişilip
+  erişilmediği ve ne kadardır çalıştığı. Satırın düğmeleri adresi tarayıcıda açar,
+  yeniden başlatır ve durdurur; çift tık sekmesine gider. Sunucu `https` yazdıysa adres
+  öyle açılır.
 - **Projeler.** Grupların ana klasöründe ve sekmelerin klasörlerinde bulunan projeler
   (`package.json`, `.csproj`, `Cargo.toml`, `go.mod`, `manage.py`,
-  `docker-compose.yml`). ▶ başlatır, çekiç derler; ikisi de o klasörde en son
-  kullandığınız komutu, yoksa dosyadaki ilk uygun komutu çalıştırır ve ipucunda yazar.
-  Birden çok derleme komutu varsa çekiç menü açar. Sağ tık bütün komutları gösterir.
+  `docker-compose.yml`). **Başlat** ve çekiç (derle), o klasörde en son kullandığınız
+  komutu, yoksa dosyadaki ilk uygun komutu çalıştırır; hangisi olduğu ipucunda yazar.
+  Birden çok derleme komutu varsa çekiç menü açar. ⋯ ve sağ tık bütün komutları gösterir.
 - **Nerede çalışıyor.** Aynı klasörde aynı işi yapmış boş bir sekme varsa orada, yoksa
-  projenin grubunda yeni bir sekmede. Projenin portu açılınca satırı üstteki bölüme
-  geçer, durunca geri döner.
-- **Durdurmak.** Kare simge Ctrl+C gönderir ve komutun bitmesini bekler; Windows'un
-  "Terminate batch job (Y/N)?" sorusunu da yanıtlar. Üzerine gelince çıkan ok yeniden
-  başlatır. 15 saniyede durmayan komut için uyarı çıkar, zorla kapatılmaz.
-- **Derlemenin sonucu.** Panelden başlatılan derleme bitince çekiç yeşil ya da kırmızı
-  olur.
-- **Bilgisayar.** Öteki programların portları; ipucunda klasörü ve ağdan erişilip
-  erişilmediği yazar. Yalnızca gösterilir, N-Terminal başka bir programı kapatmaz.
-  Projeniz başka bir terminalde çalışıyorsa portu projenin satırında da yazar.
+  projenin grubunda yeni bir sekmede; sayfa açık kalır. Projenin portu açılınca satırı
+  üstteki bölüme geçer, durunca geri döner.
+- **Durdurmak.** Ctrl+C gönderir ve komutun bitmesini bekler; Windows'un "Terminate
+  batch job (Y/N)?" sorusunu da yanıtlar. 15 saniyede durmayan komut için uyarı çıkar,
+  zorla kapatılmaz.
+- **Son derleme.** Sonucu ve zamanı projenin satırında; sekmede elle çalıştırdığınız
+  derlemeler de sayılır.
+- **Ayrıntı.** Seçili satırın adresi, klasörü, süreci, son çıktısı ve projenin bütün
+  komutları sağda; her komut oradan çalıştırılabilir. Bozulan bir derlemenin hatası da
+  orada okunur. Dar pencerede satıra basınca listenin üstünde açılır.
+- **Bilgisayar.** Öteki programların portları. Yalnızca gösterilir, N-Terminal başka bir
+  programı kapatmaz. Projeniz başka bir terminalde çalışıyorsa portu projenin satırında
+  yazar.
 - **Sistem.** Windows'un ve macOS'un kendi süreçleri; kapalı gelir.
+
+Üstteki düğmeler tek bölümü gösterir. `↑` `↓` satırlarda gezer; harf yazmak ya da
+`Ctrl+Shift+F` (macOS'ta `⌘F`) aramaya geçer. Arama ada, porta, komuta, klasöre, gruba ve
+sürece bakar.
 
 ## Kabuk entegrasyonu
 

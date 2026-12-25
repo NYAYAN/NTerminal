@@ -1,0 +1,99 @@
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
+
+import { formatUptime, shortenPath } from "../lib/format";
+import { useT } from "../lib/i18n";
+import { groupLabel, tabLabel } from "../lib/labels";
+import type { MsgKey } from "../lib/messages";
+import type { Part, PortItem, PortState } from "../lib/portItems";
+import { sessions } from "../store/useStore";
+import { CheckIcon, CopyIcon } from "./Icons";
+import { copyText } from "./portActions";
+
+/** Portlar tablosu ile ayrıntı panelinin ortak parçaları. */
+
+export const PART_LABEL: Record<Part, MsgKey> = {
+  tabs: "ports.tabs",
+  projects: "ports.projects",
+  computer: "ports.computer",
+  system: "ports.system",
+};
+
+export const STATE_LABEL: Record<PortState, MsgKey> = {
+  running: "ports.stateRunning",
+  starting: "ports.stateStarting",
+  stopping: "ports.stateStopping",
+  restarting: "ports.stateRestarting",
+  idle: "ports.stateIdle",
+  outside: "ports.stateOutside",
+};
+
+export function Tool({
+  label,
+  icon,
+  onClick,
+  disabled,
+}: {
+  label: string;
+  icon: ReactNode;
+  onClick: (event: MouseEvent) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className="icon-btn"
+      title={label}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {icon}
+    </button>
+  );
+}
+
+/** Kopyaladığını simgesiyle söylüyor. */
+export function CopyTool({ text }: { text: string }) {
+  const t = useT();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1300);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  return (
+    <Tool
+      label={t(copied ? "ports.copied" : "ports.copy")}
+      icon={copied ? <CheckIcon size={15} className="ports-ok" /> : <CopyIcon size={15} />}
+      onClick={() => void copyText(text).then(setCopied)}
+    />
+  );
+}
+
+/** "grup › sekme"; duran projede grup, programda klasör. */
+export function Place({ item }: { item: PortItem }) {
+  const t = useT();
+  const { group, tabId, part, folder } = item;
+  if (!group) {
+    const own = part === "tabs" ? t("ports.ownPlace") : null;
+    return (
+      <span className="ports-dim" title={own ?? folder ?? undefined}>
+        {own ?? (shortenPath(folder, 2) || "—")}
+      </span>
+    );
+  }
+  const tab = group.tabs.find(({ id }) => id === tabId);
+  const text = tab ? `${groupLabel(group)} › ${tabLabel(tab)}` : groupLabel(group);
+  return (
+    <span className="ports-where" title={text}>
+      <span className="ports-dot" style={{ background: group.color ?? "var(--text-dim)" }} />
+      <span className="ports-dim">{text}</span>
+    </span>
+  );
+}
+
+/** Sekmedeki komutun ne kadardır çalıştığı. */
+export function uptime(tabId: string | null): string {
+  const since = tabId ? sessions.get(tabId)?.runningSince() : null;
+  return since ? formatUptime(Date.now() - since) : "";
+}

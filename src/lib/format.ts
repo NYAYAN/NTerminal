@@ -87,6 +87,16 @@ export function formatDuration(ms: number | null): string {
   return t("unit.hourMin", { h: hours, m: minutes % 60 });
 }
 
+/** Çalışan bir şeyin süresi, en çok iki birimle: "12 dk", "2 sa 14 dk", "3 g 5 sa". */
+export function formatUptime(ms: number): string {
+  const min = Math.floor(Math.max(0, ms) / 60_000);
+  if (min < 1) return t("unit.sec", { n: Math.floor(Math.max(0, ms) / 1000) });
+  if (min < 60) return t("unit.shortMin", { n: min });
+  const hours = Math.floor(min / 60);
+  if (hours < 24) return t("unit.hourMin", { h: hours, m: min % 60 });
+  return t("unit.dayHour", { d: Math.floor(hours / 24), h: hours % 24 });
+}
+
 export function formatBytes(bytes: number): string {
   // Birimler her iki dilde de aynı; yerelleştirilecek bir şey yok.
   if (bytes < 1024) return `${bytes} B`;

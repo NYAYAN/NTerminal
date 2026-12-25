@@ -224,6 +224,7 @@ Bu yüzden hangi VS kurulu olduğundan bağımsız çalışır.
 ```
 src/                          arayüz (React + TypeScript)
   terminal/TerminalSession.ts   xterm ↔ PTY ↔ geçmiş bağlayıcısı, OSC durum makinesi
+  terminal/outputTail.ts        sekmenin son satırları, ekrandaki renkleriyle
   store/useStore.ts             gruplar, sekmeler, ayarlar; oturum kayıt defteri
   store/useAgents.ts            "Sessions" bölümü: hangi sekmede hangi AI aracı açık
   store/usePorts.ts             "Portlar ve projeler": projeyi sekmede başlatma, durdurma
@@ -241,6 +242,7 @@ src/                          arayüz (React + TypeScript)
   lib/sessionBoard.ts           "Tüm sessionlar" paneli: klasör ağacı, ana gruplar, elle sıra, arama
   lib/agentSessions.ts          bir session hangi grupta, hangi sırada, hangi sekmede
   lib/projects.ts               hangi komut başlatıyor ya da derliyor, hangi port hangi projenin
+  lib/portItems.ts              "Portlar ve projeler" satırları: durum, arama, seçim
 src-tauri/
   src/pty.rs                    ConPTY oturumları, çıktı toplama
   src/history.rs                komut geçmişi deposu (JSONL günlük)

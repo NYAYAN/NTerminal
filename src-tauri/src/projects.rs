@@ -1,5 +1,5 @@
 //! Klasorlerdeki projeler ve onlari baslatan, derleyen komutlar: "Portlar ve
-//! projeler" paneli.
+//! projeler" sayfasi.
 //!
 //! Proje, klasorun icindeki dosyalardan taniniyor (`package.json`, `*.csproj`,
 //! `Cargo.toml`...). Burada hicbir komut calismiyor; hangisinin baslatmak,
@@ -7,6 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -14,6 +15,8 @@ pub struct Project {
     pub path: String,
     /// Dosyalardan cikan komutlar; baslatanlarin ve derleyenlerin en uygunu once.
     pub commands: Vec<String>,
+    /// Betik komutunun calistirdigi satir: `npm run dev` -> `vite`.
+    pub scripts: BTreeMap<String, String>,
     /// Projenin bulundugu istek klasorleri (sira numaralari).
     pub sources: Vec<usize>,
 }
@@ -47,15 +50,18 @@ pub fn scan(folders: &[Folder]) -> Vec<Project> {
         if found.is_empty() {
             found.extend(nearest(dir, 8));
         }
-        for (path, commands) in found {
-            let path = shown(&path);
+        for (dir, commands) in found {
+            let path = shown(&dir);
             match all.iter_mut().find(|p| same_path(&p.path, &path)) {
                 Some(known) => {
                     if !known.sources.contains(&source) {
                         known.sources.push(source);
                     }
                 }
-                None => all.push(Project { path, commands, sources: vec![source] }),
+                None => {
+                    let scripts = Files::of(&dir).scripts(&commands);
+                    all.push(Project { path, commands, scripts, sources: vec![source] });
+                }
             }
         }
     }
@@ -221,10 +227,23 @@ impl<'a> Files<'a> {
         commands
     }
 
+    fn package(&self) -> Value {
+        serde_json::from_str(&self.read("package.json")).unwrap_or_default()
+    }
+
+    fn scripts(&self, commands: &[String]) -> BTreeMap<String, String> {
+        let package = self.package();
+        let body = |command: &String| {
+            let (_, name) = command.split_once(" run ")?;
+            Some((command.clone(), package["scripts"][name].as_str()?.to_string()))
+        };
+        commands.iter().filter_map(body).collect()
+    }
+
     /// `package.json` betikleri. Baslatan ya da derleyen betigi yoksa bos:
     /// yalnizca arac ayari tasiyan bir dosya.
     fn node(&self) -> Vec<String> {
-        let package: Value = serde_json::from_str(&self.read("package.json")).unwrap_or_default();
+        let package = self.package();
         let Some(scripts) = package["scripts"].as_object() else {
             return Vec::new();
         };

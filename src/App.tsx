@@ -9,7 +9,7 @@ import { FilePanel } from "./components/FilePanel";
 import { GroupRail } from "./components/GroupRail";
 import { GroupSidebar } from "./components/GroupSidebar";
 import { HistoryRecall } from "./components/HistoryRecall";
-import { PortsPanel } from "./components/PortsPanel";
+import { PortsPage } from "./components/PortsPage";
 import { SessionBoard } from "./components/SessionBoard";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { SidePanel } from "./components/SidePanel";
@@ -25,6 +25,7 @@ import { TabBar } from "./components/TabBar";
 import { TerminalArea } from "./components/TerminalArea";
 import { StashDialog } from "./components/StashDialog";
 import { WindowControls } from "./components/WindowControls";
+import { focusPageSearch } from "./components/focusWorkArea";
 import { railTree } from "./lib/design";
 import { openViewerFind, viewerFindAvailable } from "./lib/fileFind";
 import { frameMonitor } from "./lib/health";
@@ -39,6 +40,12 @@ import { applyWindowTheme } from "./lib/windowTheme";
 import { startMcp } from "./store/mcpTools";
 import { startAgents } from "./store/useAgents";
 import { UPDATE_CHECK_INTERVAL_MS, flushAllState, useStore } from "./store/useStore";
+
+/** Etkin terminale giden kısayollar; tam sayfa onu örterken işlemiyorlar. */
+const TERMINAL_KEYS = [
+  ...["renameTab", "toggleViewMode", "toggleLock", "clearTerminal", "copy", "paste"],
+  ...["zoomIn", "zoomOut", "zoomReset"],
+];
 
 export function App() {
   const ready = useStore((s) => s.ready);
@@ -76,6 +83,7 @@ export function App() {
   const treeOpen = useStore((s) => s.ui.treeOpen);
   const historyOpen = useStore((s) => s.ui.historyOpen);
   const column = useStore((s) => s.ui.column);
+  const page = useStore((s) => s.ui.page);
   const paletteOpen = useStore((s) => s.ui.paletteOpen);
   const filePaletteOpen = useStore((s) => s.ui.filePaletteOpen);
   const searchOpen = useStore((s) => s.ui.searchOpen);
@@ -87,9 +95,12 @@ export function App() {
   const toast = useStore((s) => s.ui.toast);
   const appVersion = useStore((s) => s.appVersion);
 
-  // "Tüm sessionlar" ve portlar aynı sütunda, sekme listesi kapalıyken de
-  // açılabiliyor.
-  const columnHidden = sidebarCollapsed && column === "tabs";
+  // Kokpit'te tam sayfa sütunu da örtüyor; öteki tasarımlarda gruplar yalnızca
+  // orada, sayfa terminalin yerini alıyor.
+  const columnCovered = kokpit && page !== null;
+  // "Tüm sessionlar" aynı sütunda, sekme listesi kapalıyken de açılabiliyor.
+  const columnHidden = (sidebarCollapsed && column === "tabs") || columnCovered;
+  const filesShown = treeOpen && page === null;
   const t = useT();
   const key = (action: string) => prettyCombo(settings.keybindings[action] ?? "");
 
@@ -393,12 +404,16 @@ export function App() {
         // düzenlenen sayı) Esc'yi kendisi karşılıyor; pencereyi kapatmak
         // ona ait iptali yutuyordu (gerekçe `escapeOwnedBy` içinde).
         if (escapeOwnedBy(event.target)) return;
-        if (store.ui.suggest) return store.closeSuggestions();
-        if (store.ui.findOpen) return store.setUi({ findOpen: false });
+        // Sayfa açıkken öneri ve arama çubuğu onun altında, görünmüyor.
+        if (!store.ui.page) {
+          if (store.ui.suggest) return store.closeSuggestions();
+          if (store.ui.findOpen) return store.setUi({ findOpen: false });
+        }
         if (store.ui.paletteOpen) return store.setUi({ paletteOpen: false });
         if (store.ui.filePaletteOpen) return store.setUi({ filePaletteOpen: false });
         if (store.ui.searchOpen) return store.setUi({ searchOpen: false });
         if (store.ui.settingsOpen) return store.setUi({ settingsOpen: false });
+        if (store.ui.page) return store.setUi({ page: null });
         return;
       }
       if (anyOverlayOpen) return;
@@ -466,6 +481,18 @@ export function App() {
               .catch(() => store.toast(t("common.clipboardFailed"), "err"));
           });
         }
+      }
+
+      /*
+       * Tam sayfa açıkken sekme arkada: görünmeyen terminale giden tuşlar
+       * (yapıştır, temizle, durdur, sekmeyi kapat…) işlemiyor. Ctrl+W sayfayı
+       * kapatıyor, terminalde arama tuşu sayfanın kutusuna gidiyor. Sekme
+       * seçen tuşlar aşağıda: seçilen sekme sayfayı kendisi kapatıyor.
+       */
+      if (store.ui.page) {
+        if (matchCombo(event, keys.closeTab)) return run(() => store.setUi({ page: null }));
+        if (matchCombo(event, keys.findInTerminal)) return run(focusPageSearch);
+        if (TERMINAL_KEYS.some((name) => matchCombo(event, keys[name] ?? ""))) return run(() => {});
       }
 
       // Ctrl+C terminalde iki isi de yapmak zorunda: secim varsa kopyalar,
@@ -545,6 +572,7 @@ export function App() {
       const runningTab = store.activeTab();
       if (
         stopKey &&
+        !store.ui.page &&
         !shellCtrlC &&
         !copyWins &&
         runningTab &&
@@ -613,7 +641,7 @@ export function App() {
       if (matchCombo(event, keys.textSearch ?? ""))
         return run(() => store.setUi({ filePaletteOpen: true, paletteMode: "text" }));
       if (matchCombo(event, keys.historyPanel))
-        return run(() => store.setUi({ historyOpen: !store.ui.historyOpen }));
+        return run(() => store.setUi({ historyOpen: !store.ui.historyOpen || !!store.ui.page }));
       if (matchCombo(event, keys.historySearch)) return run(() => store.setUi({ searchOpen: true }));
       if (matchCombo(event, keys.favorites))
         return run(() => store.setUi({ historyOpen: true, panelMode: "favorites" }));
@@ -749,7 +777,8 @@ export function App() {
           title={t(columnHidden ? "app.sidebarShow" : "app.sidebarHide")}
           aria-pressed={!columnHidden}
           onClick={() => {
-            useStore.getState().setUi({ column: "tabs" });
+            // Sayfa sütunu örtmüyorsa (Klasik, Premium) onu gizlemek sayfayı kapatmıyor.
+            setUi({ column: "tabs", page: columnCovered ? null : page });
             void useStore.getState().patchAppearance({ sidebarCollapsed: !columnHidden });
           }}
         >
@@ -769,10 +798,10 @@ export function App() {
          * simgesi klasor. Onceki agac simgesi (dallanan cizgiler) bir veri
          * yapisini anlatiyordu, aranan seyi degil. */}
         <button
-          className={treeOpen ? "icon-btn view-btn on" : "icon-btn view-btn"}
-          title={t(treeOpen ? "app.filesCloseTitle" : "app.filesTitle")}
-          aria-pressed={treeOpen}
-          onClick={() => setUi({ treeOpen: !treeOpen })}
+          className={filesShown ? "icon-btn view-btn on" : "icon-btn view-btn"}
+          title={t(filesShown ? "app.filesCloseTitle" : "app.filesTitle")}
+          aria-pressed={filesShown}
+          onClick={() => setUi({ treeOpen: !filesShown })}
         >
           <FolderIcon size={13} />
         </button>
@@ -853,13 +882,14 @@ export function App() {
       {/* Daraltılmışken hiç çizilmiyor: ızgaranın `auto` sütunu sıfıra
           iniyor ve terminal o alanı alıyor. Kokpit'in sekme ağacı açıkken de
           yok: aynı sekmeler rayda grupların altında (bkz. `railTree`). */}
-      {column === "sessions" && <SessionBoard />}
-      {column === "ports" && <PortsPanel />}
-      {column === "tabs" && !sidebarCollapsed && !railTree(settings.appearance) && (
-        <GroupSidebar />
-      )}
+      <div className="column-slot" inert={columnCovered}>
+        {column === "sessions" && <SessionBoard />}
+        {column === "tabs" && !sidebarCollapsed && !railTree(settings.appearance) && (
+          <GroupSidebar />
+        )}
+      </div>
 
-      <div className="main">
+      <div className="main" inert={page !== null}>
         <TabBar />
         <TerminalArea />
         {/* Dosya paneli terminal hücresinin ÜSTÜNDE (ızgarada aynı alan, ayrı
@@ -875,6 +905,8 @@ export function App() {
         {historyOpen && <SidePanel />}
         <StatusBar />
       </div>
+
+      {page === "ports" && <PortsPage />}
 
       {paletteOpen && <CommandPalette />}
       {filePaletteOpen && <FilePalette />}

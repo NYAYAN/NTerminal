@@ -395,7 +395,9 @@ describe("görünüm düğmeleri", () => {
     expect(APP, "geçiş mantığı yok").toMatch(
       /const treeOpen = useStore\(\(s\) => s\.ui\.treeOpen\)/,
     );
-    expect(APP, "açma/kapama dalı yok").toMatch(/setUi\(\{ treeOpen: !treeOpen \}\)/);
+    expect(APP, "açma/kapama dalı yok").toMatch(/setUi\(\{ treeOpen: !filesShown \}\)/);
+    // Tam sayfanın altında kalan ağaç görünmüyor: düğme kapatmıyor, gösteriyor.
+    expect(APP).toMatch(/const filesShown = treeOpen && page === null/);
   });
 
   it("dosya paneli terminalin ÜSTÜNDE açılıyor, ızgarada sütun değil", () => {
@@ -492,7 +494,7 @@ describe("görünüm düğmeleri", () => {
   it("açık ağaç düğmesi işaretli görünüyor", () => {
     // Kapatabilen bir düğmenin açık olduğu tıklamadan ÖNCE belli olmalı.
     expect(APP, "açık durumda 'on' sınıfı verilmiyor").toMatch(
-      /treeOpen \? "icon-btn view-btn on" : "icon-btn view-btn"/,
+      /filesShown \? "icon-btn view-btn on" : "icon-btn view-btn"/,
     );
     expect(CSS, "'on' sınıfının bir görünümü yok").toMatch(/\.icon-btn\.on \{/);
   });

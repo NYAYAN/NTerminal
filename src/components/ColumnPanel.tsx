@@ -7,8 +7,8 @@ import { useStore } from "../store/useStore";
 import { ArrowIcon, SearchIcon } from "./Icons";
 
 /**
- * Sekme sütununun yerine açılan panellerin çerçevesi: sekmelere dönen ok, üst
- * şerit ve sürüklenen genişlik. "Tüm sessionlar" ile portlar aynı genişlikte.
+ * Sekme sütununun yerine açılan panelin çerçevesi: sekmelere dönen ok, üst
+ * şerit ve sürüklenen genişlik.
  */
 export function ColumnPanel({
   label,
@@ -57,6 +57,7 @@ export function PanelSearch({
         placeholder={label}
         aria-label={label}
         spellCheck={false}
+        data-owns-escape={value ? "" : undefined}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
           if (e.key !== "Escape" || !value) return;

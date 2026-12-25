@@ -397,6 +397,11 @@ input[type="color"] {
   height: 100%;
 }
 
+/* Sekme sütununun yeri; yalnızca `inert` için bir öğe, kutusu yok. */
+.column-slot {
+  display: contents;
+}
+
 /* Uygulamanin baslik cubugu - artik TEK baslik cubugu.
  *
  * Yerel cerceve kapali (`decorations: false`). Onceden ustte iki serit
@@ -3148,138 +3153,561 @@ button.hit-head:hover {
   white-space: nowrap;
 }
 
-/* Portlar ve projeler. Solda satırın asıl işi (portu aç ya da projeyi
-   başlat), adlar bütün bölümlerde aynı hizada. */
-.ports-list {
-  flex: 1;
+/* --------------------------------------------------------------- tam sayfa
+
+   Sekme sütunu ile terminalin ÜSTÜNDE bir katman: ızgarada onların hücresini
+   paylaşıyor, altındaki terminalin ölçüsü değişmiyor. 40: `.main` içindeki
+   katmanların (dosya paneli, öneri) üstünde, pencere ve menülerin altında. */
+.page {
+  --line: var(--hairline, color-mix(in srgb, var(--border) 60%, transparent));
+  --line-strong: var(--hairline-strong, var(--border));
+  grid-area: main;
+  position: relative;
+  z-index: 40;
+  min-width: 0;
   min-height: 0;
-  overflow-y: auto;
-  padding: 4px 0 20px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+  outline: none;
 }
 
-.ports-part + .ports-part {
-  margin-top: 6px;
-}
-
-.ports-list .agents-hint {
-  padding: 1px 12px 5px 27px;
-}
-
-.port-row {
+.page-bar {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 7px;
-  height: 24px;
-  margin: 0 6px;
-  padding-right: 5px;
-  border-radius: 5px;
-  color: var(--text);
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 20px 8px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.page-bar h1 {
+  margin: 0;
+  font-size: 1.1538rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.page-bar .spacer {
+  flex: 1;
+}
+
+.page-bar .board-search {
+  flex: 0 1 264px;
+  min-width: 140px;
+  margin: 0;
+}
+
+.page-bar .board-search > input {
+  min-height: 30px;
+}
+
+.page-bar .seg button {
+  gap: 6px;
+  min-height: 26px;
+  padding: 0 10px;
+  font-size: 0.9615rem;
+}
+
+.page-bar .seg button.on .ports-count {
+  color: inherit;
+}
+
+.page .icon-btn {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  justify-content: center;
+  padding: 0;
+}
+
+/* Portlar ve projeler. */
+.ports-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.ports-list {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 0 12px 12px;
+  /* Klavyeyle gidilen satır yapışkan başlığın altında kalmasın. */
+  scroll-padding: 48px 0 24px;
+}
+
+.ports-table {
+  width: 100%;
+  margin-bottom: 14px;
+  table-layout: fixed;
+  /* Yapışkan başlığın çizgisi `collapse`ta satırlarla kayıyor. */
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.ports-table th,
+.ports-table td {
+  height: 36px;
+  padding: 0 12px 0 0;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ports-table thead th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  height: 40px;
+  box-sizing: border-box;
+  padding-top: 6px;
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--text-dim);
   font-size: 0.9231rem;
 }
 
-.port-row:hover {
+.ports-table .ports-lead {
+  width: 10.2rem;
+  padding-right: 6px;
+  padding-left: 12px;
+}
+
+.ports-table .ports-state {
+  width: 8rem;
+}
+
+.ports-table .ports-last {
+  width: 6.4rem;
+  color: var(--text-dim);
+  font-size: 0.9615rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.ports-table .ports-tools {
+  width: 108px;
+}
+
+.ports-list.narrow .ports-tools {
+  width: 78px;
+}
+
+.ports-list.narrow .ports-last {
+  width: 7.8rem;
+}
+
+.ports-list.narrow tbody > tr > * {
+  height: 46px;
+}
+
+.ports-table .ports-tools {
+  padding-right: 10px;
+  text-align: right;
+}
+
+.ports-tools > .icon-btn {
+  vertical-align: middle;
+}
+
+.ports-table .ports-toggle {
+  min-height: 26px;
+  margin-left: -8px;
+  padding: 0 5px 0 8px;
+  color: var(--text);
+  font-size: 0.9615rem;
+  font-weight: 600;
+}
+
+.ports-count {
+  color: var(--text-dim);
+  font-size: 0.9231rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.ports-row:hover {
   background: var(--hover);
 }
 
-.port-lead {
-  flex: none;
-  width: 49px;
-  display: flex;
-  justify-content: flex-end;
+.ports-row.sel {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
-.port-no,
-.port-name,
-.port-live {
-  min-height: 20px;
+.ports-row:has(.ports-name:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ports-table .ports-row .ports-name {
+  display: block;
+  max-width: 100%;
+  min-height: 0;
   padding: 0;
+  overflow: hidden;
   border: none;
-  background: transparent;
+  /* Kırpan kutunun yuvarlak köşesi adın ilk ve son harfini kesiyordu. */
+  border-radius: 0;
+  font-weight: 600;
+  text-align: left;
+  text-overflow: ellipsis;
 }
 
-.port-no {
-  flex: none;
-  color: var(--accent);
-  font-size: 0.8846rem;
-  font-variant-numeric: tabular-nums;
+.ports-table .ports-row .ports-name:is(:hover, :focus-visible) {
+  background: none;
+  box-shadow: none;
 }
 
-.port-no:hover:not(:disabled),
-button.port-name:hover:not(:disabled) {
-  background: transparent;
-  text-decoration: underline;
-}
-
-.port-live {
-  width: 21px;
-  justify-content: center;
-}
-
-.port-name {
-  flex: 0 1 auto;
-  min-width: 40px;
+.ports-dim {
   display: block;
   overflow: hidden;
+  color: var(--text-dim);
+  font-size: 0.9615rem;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: inherit;
-  font-size: inherit;
-  line-height: 20px;
-  text-align: left;
 }
 
-.port-row > .board-place {
-  flex: 1 1 0;
-  min-width: 0;
-  max-width: none;
+.ports-dim.mono {
+  font-size: 0.9231rem;
 }
 
-.port-more {
-  flex: none;
-  display: flex;
-  gap: 6px;
+.ports-badge,
+.ports-start {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  border-radius: 6px;
+  font-size: 0.9615rem;
 }
 
-.port-outside {
-  flex: none;
-  color: var(--text-dim);
-  font-size: 0.8462rem;
-  font-variant-numeric: tabular-nums;
+.ports-badge {
+  padding: 0 7px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  font-family: var(--mono-font);
+  font-weight: 600;
 }
 
-.port-actions {
-  flex: none;
-  display: flex;
-}
-
-.port-row .icon-btn {
-  min-height: 0;
-  padding: 4px;
-}
-
-/* Çalışan satırda yalnızca "durdur" duruyor, ötekiler üstüne gelince. Genişliği
-   sıfır, görünmez değil: klavyeyle de odaklanabilsinler. */
-.port-row .icon-btn.quiet {
-  width: 0;
-  min-width: 0;
-  padding-inline: 0;
-  overflow: hidden;
-}
-
-.port-row:hover .icon-btn.quiet,
-.port-row:focus-within .icon-btn.quiet {
-  width: auto;
-  padding-inline: 4px;
-}
-
-.port-row .port-play,
-.port-row .icon-btn.ok {
+.ports-badge.on {
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
   color: var(--ok);
 }
 
-.port-row .port-stop,
-.port-row .icon-btn.bad {
+.ports-more {
+  margin-left: 6px;
+  color: var(--text-dim);
+  font-size: 0.9231rem;
+}
+
+.ports-start {
+  padding: 0 9px 0 7px;
+  border-color: var(--line-strong);
+}
+
+.ports-start svg {
+  color: var(--ok);
+}
+
+.ports-wait,
+.ports-live,
+.ports-flag,
+.ports-where,
+.ports-when {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-dim);
+  font-size: 0.9615rem;
+}
+
+.ports-when {
+  justify-content: flex-end;
+}
+
+.ports-badge ~ .ports-flag {
+  display: inline-flex;
+  margin-left: 6px;
+  vertical-align: -2px;
+}
+
+.ports-flag,
+.ports-flag svg {
+  flex: none;
+}
+
+.ports-flag.warn,
+.ports-facts .warn {
+  color: var(--warn);
+}
+
+.ports-flag.err,
+.ports-facts .err {
   color: var(--err);
+}
+
+.ports-live,
+.ports-ok {
+  color: var(--ok);
+}
+
+.ports-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.ports-live .ports-dot {
+  background: var(--ok);
+}
+
+.ports-table .ports-empty,
+p.ports-empty {
+  color: var(--text-dim);
+  text-align: left;
+}
+
+.ports-table .ports-empty {
+  padding-left: 12px;
+}
+
+p.ports-empty {
+  margin: 40px 12px;
+}
+
+/* Seçilenin ayrıntısı; dar sayfada listenin üstünde. */
+.ports-detail {
+  flex: none;
+  box-sizing: border-box;
+  width: max(30rem, 390px);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+  background: var(--surface-alt);
+}
+
+.ports-detail.over {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 0 auto;
+  width: min(max(30rem, 390px), 100%);
+  box-shadow: 0 0 40px rgb(0 0 0 / 35%);
+}
+
+.ports-detail > * {
+  flex: none;
+}
+
+.ports-back {
+  align-self: flex-start;
+  margin: -8px 0 -8px -8px;
+  color: var(--text-dim);
+}
+
+.ports-detail > header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.ports-detail h2,
+.ports-detail h3,
+.ports-detail p,
+.ports-detail ul {
+  margin: 0;
+}
+
+.ports-detail h2 {
+  overflow: hidden;
+  font-size: 1.3846rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ports-detail h3 {
+  font-size: 0.9615rem;
+  font-weight: 600;
+}
+
+.ports-detail > header > p {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-dim);
+  font-size: 0.9615rem;
+  white-space: nowrap;
+}
+
+.ports-chip {
+  padding: 3px 9px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text-dim);
+  font-size: 0.9231rem;
+  font-weight: 600;
+}
+
+.ports-chip.on {
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
+  color: var(--ok);
+}
+
+.ports-chip.wait {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+.ports-address {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+  box-sizing: border-box;
+  padding: 0 5px 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  font-family: var(--mono-font);
+}
+
+.ports-address > span,
+.ports-facts dd > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-user-select: text;
+  user-select: text;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ports-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ports-buttons:empty {
+  display: none;
+}
+
+.ports-buttons button {
+  min-height: 30px;
+}
+
+.ports-facts {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  align-items: baseline;
+  margin: 0;
+  font-size: 0.9615rem;
+}
+
+.ports-facts dt {
+  color: var(--text-dim);
+}
+
+.ports-facts dd {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 28px;
+  margin: 0;
+}
+
+/* Yolun sonu kesilmesin: klasörün adı orada. */
+.ports-facts dd > :is(.mono, .ports-others) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.ports-facts .mono {
+  padding: 5px 0;
+  font-size: 0.9231rem;
+  line-height: 1.45;
+}
+
+.ports-others > button {
+  min-height: 24px;
+  margin-left: -6px;
+  margin-right: 6px;
+  padding: 0 6px;
+  color: var(--accent);
+  font-family: var(--mono-font);
+}
+
+.ports-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ports-head > button {
+  margin-right: -8px;
+  padding: 0 8px;
+  color: var(--accent);
+  font-size: 0.9615rem;
+}
+
+.ports-output {
+  margin-top: 8px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--term-bg);
+  font-family: var(--mono-font);
+  font-size: 0.9231rem;
+  line-height: 1.6;
+  -webkit-user-select: text;
+  user-select: text;
+  white-space: pre;
+}
+
+.ports-output > div {
+  min-height: 1.6em;
+}
+
+.ports-commands {
+  padding: 4px 0 0;
+  list-style: none;
+}
+
+.ports-commands > li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.9615rem;
+}
+
+.ports-commands > li > :first-child {
+  flex: none;
+  width: 6.5rem;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ports-commands > li > .ports-dim {
+  flex: 1;
+  min-width: 0;
 }
 
 /* ----------------------------------------------------------- komut onerisi */

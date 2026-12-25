@@ -2467,8 +2467,20 @@ da en üstte göreyim." Yolda eklenen: "her projenin kod yapısı belli. Projele
 et, build et, durdur, başlat gibi şeylerde yapmak istiyoruz."
 
 Kullanımı `docs/ozellikler.md`de. Kod: `ports.rs`, `projects.rs`, `winproc.rs`
-(okuma); `lib/projects.ts` (kurallar), `usePorts.ts` (çalıştırma), `PortsPanel.tsx`.
+(okuma); `lib/projects.ts` ve `portItems.ts` (kurallar), `usePorts.ts` (çalıştırma),
+`PortsPage.tsx`, `PortTable.tsx`, `PortDetail.tsx`.
 
+- **Yan sütundan tam sayfaya.** İSTEK: "açık portlara bakmak istediğimde daracık alanda
+  gösteriyoruz sağ taraf kullanılmayan bir alan oluyor". Üç yön çizildi (tam sayfa tablo,
+  proje panosu, liste ve terminal); kullanıcı tam sayfayı seçti.
+- **Sayfa bir katman** (`ui.page`, `column`dan ayrı). Altındaki sütun ve terminal yerinde
+  duruyor, yalnızca `inert`: sütun kapansaydı terminalin genişliği değişir, kabuk ekranı
+  yeniden çizerdi. Klasik ve Premium'da sütunu örtmüyor, gruplar yalnızca orada.
+- **Sayfayı kapatan, altındakini gösteren iş** (`leavePage`, `setUi`): sekmeye ya da gruba
+  gitmek, yeni sekme, geçmiş, dosyalar. Sayfadan başlatmak da sekmeyi etkin yapıyor ama
+  sayfa kalıyor (`run`). Terminalin kısayolları sayfa açıkken yutuluyor.
+- **Genişlik eşikleri rem** (`PortsPage.tsx`): 77rem'de ayrıntı yanda, 58rem'in altında
+  komut adın altında, 63rem'in altında süzgeç yok. 760 ve 1180 pikselde ölçüldü.
 - **Bir proje tek satır.** Portu varsa üstte port satırı olarak, yoksa projelerde. İki
   yerde birden yazınca aynı sunucu iki kez görünüyordu.
 - **Komutlar dosyadan ve geçmişten.** Rust yalnızca dosyaları okuyor, hiçbir şey
@@ -2484,16 +2496,26 @@ Kullanımı `docs/ozellikler.md`de. Kod: `ports.rs`, `projects.rs`, `winproc.rs`
   job (Y/N)?" sorup bekliyor (Windows'ta ölçüldü). Körlemesine ikinci bir Ctrl+C
   `docker compose`da "zorla kapat" demek, o yüzden imlecin satırına bakılıyor; harfler
   dile göre değiştiği için desen `(X/X)?`.
+- **"Başlatılıyor" üç şeyle bitiyor** (`awaitPort`): port açılınca, komut bitince ya da 20
+  saniyede. Bekleme başlamadan önce başlamış bir okuma saymıyor, orada eski sürecin
+  portu görünebiliyor. Yeniden başlarken eski port satırda tutuluyor: satır "Projeler"e
+  inip geri çıkıyordu.
+- **Son derleme geçmişten** (`findBuilds`): uygulama yeniden açılınca da biliniyor, elle
+  çalıştırılan da sayılıyor.
+- **Son çıktı xterm'in belleğinden** (`outputTail`), saniyede bir, yalnızca seçili satırın.
 - **Bitiş yoklanmıyor, dinleniyor** (`onceEnded`). İlk hâli 200 ms'de bir bakıyordu:
   komut bitip arada yenisi başlayınca "hâlâ çalışıyor" sanıp 20 saniye bekliyordu
   (denemede yakalandı).
-- **Zamanlayıcı yalnızca panel açıkken** ve pencere görünürken. Okuma bu makinede 40
+- **Zamanlayıcı yalnızca sayfa açıkken** ve pencere görünürken. Okuma bu makinede 40
   portla 15 ms, proje taraması 18 ms.
 
 **Doğrulama.** `ports.rs` ve `winproc_tests.rs` (gerçek soket ve süreç),
-`projects_tests.rs`, `projects.test.ts`, `usePorts.test.ts`, `portsPanel.test.tsx`,
-`mcpTools.test.ts`. Windows'ta gerçek pencerede, ayrı veri klasörü ve örnek
-projelerle: başlatma, durdurma, toplu iş sorusu, yeniden başlatma, derleme.
+`projects_tests.rs`, `projects.test.ts`, `portItems.test.ts`, `usePorts.test.ts`,
+`outputTail.test.ts`, `portsPage.test.tsx`, `pageLayer.test.tsx`, `mcpTools.test.ts`.
+Windows'ta gerçek pencerede, ayrı veri klasörü ve örnek projelerle: başlatma, durdurma,
+toplu iş sorusu, yeniden başlatma, derleme; sayfa açılıp kapanınca terminalin sütun ve
+satır sayısı aynı kaldı. Başsız tarayıcıda, sahte arka uçla: 760, 1100 ve 1480 piksel, üç
+tasarım, iki tema, iki dil, 12 ve 14 piksel yazı.
 **Denenmedi:** macOS ve Linux; gerçek `docker compose`.
 
 ## 2. Açık işler
@@ -2820,6 +2842,8 @@ Bkz. §1.43.
   çalıştığı bilinmiyor. Portu yine sekmesiyle görünüyor.
 - **Maven ve Gradle projeleri taranmıyor**; `commandRole` komutlarını tanıyor.
 - **Bir grupta en çok 12 proje**, üç düzey derinlik (`projects.rs`).
+- **Uygulama yeniden açılınca** hiç gösterilmemiş sekmenin "Son çıktı"sı yok: kabuğu
+  sekmeye ilk gidişte doğuyor.
 
 ---
 

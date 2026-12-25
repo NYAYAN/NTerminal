@@ -94,7 +94,7 @@ export function CommandPalette() {
         keybinding: keybindings.historyPanel,
         run: () => {
           close();
-          setUi({ historyOpen: !store().ui.historyOpen });
+          setUi({ historyOpen: !store().ui.historyOpen || !!store().ui.page });
         },
       },
       {
@@ -110,7 +110,7 @@ export function CommandPalette() {
         label: t("ports.title"),
         run: () => {
           close();
-          store().toggleColumn("ports");
+          store().togglePage("ports");
         },
       },
       {

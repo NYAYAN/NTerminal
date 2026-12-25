@@ -150,6 +150,7 @@ export function GroupRail() {
   const historyOpen = useStore((s) => s.ui.historyOpen);
   const panelMode = useStore((s) => s.ui.panelMode);
   const column = useStore((s) => s.ui.column);
+  const page = useStore((s) => s.ui.page);
   const sidebarCollapsed = useStore((s) => s.settings.appearance.sidebarCollapsed);
   const setUi = useStore((s) => s.setUi);
   const store = useStore.getState;
@@ -210,13 +211,11 @@ export function GroupRail() {
   const shown = visibleGroups(groups, onlyFavorites);
   const favoriteCount = groups.filter((g) => g.favorite).length;
 
+  // Tam sayfanın altında kalan panel açık sayılmıyor: düğmesi onu gösteriyor.
+  const panelOn = (mode: string) => !page && historyOpen && panelMode === mode;
+  const boardOn = !page && column === "sessions";
   const togglePanel = (mode: "history" | "favorites" | "git") =>
-    setUi(
-      historyOpen && panelMode === mode
-        ? { historyOpen: false }
-        : { historyOpen: true, panelMode: mode },
-    );
-  const panelOn = (mode: string) => historyOpen && panelMode === mode;
+    setUi(panelOn(mode) ? { historyOpen: false } : { historyOpen: true, panelMode: mode });
 
   // ------------------------------------------------------------------ ipucu
 
@@ -398,7 +397,7 @@ export function GroupRail() {
   const tabList = (group: Group) => (
     <div className="grail-tabs">
       {group.tabs.map((tab, tabIndex) => {
-        const active = group.id === activeGroupId && group.activeTabId === tab.id;
+        const active = !page && group.id === activeGroupId && group.activeTabId === tab.id;
         const profile = resolveProfile(profiles, tab.profileId, defaultProfileId);
         return (
           <div
@@ -534,7 +533,8 @@ export function GroupRail() {
         onDragEnd={endDrag}
       >
         {shown.map((group, index) => {
-          const active = group.id === activeGroupId;
+          // Tam sayfa açıkken vurgu onun düğmesinde: iki yer birden "buradasın" demesin.
+          const active = !page && group.id === activeGroupId;
           const busy = group.tabs.some((tab) => running[tab.id]);
           const name = group.ungrouped ? t("group.ungrouped") : group.name;
           // Baş harfler grup renginde; koyu bir grup rengi koyu temada metin
@@ -647,11 +647,11 @@ export function GroupRail() {
         {/* İSTEK: "tüm sessionlar üstünde bir icon daha olsun". */}
         <button
           type="button"
-          className={column === "ports" ? "grail-tool on" : "grail-tool"}
-          aria-pressed={column === "ports"}
+          className={page === "ports" ? "grail-tool on" : "grail-tool"}
+          aria-pressed={page === "ports"}
           aria-label={t("ports.title")}
           {...tipProps(t("ports.title"))}
-          onClick={() => store().toggleColumn("ports")}
+          onClick={() => store().togglePage("ports")}
         >
           <PortsIcon size={15} />
         </button>
@@ -660,8 +660,8 @@ export function GroupRail() {
         {sidebarCollapsed && (
           <button
             type="button"
-            className={column === "sessions" ? "grail-tool on" : "grail-tool"}
-            aria-pressed={column === "sessions"}
+            className={boardOn ? "grail-tool on" : "grail-tool"}
+            aria-pressed={boardOn}
             aria-label={t("board.title")}
             {...tipProps(t("board.title"))}
             onClick={() => store().toggleColumn("sessions")}

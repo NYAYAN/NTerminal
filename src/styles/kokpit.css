@@ -32,6 +32,11 @@
     "rail sidebar main";
 }
 
+/* Gruplar rayda: sayfa sekme sütununun da üstünde. */
+:root[data-layout="kokpit"] .page {
+  grid-column: 2 / -1;
+}
+
 /* Ayarlar rayın dibinde; başlık çubuğundaki dişli aynı düğmenin ikinci
    kopyası olurdu. */
 :root[data-layout="kokpit"] .titlebar .settings-btn {
