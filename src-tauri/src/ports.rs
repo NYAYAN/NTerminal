@@ -1,14 +1,15 @@
 //! Dinlenen TCP portlari: "Portlar ve projeler" paneli.
 //!
-//! Yalnizca okuma; baska bir surece dokunan bir sey yok. Komut satirindan
-//! proje klasoru cikariliyor, kendisi arayuze GITMIYOR: icinde parola
-//! olabilir.
+//! Listelemek yalnizca okuma. `kill` tek istisna: kullanicinin onayladigi
+//! sureci kapatiyor. Komut satirindan proje klasoru cikariliyor, kendisi
+//! arayuze GITMIYOR: icinde parola olabilir.
 
 use crate::projects;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::IpAddr;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 /// Bir surecin dinledigi port.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -79,6 +80,35 @@ pub fn list(shells: &[(String, u32)]) -> Vec<OpenPort> {
             }
         })
         .collect()
+}
+
+/// Kapanmasi beklenen sure; Unix'te bundan sonra SIGKILL.
+const CLOSE_WAIT: Duration = Duration::from_secs(3);
+
+/// `port`u dinleyen `pid`i kapatir.
+///
+/// Liste iki saniyede bir okunuyor: aradaki surede pid baska bir surece
+/// gecmis olabilir. Bu yuzden kapatmadan hemen once port yeniden soruluyor.
+pub fn kill(pid: u32, port: u16) -> Result<(), String> {
+    let listens = || platform::listeners().iter().any(|l| l.pid == pid && l.port == port);
+    if pid == 0 || pid == std::process::id() || !listens() {
+        return Err(format!("{pid} artik {port} portunu dinlemiyor"));
+    }
+    let about = platform::describe(&BTreeSet::from([pid]), &[]);
+    if about.get(&pid).is_none_or(|p| p.system) {
+        return Err("isletim sisteminin sureci kapatilmaz".into());
+    }
+    for force in [false, true] {
+        platform::terminate(pid, force)?;
+        let end = Instant::now() + CLOSE_WAIT;
+        while Instant::now() < end {
+            if !listens() {
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+    Err(format!("{port} portu kapanmadi"))
 }
 
 #[cfg(windows)]
@@ -180,6 +210,11 @@ mod platform {
             .collect()
     }
 
+    /// Konsol surecine disaridan nazik bir "kapan" gonderilemiyor; hep zorla.
+    pub fn terminate(pid: u32, _force: bool) -> Result<(), String> {
+        winproc::terminate(pid).map_err(|e| e.to_string())
+    }
+
     const SYSTEM: [&str; 6] = ["System", "svchost", "lsass", "services", "wininit", "spoolsv"];
 }
 
@@ -261,6 +296,15 @@ mod platform {
                 (proc.pid, about)
             })
             .collect()
+    }
+
+    pub fn terminate(pid: u32, force: bool) -> Result<(), String> {
+        let signal = if force { libc::SIGKILL } else { libc::SIGTERM };
+        // SAFETY: `kill` bellege dokunmuyor.
+        match unsafe { libc::kill(pid as libc::pid_t, signal) } {
+            0 => Ok(()),
+            _ => Err(std::io::Error::last_os_error().to_string()),
+        }
     }
 }
 
@@ -355,6 +399,48 @@ mod tests {
     fn kapanan_port_listeden_dusuyor() {
         let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         assert!(!list(&[]).iter().any(|p| p.port == port));
+    }
+
+    /// Port dinleyen ayri bir surec: bu test ikilisinin kendisi.
+    #[test]
+    fn portu_dinleyen_surec_kapatiliyor() {
+        let file = std::env::temp_dir().join(format!("nterminal-port-{}", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "ports::tests::dinleyen_yardimci", "--ignored"])
+            .env("NTERMINAL_TEST_PORT_FILE", &file)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let end = Instant::now() + Duration::from_secs(20);
+        let port: u16 = loop {
+            if let Ok(Ok(port)) = std::fs::read_to_string(&file).map(|text| text.parse()) {
+                break port;
+            }
+            assert!(Instant::now() < end, "yardimci acilmadi");
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        // Baska bir port soylenince dokunulmuyor.
+        assert!(kill(child.id(), 1).is_err());
+        assert!(child.try_wait().unwrap().is_none());
+        assert_eq!(kill(child.id(), port), Ok(()));
+        assert!(!child.wait().unwrap().success());
+        let _ = std::fs::remove_file(&file);
+    }
+
+    #[test]
+    #[ignore = "portu_dinleyen_surec_kapatiliyor testinin sureci"]
+    fn dinleyen_yardimci() {
+        let Some(file) = std::env::var_os("NTERMINAL_TEST_PORT_FILE") else { return };
+        let open = TcpListener::bind("127.0.0.1:0").unwrap();
+        std::fs::write(file, open.local_addr().unwrap().port().to_string()).unwrap();
+        std::thread::sleep(Duration::from_secs(30));
+    }
+
+    #[test]
+    fn kendimiz_kapatilmiyor() {
+        let own = TcpListener::bind("127.0.0.1:0").unwrap();
+        assert!(kill(std::process::id(), own.local_addr().unwrap().port()).is_err());
     }
 
     #[test]

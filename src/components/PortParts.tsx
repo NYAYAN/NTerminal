@@ -23,6 +23,7 @@ export const STATE_LABEL: Record<PortState, MsgKey> = {
   starting: "ports.stateStarting",
   stopping: "ports.stateStopping",
   restarting: "ports.stateRestarting",
+  building: "ports.building",
   idle: "ports.stateIdle",
   outside: "ports.stateOutside",
 };

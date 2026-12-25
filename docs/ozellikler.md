@@ -123,7 +123,8 @@ tanınmıyor. Bu araçlardan hiçbiri kullanılmamış bir bilgisayarda bölüm 
   bırakmak ya da sağ tık → *Gruba taşı › Gruptan çıkar* en üst düzeye alır. Üst grup
   kapanınca içindekiler de gizlenir, açılınca alt gruplar bırakıldıkları gibi gelir;
   başlıktaki sayı alt gruplarla birliktedir. Düzey sınırı yok, bir grup yalnızca kendi
-  altına giremez. Silinen grubun sessionları ve alt grupları bir üst düzeye geçer.
+  altına giremez. Adının başına boşluk konarak alt grup gibi gösterilmiş eski gruplar
+  gerçek alt gruba çevrilir. Silinen grubun sessionları ve alt grupları bir üst düzeye geçer.
 - **Silmek.** Sağ tık → *Sessionı sil* aracın kaydını çöp kutusuna taşır; oradan geri
   yüklenene kadar sürdürülemez. Açık olan session silinmez.
 - **Eski sessionlar.** N-Terminal'in tarih sınırı yok, diskte ne varsa listelenir.
@@ -552,7 +553,7 @@ toplanmış ayarlar ve onay kutuları yerine açık/kapalı anahtarları.
 **Kokpit** (varsayılan; yeni kurulum da güncellenen uygulama da bununla açılır,
 seçilen tasarım ise korunur) Premium'un görünüşüyle başka bir yerleşim: solda
 grupların baş harfleriyle durduğu **grup bölmesi** (komut çalışan grupta nokta;
-altta Geçmiş, Favoriler, Değişiklikler ve Ayarlar), yanında yalnızca etkin
+altta Portlar ve projeler, Tüm sessionlar, Favoriler, Değişiklikler ve Ayarlar), yanında yalnızca etkin
 grubun sekmeleri kart olarak (klasör, son komut, çalışan sunucunun portu),
 sekme şeridinin yerinde "grup › sekme" yolu ve terminalin üstüne açılmak yerine
 yanında sabit duran yan panel. Kenar çubuğu kapatılınca sekme şeridi geri
@@ -839,9 +840,14 @@ yeniden aranır. Ne değiştiğini uygulamadan önce görebilirsiniz.
 ### Tüm sessionlar
 
 *Sessions* başlığının yanındaki simge, bütün projelerin sessionlarını sekme
-sütununun yerinde açar; sütun kapalıyken simge soldaki raydadır. Sol üstteki ok ya da
+sütununun yerinde açar; aynı simge soldaki rayda da durur. Sol üstteki ok ya da
 raydaki bir grup sekmelere döndürür. Komut paletinde de var (**Tüm sessionlar**).
 
+- **Ayrıntı.** Seçilen sessionın yeri, dalı, tarihleri ve son mesajları terminalin
+  yerinde görünür; terminal arkada çalışmayı sürdürür. Esc ya da *Terminale dön*
+  sekmelere döndürür. Sizin yazdıklarınız sağda balonda, aracın yanıtları solda
+  biçimiyle durur; en yeni mesaj altta. Mesajlar bilgisayardaki kayıttan okunur, bir yere
+  gönderilmez; araç çağrıları gösterilmez. Grok'un mesajları okunamıyor.
 - **Açmak.** Tek tık yalnızca seçer. Çift tık, Enter ya da satırdaki terminal
   düğmesi sessionı projesinin grubunda, grubu yoksa etkin grupta sürdürür; yanındaki
   düğme Claude ya da Codex uygulamasında açar.
@@ -903,22 +909,30 @@ açıkken iki saniyede bir tazelenir.
   (`package.json`, `.csproj`, `Cargo.toml`, `go.mod`, `manage.py`,
   `docker-compose.yml`). **Başlat** ve çekiç (derle), o klasörde en son kullandığınız
   komutu, yoksa dosyadaki ilk uygun komutu çalıştırır; hangisi olduğu ipucunda yazar.
-  Birden çok derleme komutu varsa çekiç menü açar. ⋯ ve sağ tık bütün komutları gösterir.
+  Birden çok derleme komutu varsa çekiç menü açar. ⋯ ve sağ tık bütün işleri gösterir;
+  geri kalan komutlar **Diğer komutlar** altındadır.
+- **Çalışırken derlemek.** Çalışan .NET ve Rust projesinde **Derle** uygulamayı durdurur,
+  derler ve başarılıysa aynı komutla yeniden başlatır: Windows çalışan programın dosyasını
+  değiştirtmez. Derleme bozulursa uygulama kapalı kalır, hatası ayrıntıda okunur. Öteki
+  projeler durdurulmadan, ayrı sekmede derlenir.
+- **Hot Reload.** .NET projesini `dotnet watch` ile başlatır ya da çalışanı ona geçirir;
+  kaydettiğiniz kod çalışan uygulamaya kendiliğinden işlenir. O sırada **Derle**, uygulamayı
+  `dotnet watch`ın kendi kısayoluyla (`Ctrl+R`) yeniden derletir.
 - **Nerede çalışıyor.** Aynı klasörde aynı işi yapmış boş bir sekme varsa orada, yoksa
   projenin grubunda yeni bir sekmede; sayfa açık kalır. Projenin portu açılınca satırı
   üstteki bölüme geçer, durunca geri döner.
 - **Durdurmak.** Ctrl+C gönderir ve komutun bitmesini bekler; Windows'un "Terminate
-  batch job (Y/N)?" sorusunu da yanıtlar. 15 saniyede durmayan komut için uyarı çıkar,
-  zorla kapatılmaz.
+  batch job (Y/N)?" sorusunu da yanıtlar. 15 saniyede durmayan komutun
+  portu, size sorularak zorla kapatılabilir.
 - **Son derleme.** Sonucu ve zamanı projenin satırında; sekmede elle çalıştırdığınız
   derlemeler de sayılır.
 - **Ayrıntı.** Seçili satırın adresi, klasörü, süreci, son çıktısı ve projenin bütün
   komutları sağda; her komut oradan çalıştırılabilir. Bozulan bir derlemenin hatası da
   orada okunur. Dar pencerede satıra basınca listenin üstünde açılır.
-- **Bilgisayar.** Öteki programların portları. Yalnızca gösterilir, N-Terminal başka bir
-  programı kapatmaz. Projeniz başka bir terminalde çalışıyorsa portu projenin satırında
+- **Bilgisayar.** Öteki programların portları. **Durdur**, sorduktan sonra programı zorla
+  kapatır. Projeniz başka bir terminalde çalışıyorsa portu projenin satırında
   yazar.
-- **Sistem.** Windows'un ve macOS'un kendi süreçleri; kapalı gelir.
+- **Sistem.** Windows'un ve macOS'un kendi süreçleri; kapalı gelir, durdurulamaz.
 
 Üstteki düğmeler tek bölümü gösterir. `↑` `↓` satırlarda gezer; harf yazmak ya da
 `Ctrl+Shift+F` (macOS'ta `⌘F`) aramaya geçer. Arama ada, porta, komuta, klasöre, gruba ve

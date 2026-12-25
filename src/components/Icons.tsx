@@ -870,6 +870,15 @@ export function BuildIcon(props: IconProps) {
   );
 }
 
+/** Hot Reload — alev, Visual Studio'daki gibi. */
+export function FlameIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M8.4 1.8 C8.8 4.2 12.4 5.8 12.4 9.6 A4.4 4.4 0 0 1 3.6 9.6 C3.6 7.8 4.6 6.8 5.4 5.6 C5.8 6.6 6.2 7 6.8 7.2 C6.6 5 7 3.2 8.4 1.8 Z" />
+    </Svg>
+  );
+}
+
 /** Kısayollar — klavye. */
 export function KeyboardIcon(props: IconProps) {
   return (

@@ -994,7 +994,7 @@ export const TOOLS: Record<string, Tool> = {
       (await projects()).find(({ path }) => sameDir(path, args.path)) ??
       fail("No such project. Call list_projects.");
     const { path, name, group, starts, builds, others, serving, building } = project;
-    const { run, stop, restart } = usePorts.getState();
+    const { run, build, stop, restart } = usePorts.getState();
     if (args.action === "start" || args.action === "build") {
       const own = args.action === "start" ? starts : builds;
       const command = args.command ?? own[0] ?? fail(`This project has no ${args.action} command.`);
@@ -1010,7 +1010,10 @@ export const TOOLS: Record<string, Tool> = {
         code: visible(command),
         confirmLabel: t("confirm.run"),
       });
-      return { tab_id: run({ path, groupId: group.id }, command) ?? fail("The tab could not be opened.") };
+      const at = { path, groupId: group.id };
+      const tabId =
+        args.action === "build" ? build({ ...at, serving }, command) : run(at, command);
+      return { tab_id: tabId ?? fail("The tab could not be opened.") };
     }
 
     const { tabId, command } = serving ?? building ?? fail("Nothing is running in this project.");

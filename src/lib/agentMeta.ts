@@ -227,7 +227,44 @@ export function sanitizeMeta(raw: unknown): AgentMeta {
   }
   meta.boardOrder = strings(raw.boardOrder);
   meta.groupOrder = strings(raw.groupOrder);
+  meta.groups = Object.fromEntries(
+    Object.entries(meta.groups).map(([owner, list]) => [owner, nestIndented(list, meta.groupOrder)]),
+  );
   return meta;
+}
+
+/** Adın başındaki boşluk; görünmeyen dolgu karakterleri de. */
+const INDENT = /^[\s\u2800\u3164]+/;
+
+/**
+ * Adının başına boşluk konarak alt grup gibi gösterilmiş gruplar gerçek alt
+ * gruba dönüyor.
+ *
+ * İSTEK: "en üst grubu kapattığımızda alt gruplar açık kalıyor". Alt grup
+ * gelmeden önce (0.4.25) açılmış bu gruplar ayrı birer gruptu, ana grup
+ * kapanınca yerlerinde kalıyorlardı. Üstü, ekrandaki sırada kendinden önce gelen
+ * ve daha az girintili olan; ondan önce grup yoksa yalnızca boşluğu gidiyor.
+ */
+function nestIndented(list: SessionGroup[], order: readonly string[]): SessionGroup[] {
+  if (!list.some(({ name }) => INDENT.test(name))) return list;
+  const at = new Map(order.map((id, index) => [id, index]));
+  const rank = ({ id }: SessionGroup) => at.get(id) ?? order.length;
+  const parents = new Map<string, string>();
+  const above = new Map<string, { id: string; depth: number }[]>();
+  for (const group of [...list].sort((a, b) => rank(a) - rank(b))) {
+    if (group.parent) continue;
+    const depth = INDENT.exec(group.name)?.[0].length ?? 0;
+    // Başka klasörün grubu üst olamaz: panelde ayrı yerde duruyor.
+    const chain = (above.get(group.folder ?? "") ?? []).filter((one) => one.depth < depth);
+    const parent = chain.at(-1);
+    if (parent) parents.set(group.id, parent.id);
+    above.set(group.folder ?? "", [...chain, { id: group.id, depth }]);
+  }
+  return list.map((group) => {
+    const parent = parents.get(group.id);
+    const name = group.name.replace(INDENT, "") || group.name;
+    return { ...group, name, ...(parent ? { parent } : {}) };
+  });
 }
 
 function cleanFolder(raw: Record<string, unknown> | BoardFolder): BoardFolder {

@@ -13,7 +13,10 @@ export function focusWorkArea() {
   useStore.getState().activeSession()?.focus();
 }
 
-/** Tam sayfanın arama kutusu. */
+/** Sayfanın arama kutusu; "Tüm sessionlar"da listeninki. */
 export function focusPageSearch() {
-  document.querySelector<HTMLInputElement>(".page-bar input")?.focus();
+  const box =
+    document.querySelector<HTMLInputElement>(".page-bar input") ??
+    document.querySelector<HTMLInputElement>(".board-bar input");
+  box?.focus();
 }

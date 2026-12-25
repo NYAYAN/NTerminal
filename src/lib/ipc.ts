@@ -41,6 +41,7 @@ import type {
   Project,
   ReleaseInfo,
   SearchFlags,
+  AgentMessage,
   SessionRef,
   Settings,
   ForegroundInfo,
@@ -125,11 +126,16 @@ export const api = {
   agentApps: () => invoke<AgentTool[]>("agent_apps"),
   /** Session'ı aracın masaüstü uygulamasında açar; uygulama yoksa hata. */
   agentOpenApp: (tool: AgentTool, id: string) => invoke<void>("agent_open_app", { tool, id }),
+  /** Session'ın son mesajları, eskiden yeniye; okunamıyorsa null. */
+  agentMessages: (session: SessionRef) =>
+    invoke<AgentMessage[] | null>("agent_messages", { session }),
   /** Session'ları çöpe taşır; taşınabilenler dönüyor (açık olan taşınmıyor). */
   agentDelete: (sessions: SessionRef[]) => invoke<SessionRef[]>("agent_delete", { sessions }),
 
   /** Dinlenen TCP portları; sekmelerde açılanlar sekmesiyle. */
   openPorts: () => invoke<OpenPort[]>("open_ports"),
+  /** Portu dinleyen süreci kapatır; süreç o portu artık dinlemiyorsa hata. */
+  portKill: (pid: number, port: number) => invoke<void>("port_kill", { pid, port }),
   /** Klasörlerdeki projeler ve komutları; hiçbir şey çalıştırmıyor. */
   projectsScan: (folders: { path: string; deep: boolean }[]) =>
     invoke<Project[]>("projects_scan", { folders }),

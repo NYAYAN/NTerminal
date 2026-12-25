@@ -52,6 +52,12 @@ pub fn details(pid: u32) -> (Option<std::path::PathBuf>, Vec<String>) {
     (process.image().map(Into::into), args)
 }
 
+/// Sureci kapatir; baska bir kullanicininki "erisim engellendi" veriyor.
+#[cfg(windows)]
+pub fn terminate(pid: u32) -> std::io::Result<()> {
+    ffi::terminate(pid)
+}
+
 /// Komut satirinin parcalari; tirnagin ici bolunmuyor.
 #[cfg(any(windows, test))]
 fn split_args(line: &str) -> Vec<String> {
@@ -139,6 +145,7 @@ mod ffi {
         fn Process32FirstW(snapshot: Handle, entry: *mut ProcessEntry32W) -> i32;
         fn Process32NextW(snapshot: Handle, entry: *mut ProcessEntry32W) -> i32;
         fn CloseHandle(handle: Handle) -> i32;
+        fn TerminateProcess(process: Handle, exit_code: u32) -> i32;
         fn OpenProcess(access: u32, inherit: i32, process_id: u32) -> Handle;
         fn QueryFullProcessImageNameW(
             process: Handle,
@@ -169,6 +176,22 @@ mod ffi {
         length: u16,
         maximum: u16,
         buffer: *const u16,
+    }
+
+    const PROCESS_TERMINATE: u32 = 0x0001;
+
+    pub fn terminate(pid: u32) -> std::io::Result<()> {
+        // SAFETY: yalnizca deger geciyor; tutamac asagida `Process` ile kapaniyor.
+        let handle = unsafe { OpenProcess(PROCESS_TERMINATE, 0, pid) };
+        if handle.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
+        let process = Process(handle);
+        // SAFETY: tutamac acik ve kapatma izni var.
+        match unsafe { TerminateProcess(process.0, 1) } {
+            0 => Err(std::io::Error::last_os_error()),
+            _ => Ok(()),
+        }
     }
 
     pub struct Process(Handle);

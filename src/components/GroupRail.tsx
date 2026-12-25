@@ -19,7 +19,6 @@ import {
   BranchIcon,
   ChevronIcon,
   ClaudeIcon,
-  ClockIcon,
   SessionsIcon,
   CloseIcon,
   GearIcon,
@@ -152,7 +151,6 @@ export function GroupRail() {
   const panelMode = useStore((s) => s.ui.panelMode);
   const column = useStore((s) => s.ui.column);
   const page = useStore((s) => s.ui.page);
-  const sidebarCollapsed = useStore((s) => s.settings.appearance.sidebarCollapsed);
   const setUi = useStore((s) => s.setUi);
   const store = useStore.getState;
   const key = (action: string) => prettyCombo(keybindings[action] ?? "");
@@ -214,7 +212,7 @@ export function GroupRail() {
 
   // Tam sayfanın altında kalan panel açık sayılmıyor: düğmesi onu gösteriyor.
   const panelOn = (mode: string) => !page && historyOpen && panelMode === mode;
-  const boardOn = !page && column === "sessions";
+  const boardOn = page !== "ports" && column === "sessions";
   const togglePanel = (mode: "history" | "favorites" | "git") =>
     setUi(panelOn(mode) ? { historyOpen: false } : { historyOpen: true, panelMode: mode });
 
@@ -368,7 +366,6 @@ export function GroupRail() {
   const editingTab = (tab: TabState) => edit?.kind === "renameTab" && edit.id === tab.id;
 
   const newGroupLabel = t("app.newGroupTitle", { keys: key("newGroup") });
-  const historyLabel = t("app.historyTitle", { keys: key("historyPanel") });
   const favoritesLabel = t("app.favoritesTitle", { keys: key("favorites") });
   const settingsLabel = t("app.settingsTitle", { keys: key("settings") });
   const toggleLabel = t(expanded ? "rail.hideNames" : "rail.showNames");
@@ -659,29 +656,17 @@ export function GroupRail() {
         >
           <PortsIcon size={15} />
         </button>
-        {/* Yeri Sessions bölümünün başlığı (`AgentSessions`); sekme listesi
-            kapalıyken o başlık ekranda değil. */}
-        {sidebarCollapsed && (
-          <button
-            type="button"
-            className={boardOn ? "grail-tool on" : "grail-tool"}
-            aria-pressed={boardOn}
-            aria-label={t("board.title")}
-            {...tipProps(t("board.title"))}
-            onClick={() => store().toggleColumn("sessions")}
-          >
-            <SessionsIcon size={15} />
-          </button>
-        )}
+        {/* İSTEK: "komut geçmişi iconu kaldır, yerine Tüm Sessionlar burada da
+            olsun". Geçmiş sağ panelin sekmesinde ve kısayolunda. */}
         <button
           type="button"
-          className={panelOn("history") ? "grail-tool on" : "grail-tool"}
-          aria-pressed={panelOn("history")}
-          aria-label={historyLabel}
-          {...tipProps(historyLabel)}
-          onClick={() => togglePanel("history")}
+          className={boardOn ? "grail-tool on" : "grail-tool"}
+          aria-pressed={boardOn}
+          aria-label={t("board.title")}
+          {...tipProps(t("board.title"))}
+          onClick={() => store().toggleColumn("sessions")}
         >
-          <ClockIcon size={15} />
+          <SessionsIcon size={15} />
         </button>
         <button
           type="button"

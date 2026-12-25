@@ -22,13 +22,14 @@ import {
 } from "./Icons";
 import {
   buildMenu,
+  buildProject,
   goToTab,
   itemMenu,
   openMcpSettings,
   openUrl,
   restartTab,
   runCommand,
-  stopTab,
+  stopOf,
   urlOf,
 } from "./portActions";
 import { CopyTool, PART_LABEL, Place, STATE_LABEL, Tool, uptime } from "./PortParts";
@@ -344,7 +345,7 @@ function Last({ item, wide }: RowProps) {
 /** Satırın sonundaki düğmeler; hepsi aynı boyda, sağdan hizalı. */
 function Tools({ item, wide, onMenu }: RowProps) {
   const t = useT();
-  const { state, ports, tabId, project, part, stoppable } = item;
+  const { ports, tabId, project, part, stoppable } = item;
   if (part === "tabs" && !tabId) {
     return (
       <Tool
@@ -364,26 +365,26 @@ function Tools({ item, wide, onMenu }: RowProps) {
 
   if (ports.length > 0 && !isMoving(item)) {
     const url = urlOf(ports[0]);
-    if (state === "outside" && wide) tools.push(<CopyTool key="copy" text={url} />);
+    if (item.state === "outside" && wide) tools.push(<CopyTool key="copy" text={url} />);
     add(t("ports.openBrowser"), <OpenAppIcon size={15} />, () => openUrl(url));
   }
-  if (tabId) {
-    const fixed = !stoppable || isEnding(item);
-    if (wide) {
-      add(t("ports.restart"), <RefreshIcon size={15} />, () => restartTab(tabId), fixed);
-    }
-    add(t("ports.stop"), <StopIcon size={13} />, () => stopTab(tabId), fixed);
-  } else if (project?.building) {
-    const { tabId: at } = project.building;
-    add(t("ports.stop"), <StopIcon size={13} />, () => stopTab(at));
-  } else if (project && project.builds.length > 0 && state === "idle") {
+  if (project && project.builds.length > 0 && !project.building && (wide || !tabId)) {
     const [only, ...others] = project.builds;
     const run = t("ports.run", { what: t("ports.build"), command: only });
-    add(others.length > 0 ? t("ports.build") : run, <BuildIcon size={15} />, (e) =>
-      others.length > 0 ? onMenu(e, buildMenu(project)) : runCommand(project, only),
+    add(
+      others.length > 0 ? t("ports.build") : run,
+      <BuildIcon size={15} />,
+      (e) => (others.length > 0 ? onMenu(e, buildMenu(project)) : buildProject(project, only)),
+      isMoving(item),
     );
   }
-  if (part === "projects") {
+  if (tabId && wide) {
+    const fixed = !stoppable || isEnding(item);
+    add(t("ports.restart"), <RefreshIcon size={15} />, () => restartTab(tabId), fixed);
+  }
+  const stop = stopOf(item);
+  if (stop) add(t("ports.stop"), <StopIcon size={13} />, stop.run, stop.disabled);
+  if (project) {
     add(t("ports.more"), <MoreIcon size={15} />, (e) => onMenu(e, itemMenu(item)));
   }
   return tools;

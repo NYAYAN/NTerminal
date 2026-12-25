@@ -394,10 +394,26 @@ async fn open_ports(state: State<'_, AppState>) -> CmdResult<Vec<ports::OpenPort
     tauri::async_runtime::spawn_blocking(move || ports::list(&shells)).await.map_err(fail)
 }
 
+/// Portu dinleyen sureci kapatir (bkz. `ports::kill`).
+#[tauri::command]
+async fn port_kill(pid: u32, port: u16) -> CmdResult<()> {
+    tauri::async_runtime::spawn_blocking(move || ports::kill(pid, port)).await.map_err(fail)?
+}
+
 /// Klasorlerdeki projeler ve komutlari (bkz. `projects`).
 #[tauri::command]
 async fn projects_scan(folders: Vec<projects::Folder>) -> CmdResult<Vec<projects::Project>> {
     tauri::async_runtime::spawn_blocking(move || projects::scan(&folders)).await.map_err(fail)
+}
+
+/// Session'in son mesajlari; okunamiyorsa `None` (bkz. `agents::messages`).
+#[tauri::command]
+async fn agent_messages(session: agents::SessionRef) -> CmdResult<Option<Vec<agents::Message>>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        agents::messages(&agents::Roots::from_env()?, &session)
+    })
+    .await
+    .map_err(fail)
 }
 
 /// Session'lari cope tasir; tasinanlari donduruyor (bkz. `agents::delete`).
@@ -1706,8 +1722,10 @@ pub fn run() {
             agent_running,
             agent_apps,
             agent_open_app,
+            agent_messages,
             agent_delete,
             open_ports,
+            port_kill,
             projects_scan,
             session_board_read,
             agent_meta_load,

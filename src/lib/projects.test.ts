@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import type { Group, OpenPort, TabState } from "../types";
 import {
+  buildNeedsStop,
   buildPorts,
   commandName,
   commandRole,
+  hotReloadOf,
+  isHotReload,
   projectFolders,
   withGroups,
   type FoundProject,
@@ -22,6 +25,35 @@ it("komutun listede yazan kısa adı", () => {
     vite: "vite",
   };
   for (const [command, name] of Object.entries(names)) expect(commandName(command), command).toBe(name);
+});
+
+it("çalışan programın çıktısını yazan derleme onu durdurmayı gerektiriyor", () => {
+  for (const [serving, build, stop] of [
+    ["dotnet run", "dotnet build", true],
+    ["dotnet watch run", "dotnet build", true],
+    ["cd api && dotnet run", "dotnet build", true],
+    ["cargo run", "cargo build", true],
+    ["dotnet run", "dotnet publish -c Release", false],
+    ["dotnet run -c Release", "dotnet publish --configuration Release", true],
+    ["cargo run", "cargo build --release", false],
+    ["npm run dev", "npm run build", false],
+    ["docker compose up", "docker compose build", false],
+  ] as const) {
+    expect(buildNeedsStop(serving, build), `${serving} / ${build}`).toBe(stop);
+  }
+});
+
+it("Hot Reload: dotnet run'ın karşılığı, seçenekleriyle", () => {
+  expect(hotReloadOf("dotnet run")).toBe("dotnet watch");
+  expect(hotReloadOf("dotnet run --launch-profile https")).toBe(
+    "dotnet watch run --launch-profile https",
+  );
+  for (const command of ["dotnet watch", "npm run dev", "cd api && dotnet run", null]) {
+    expect(hotReloadOf(command), String(command)).toBe(null);
+  }
+  expect(["dotnet watch", "dotnet watch run", "dotnet run", null].map(isHotReload)).toEqual([
+    ...[true, true, false, false],
+  ]);
 });
 
 describe("komutun işi", () => {

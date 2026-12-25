@@ -308,7 +308,7 @@ describe("kapatan", () => {
     // Sayfanın altında açık duran "Tüm sessionlar": düğmesi kapatmıyor, gösteriyor.
     await act(async () => setUi({ column: "sessions", page: "ports" }));
     await act(async () => toggleColumn("sessions"));
-    expect([ui().column, ui().page]).toEqual(["sessions", null]);
+    expect([ui().column, ui().page]).toEqual(["sessions", "session"]);
     await act(async () => toggleColumn("sessions"));
     expect(ui().column).toBe("tabs");
   });

@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   asked: [] as { path: string; deep: boolean }[],
   /** Okumayı bekleten söz. */
   hold: Promise.resolve(),
+  kill: async (_pid: number, _port: number) => {},
 }));
 
 vi.mock("../lib/ipc", () => ({
@@ -22,6 +23,7 @@ vi.mock("../lib/ipc", () => ({
         await h.hold;
         return ports;
       },
+      portKill: (pid: number, port: number) => h.kill(pid, port),
       historyQuery: async () => ({ entries: h.history, total: 0, grandTotal: 0 }),
       projectsScan: async (folders: { path: string; deep: boolean }[]) => {
         h.asked = folders;
@@ -109,7 +111,7 @@ function port(number: number, tabId: string | null): OpenPort {
   return { port: number, pid: number, process: "node", tabId, ...rest };
 }
 
-const { run, stop, restart, refresh, findProjects, findBuilds } = usePorts.getState();
+const { run, build, stop, restart, kill, refresh, findProjects, findBuilds } = usePorts.getState();
 const waiting = () => usePorts.getState().waiting;
 const activeTab = () => useStore.getState().activeTab()?.tab.id;
 const project = { path: WEB, groupId: "is" };
@@ -401,6 +403,95 @@ describe("durdurmak", () => {
     expect(await stop("web")).toBe(true);
     expect(waiting()).toEqual({});
   });
+});
+
+/**
+ * İSTEK: "bir donet projesini çalıştırdığımda onu derleme yapamıyorum". Çalışan
+ * `.exe`nin üstüne Windows yazdırmıyor.
+ */
+describe("çalışırken derlemek", () => {
+  const serving = (command: string) => ({ ...project, serving: { tabId: "web", command } });
+  const old = () => port(5000, "web");
+
+  async function running(command: string) {
+    const web = terminal("web");
+    begin("web", command);
+    h.ports = [old()];
+    await refresh();
+    return web;
+  }
+  const written = (web: ReturnType<typeof terminal>) => web.insertCommand.mock.calls.map(([c]) => c);
+
+  it("duruyor, derleniyor, aynı komutla yeniden başlıyor; satır yerinde", async () => {
+    const web = await running("dotnet run --no-restore");
+    expect(build(serving("dotnet run --no-restore"), "dotnet build")).toBe("web");
+    h.ports = [];
+    await vi.advanceTimersByTimeAsync(0);
+    expect(written(web)).toEqual(["dotnet build"]);
+    expect(waiting()).toEqual({ web: { kind: "building", path: null, ports: [old()] } });
+    end("web");
+    expect(written(web)).toEqual(["dotnet build", "dotnet run --no-restore"]);
+    expect(usePorts.getState().built[WEB].ok).toBe(true);
+    expect(waiting().web.kind).toBe("restarting");
+    h.ports = [port(5000, "web")];
+    await refresh();
+    expect(waiting()).toEqual({});
+  });
+
+  it("derleme bozulursa başlamıyor, söyleniyor; çıktısı ayrıntıda", async () => {
+    const web = await running("dotnet run");
+    build(serving("dotnet run"), "dotnet build");
+    h.ports = [];
+    await vi.advanceTimersByTimeAsync(0);
+    web.exitCode = 1;
+    end("web");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(written(web)).toEqual(["dotnet build"]);
+    expect(waiting()).toEqual({});
+    expect(usePorts.getState()).toMatchObject({
+      built: { [WEB]: { ok: false } },
+      launched: { [WEB]: "web" },
+    });
+    expect(useStore.getState().ui.toast?.text).toContain("Derleme başarısız");
+  });
+
+  it("dotnet watch durdurulmuyor: kendi yeniden derleme tuşu", async () => {
+    const web = await running("dotnet watch");
+    web.onInterrupt = () => {};
+    expect(build(serving("dotnet watch"), "dotnet build")).toBe("web");
+    expect(web.sendKeys).toHaveBeenCalledExactlyOnceWith("\u0012");
+    expect(web.insertCommand).not.toHaveBeenCalled();
+  });
+
+  it("çıktısı ayrı olan derleme sunucuya dokunmuyor, başka sekmede", async () => {
+    const web = await running("dotnet run");
+    for (const [start, command] of [
+      ["dotnet run", "dotnet publish -c Release"],
+      ["npm start", "npm run build"],
+    ]) {
+      expect(build(serving(start), command), command).not.toBe("web");
+    }
+    expect(web.sendKeys).not.toHaveBeenCalled();
+  });
+});
+
+it("başka bir komutla yeniden başlatmak: Hot Reload'a geçiş", async () => {
+  const web = terminal("web");
+  begin("web", "dotnet run");
+  expect(await restart("web", "dotnet watch run")).toBe(true);
+  expect(web.insertCommand).toHaveBeenCalledExactlyOnceWith("dotnet watch run", true);
+});
+
+it("portu kapatmak listeyi tazeliyor; olmazsa söyleniyor", async () => {
+  const open = port(5432, null);
+  h.ports = [open];
+  await refresh();
+  h.kill = async () => void (h.ports = []);
+  expect(await kill(open)).toBe(true);
+  expect(usePorts.getState().ports).toEqual([]);
+  h.kill = async () => Promise.reject(new Error("erişim engellendi"));
+  expect(await kill(open)).toBe(false);
+  expect(useStore.getState().ui.toast?.text).toContain("5432 portu kapatılamadı");
 });
 
 it("projeler gruplarıyla geliyor", async () => {

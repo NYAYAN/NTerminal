@@ -1022,3 +1022,117 @@ fn duzen_saklaniyor_ve_bozuk_dosya_yedekleniyor() {
     assert_eq!(load_meta(&paths), None);
     assert_eq!(std::fs::read_to_string(d.0.join("agent-sessions.json.bozuk")).unwrap(), "{ yarim");
 }
+
+// ------------------------------------------------------------ son mesajlar
+
+fn son(dir: &Dir, tool: Tool, id: &str) -> Vec<(Author, String)> {
+    let item = SessionRef { tool, id: id.into() };
+    messages(&dir.roots(), &item).unwrap().into_iter().map(|m| (m.author, m.text)).collect()
+}
+
+fn siz(text: &str) -> (Author, String) {
+    (Author::User, text.into())
+}
+
+fn arac(text: &str) -> (Author, String) {
+    (Author::Agent, text.into())
+}
+
+#[test]
+fn claude_son_mesajlari_yalnizca_konusma() {
+    let dir = Dir::new("mesaj-claude");
+    let satir = |kind: &str, content: Value| {
+        json!({"type": kind, "cwd": "/w/app", "isSidechain": false,
+               "timestamp": "2026-11-02T10:00:00Z", "message": {"content": content}})
+    };
+    let mut meta = satir("user", json!("aracın notu"));
+    meta["isMeta"] = json!(true);
+    let mut yan = satir("assistant", json!([{"type": "text", "text": "alt ajan"}]));
+    yan["isSidechain"] = json!(true);
+    claude_file(&dir, A, &[
+        satir("user", json!("Merhaba\nikinci satır")),
+        meta,
+        yan,
+        satir("assistant", json!([{"type": "thinking", "thinking": "gizli"}])),
+        satir("assistant", json!([{"type": "text", "text": "Bakıyorum"}, {"type": "tool_use", "input": {}}])),
+        satir("user", json!([{"type": "tool_result", "content": "çıktı"}])),
+        satir("user", json!([{"type": "text", "text": "<system-reminder>x</system-reminder>"}, {"type": "text", "text": "Devam"}])),
+        satir("user", json!("<command-name>/review</command-name><command-args>12</command-args>")),
+        satir("assistant", json!([{"type": "text", "text": "ş".repeat(5000)}])),
+    ]);
+    let uzun = format!("{}…", "ş".repeat(MESSAGE_MAX));
+    assert_eq!(son(&dir, Tool::Claude, A), [
+        siz("Merhaba\nikinci satır"), arac("Bakıyorum"), siz("Devam"), siz("/review 12"), arac(&uzun),
+    ]);
+}
+
+#[test]
+fn son_mesajlar_buyuk_ciktilarin_ardinda_da_bulunuyor() {
+    let dir = Dir::new("mesaj-uzun");
+    let satir = |n: usize| {
+        json!({"type": "user", "cwd": "/w/app", "timestamp": "2026-11-02T10:00:00Z",
+               "message": {"content": format!("istem {n}")}})
+    };
+    let cikti = json!({"type": "user", "timestamp": "2026-11-02T10:00:00Z",
+                       "message": {"content": [{"type": "tool_result", "content": "x".repeat(1_500_000)}]}});
+    let mut rows: Vec<Value> = (0..30).map(satir).collect();
+    rows.push(cikti);
+    claude_file(&dir, A, &rows);
+    let list = son(&dir, Tool::Claude, A);
+    assert_eq!(list.len(), MESSAGES);
+    assert_eq!((&list[0], &list[MESSAGES - 1]), (&siz("istem 10"), &siz("istem 29")));
+}
+
+#[test]
+fn codex_mesajlari_iki_kez_yazilmiyor() {
+    let olay = |payload: Value| json!({"type": "event_msg", "payload": payload});
+    let model = |role: &str, text: &str| {
+        json!({"type": "response_item", "payload": {"type": "message", "role": role, "content": [{"type": "input_text", "text": text}]}})
+    };
+    let ikisi = [
+        model("user", "<environment_context>x"),
+        model("user", "Düzelt"),
+        olay(json!({"type": "user_message", "message": "Düzelt"})),
+        olay(json!({"type": "agent_message", "message": "Düzeldi"})),
+        model("assistant", "Düzeldi"),
+    ];
+    let bekle = [siz("Düzelt"), arac("Düzeldi")];
+    let oku = |rows: &[Value]| -> Vec<_> {
+        codex_messages(rows).into_iter().map(|m| (m.author, m.text)).collect()
+    };
+    assert_eq!(oku(&ikisi), bekle);
+    let mut saatli = ikisi[2].clone();
+    saatli["timestamp"] = json!("2026-10-11T08:12:33.123Z");
+    assert_eq!(codex_messages(&[saatli])[0].at, Some(1_791_706_353_123));
+    assert_eq!(oku(&[ikisi[0].clone(), ikisi[1].clone(), ikisi[4].clone()]), bekle);
+    let oge = |kind: &str, text: &str| {
+        olay(json!({"type": "item_completed", "item": {"type": kind, "content": [{"type": "text", "text": text}]}}))
+    };
+    assert_eq!(oku(&[oge("UserMessage", "Düzelt"), oge("AgentMessage", "Düzeldi")]), bekle);
+}
+
+#[test]
+fn gemini_ve_qwen_mesajlari_dusuncesiz() {
+    let oku = |list: Vec<Message>| -> Vec<_> { list.into_iter().map(|m| (m.author, m.text)).collect() };
+    let gemini = [
+        json!({"id": "1", "type": "user", "content": [{"text": "Selam"}]}),
+        json!({"id": "2", "type": "gemini", "content": "Yarım"}),
+        json!({"id": "2", "type": "gemini", "content": "Yarım değil"}),
+        json!({"$set": {"summary": "x"}}),
+    ];
+    assert_eq!(oku(gemini_messages(&gemini)), [siz("Selam"), arac("Yarım değil")]);
+    let qwen = [
+        json!({"type": "user", "message": {"parts": [{"text": "Selam"}]}}),
+        json!({"type": "user", "subtype": "notification", "message": {"parts": [{"text": "bildirim"}]}}),
+        json!({"type": "assistant", "message": {"parts": [{"text": "gizli", "thought": true}, {"text": "Buyurun"}]}}),
+    ];
+    assert_eq!(oku(qwen_messages(&qwen)), [siz("Selam"), arac("Buyurun")]);
+}
+
+#[test]
+fn bilinmeyen_oturumun_mesajlari_yok() {
+    let dir = Dir::new("mesaj-yok");
+    for tool in [Tool::Claude, Tool::Grok] {
+        assert_eq!(messages(&dir.roots(), &SessionRef { tool, id: A.into() }), None);
+    }
+}

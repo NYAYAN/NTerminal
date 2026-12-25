@@ -269,8 +269,10 @@ export interface UiState {
    *
    * `column`dan ayrı: sayfa bir katman, altındaki sütun değişmiyor. Değişseydi
    * terminalin genişliği de değişir, kabuk ekranı yeniden çizerdi.
+   *
+   * `session`: "Tüm sessionlar"ın sağındaki ayrıntı; yalnızca o sütun açıkken.
    */
-  page: "ports" | null;
+  page: "ports" | "session" | null;
   historyOpen: boolean;
   historyScope: HistoryScope;
   panelMode: SidePanelMode;
@@ -717,6 +719,8 @@ interface Store {
   toggleColumn: (column: "sessions") => void;
   /** Tam sayfayı açar; açıksa terminale döner. */
   togglePage: (page: "ports") => void;
+  /** Sayfadan bir öncekine döner: session ayrıntısından sekmelere. */
+  closePage: () => void;
   /** Onay penceresini açar; kullanıcı karar verene kadar bekler. */
   askConfirm: (request: Omit<ConfirmRequest, "id">) => Promise<boolean>;
   loadSuggestHistory: () => Promise<void>;
@@ -2397,18 +2401,29 @@ export const useStore = create<Store>((set, get) => ({
 
   toggleColumn(column) {
     // Sayfa sütunu örtüyor olabilir: arkada açık duran panel "kapat" değil, "göster".
-    const shown = get().ui.page === null && get().ui.column === column;
+    const shown = get().ui.page !== "ports" && get().ui.column === column;
     get().setUi({ column: shown ? "tabs" : column });
   },
 
   togglePage(page) {
-    get().setUi({ page: get().ui.page === page ? null : page });
+    if (get().ui.page === page) get().closePage();
+    else get().setUi({ page });
+  },
+
+  closePage() {
+    const { page, column } = get().ui;
+    if (page === "session") get().setUi({ column: "tabs" });
+    // Yanında liste duran terminal hangi session'ın sanılırdı: ayrıntıya dönüyor.
+    else get().setUi({ page: column === "sessions" ? "session" : null });
   },
 
   setUi(patch) {
     const ui = { ...get().ui, ...patch };
     // Sayfanın altında kalacak bir şey açıldı: kullanıcı onu görmek istiyor.
-    if (!("page" in patch) && UNDER_PAGE.some((key) => patch[key])) ui.page = null;
+    if (!("page" in patch) && UNDER_PAGE.some((key) => patch[key])) {
+      ui.page = patch.column === "sessions" ? "session" : null;
+    }
+    if (ui.page === "session" && ui.column !== "sessions") ui.page = null;
     set({ ui });
   },
 

@@ -60,6 +60,11 @@ export function useBoardPick() {
     /** Seçilenlerin `scope`u ve sayısı; iki satırdaki aynı session bir sayılıyor. */
     scope: picked?.scope,
     count: new Set(picked?.rows.values()).size,
+    /** Seçili tek session'ın anahtarı; seçim yoksa, çoksa ya da klasörse null. */
+    session: (() => {
+      const keys = new Set(picked?.rows.values());
+      return picked?.scope !== "folders" && keys.size === 1 ? [...keys][0] : null;
+    })(),
     /** Satırla birlikte işlem görecekler: seçiliyse bütün seçim, değilse yalnızca o. */
     keysWith: (row: string, key: string): string[] =>
       picked && has(row) ? [...new Set(picked.rows.values())] : [key],

@@ -3221,6 +3221,261 @@ button.hit-head:hover {
   outline: none;
 }
 
+/* "Tüm sessionlar"ın sağı: terminalin hücresinde, onun üstünde. */
+.session-detail {
+  --line: var(--hairline, color-mix(in srgb, var(--border) 60%, transparent));
+  grid-area: main;
+  position: relative;
+  z-index: 40;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 24px 0;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.session-detail > * {
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 64rem;
+}
+
+.session-detail > header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.session-detail h2,
+.session-detail h3,
+.session-detail h4,
+.session-detail p {
+  margin: 0;
+}
+
+.session-detail h2 {
+  overflow: hidden;
+  font-size: 1.3846rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-detail > header > p {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--text-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-detail h3 {
+  margin-bottom: -8px;
+  font-size: 0.9615rem;
+  font-weight: 600;
+}
+
+/* Yalnızca mesajlar kayıyor: düğmeler hep yerinde. */
+.session-detail > .session-messages {
+  flex: 1;
+  min-height: 0;
+  padding: 0 12px 20px 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+  outline-offset: -2px;
+}
+
+/* Sohbet: kullanıcının yazdıkları sağda balonda, aracınkiler solda. */
+.turn {
+  display: grid;
+  gap: 2px 10px;
+  margin-top: 18px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.turn.agent {
+  grid-template-columns: 26px minmax(0, 1fr);
+  max-width: 92%;
+}
+
+.turn.agent > * {
+  grid-column: 2;
+}
+
+.turn.agent > .turn-mark {
+  grid-area: 1 / 1;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.turn.user {
+  justify-items: end;
+  margin-left: 20%;
+}
+
+.turn > header {
+  display: flex;
+  align-items: baseline;
+  align-self: center;
+  gap: 8px;
+}
+
+.turn.user > header {
+  flex-direction: row-reverse;
+}
+
+.turn h4 {
+  font-size: 0.9615rem;
+  font-weight: 600;
+}
+
+.turn time {
+  color: var(--text-dim);
+  font-size: 0.8846rem;
+}
+
+.turn-bubble {
+  padding: 8px 13px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  white-space: pre-wrap;
+}
+
+.md {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.md + .md {
+  margin-top: 6px;
+}
+
+.md > p,
+.md blockquote,
+.md li > div {
+  white-space: pre-wrap;
+}
+
+.md-heading,
+.md strong {
+  font-weight: 600;
+}
+
+.md ul {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.md li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+}
+
+.md li > span {
+  min-width: 0.8em;
+  color: var(--text-dim);
+}
+
+.md code,
+.md pre {
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  font-family: var(--mono-font);
+  font-size: 0.9231em;
+}
+
+.md code {
+  padding: 1px 5px;
+}
+
+.md pre {
+  margin: 0;
+  padding: 9px 12px;
+  overflow-x: auto;
+}
+
+.md blockquote {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+  color: var(--text-dim);
+}
+
+.md hr {
+  width: 100%;
+  margin: 2px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.md-table {
+  overflow-x: auto;
+}
+
+.md table {
+  border-collapse: collapse;
+}
+
+.md th,
+.md td {
+  padding: 4px 14px 4px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.md-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.md-link:hover {
+  text-decoration: underline;
+}
+
+.session-messages .session-note {
+  padding-top: 12px;
+  color: var(--text-dim);
+}
+
+.session-detail > .session-none {
+  max-width: none;
+  margin: auto;
+  padding-bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-dim);
+  text-align: center;
+}
+
 .page-bar {
   flex: none;
   display: flex;
@@ -3341,7 +3596,7 @@ button.hit-head:hover {
 }
 
 .ports-table .ports-tools {
-  width: 108px;
+  width: 156px;
 }
 
 .ports-list.narrow .ports-tools {
@@ -3646,6 +3901,14 @@ p.ports-empty {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.ports-hot {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--warn);
+  white-space: nowrap;
 }
 
 .ports-buttons:empty {
@@ -7579,6 +7842,30 @@ button.pop-group {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Sıkı menü. `:root` Premium'un satır boşluğunu da geçiyor. */
+:root .ctx-menu.compact {
+  min-width: 168px;
+  padding: 3px;
+}
+
+:root .ctx-menu.compact .ctx-item {
+  gap: 6px;
+  min-height: 0;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.8846rem;
+  line-height: 1.55;
+}
+
+/* İşaret sütunu boş: bu menülerde seçim satırı yok. */
+.ctx-menu.compact .ctx-mark {
+  display: none;
+}
+
+:root .ctx-menu.compact .ctx-sep {
+  margin: 3px 6px;
 }
 
 /* Bilgi satiri: `.ctx-item` ile ayni izgara, ama dugme degil.

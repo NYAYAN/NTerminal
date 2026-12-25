@@ -1,7 +1,7 @@
 import { t } from "../lib/i18n";
 import { api } from "../lib/ipc";
 import { isEnding, type PortItem } from "../lib/portItems";
-import type { ProjectRow } from "../lib/projects";
+import { hotReloadOf, isHotReload, type ProjectRow } from "../lib/projects";
 import { usePorts } from "../store/usePorts";
 import { sessions, useStore } from "../store/useStore";
 import type { OpenPort } from "../types";
@@ -45,44 +45,158 @@ export const openMcpSettings = () =>
 export const runCommand = (project: ProjectRow, command: string) =>
   void usePorts.getState().run({ path: project.path, groupId: project.group.id }, command);
 
-export const stopTab = (tabId: string) => void usePorts.getState().stop(tabId);
+/** Çalışırken de derliyor (bkz. `usePorts.build`). */
+export function buildProject({ path, group, serving }: ProjectRow, command: string) {
+  void usePorts.getState().build({ path, groupId: group.id, serving }, command);
+  if (serving && isHotReload(serving.command)) {
+    useStore.getState().toast(t("ports.rebuildAsked"), "info");
+  }
+}
+
+/** Ctrl+C'ye uymayan komutun portu, sorularak kapatılıyor. */
+export async function stopTab(tabId: string) {
+  const ports = (usePorts.getState().ports ?? []).filter((port) => port.tabId === tabId);
+  if (await usePorts.getState().stop(tabId)) return;
+  if (!usePorts.getState().waiting[tabId] && ports.length > 0) await killPorts(ports);
+}
+
+/**
+ * Portları açan süreçleri kapatır. Kaydedilmemiş işi olabilir ve komutunu biz
+ * başlatmadık: her zaman soruluyor.
+ */
+export async function killPorts(ports: OpenPort[]) {
+  // Aynı süreç birden çok port açabiliyor; bir kez kapatılıyor.
+  const processes = [...new Map(ports.map((port) => [port.pid, port])).values()];
+  const ok = await useStore.getState().askConfirm({
+    title: t("ports.killTitle"),
+    message: t("ports.killMessage", {
+      name: [...new Set(processes.map(({ process, pid }) => process || `PID ${pid}`))].join(", "),
+      ports: ports.map(({ port }) => `:${port}`).join(" "),
+    }),
+    confirmLabel: t("ports.stop"),
+    danger: true,
+  });
+  if (!ok) return;
+  for (const port of processes) await usePorts.getState().kill(port);
+}
+
+/**
+ * Satırın "Durdur"u: süren komut Ctrl+C ile, geri kalanı süreci kapatarak.
+ * İşletim sisteminin süreçlerinde, sahibi okunamayanlarda ve bizde yok.
+ */
+export function stopOf(item: PortItem): { run: () => void; disabled: boolean } | null {
+  const { tabId, ports, stoppable, state, project } = item;
+  if (state === "idle" && project?.building) {
+    const { tabId: at } = project.building;
+    return { run: () => void stopTab(at), disabled: false };
+  }
+  if (tabId && (stoppable || isEnding(item))) {
+    return { run: () => void stopTab(tabId), disabled: isEnding(item) };
+  }
+  if (ports.length > 0 && ports.every((port) => port.pid && !port.system && !port.own)) {
+    return { run: () => void killPorts(ports), disabled: false };
+  }
+  return tabId ? { run: () => void stopTab(tabId), disabled: true } : null;
+}
+
+/** Çalışanı Hot Reload'a geçiren ya da duranı onunla başlatan iş; yoksa `null`. */
+export function hotReloadAction(item: PortItem): { command: string; run: () => void } | null {
+  const { project, tabId, state, stoppable } = item;
+  if (!project) return null;
+  if (state === "idle") {
+    const command = project.starts.find(isHotReload);
+    return command ? { command, run: () => runCommand(project, command) } : null;
+  }
+  const command = project.serving && hotReloadOf(project.serving.command);
+  if (!command || !tabId || !stoppable || isEnding(item)) return null;
+  return { command, run: () => void usePorts.getState().restart(tabId, command) };
+}
+
 export const restartTab = (tabId: string) => void usePorts.getState().restart(tabId);
 
 // --------------------------------------------------------------- menüler
 
 /** Birden çok derleme komutu olan projede hangisi. */
 export const buildMenu = (project: ProjectRow): MenuEntry[] =>
-  withHeader(t("ports.build"), commandItems(project, project.builds));
+  project.builds.map((command) => ({
+    kind: "item",
+    label: command,
+    run: () => buildProject(project, command),
+  }));
 
+/**
+ * Satırın menüsü (İSTEK: "başlat derle gibi komutlar var, bunlar çok büyük
+ * compact olmalı"). Her iş TEK satır: en uygun komutu sağında yazıyor, geri
+ * kalan komutlar tek alt menüde.
+ */
 export function itemMenu(item: PortItem): MenuEntry[] {
   const { ports, tabId, project, folder, stoppable } = item;
-  const fixed = !stoppable || isEnding(item);
+  const stop = stopOf(item);
+  const actions = [
+      ...(project ? projectMenu(item, project) : []),
+      ...(tabId
+        ? [
+            entry(t("ports.restart"), () => restartTab(tabId), {
+              disabled: !stoppable || isEnding(item),
+            }),
+          ]
+        : []),
+      ...(stop ? [entry(t("ports.stop"), stop.run, { disabled: stop.disabled, danger: true })] : []),
+  ];
+  // Odak ilk satırda açılıyor: tek işi "Durdur" olan programda o adres.
   const sections: MenuEntry[][] = [
-    portsMenu(ports),
-    tabId
-      ? [
-          { kind: "item", label: t("ports.goToTab"), run: () => goToTab(tabId) },
-          {
-            kind: "item",
-            label: t("ports.restart"),
-            disabled: fixed,
-            run: () => restartTab(tabId),
-          },
-          {
-            kind: "item",
-            label: t("ports.stop"),
-            danger: true,
-            disabled: fixed,
-            run: () => stopTab(tabId),
-          },
-        ]
-      : [],
-    project ? commandsMenu(project) : [],
-    folder ? folderMenu(folder, item.group?.id) : [],
+    ...(project || tabId ? [actions, portsMenu(ports)] : [portsMenu(ports), actions]),
+    [
+      ...(tabId ? [entry(t("ports.goToTab"), () => goToTab(tabId))] : []),
+      ...(folder ? folderMenu(folder, item.group?.id) : []),
+    ],
   ];
   return sections
     .filter((entries) => entries.length > 0)
     .flatMap((entries, at): MenuEntry[] => (at === 0 ? entries : [{ kind: "separator" }, ...entries]));
+}
+
+const entry = (
+  label: string,
+  run: () => void,
+  rest: { hint?: string; disabled?: boolean; danger?: boolean } = {},
+): MenuEntry => ({ kind: "item", label, run, ...rest });
+
+function projectMenu(item: PortItem, project: ProjectRow): MenuEntry[] {
+  const { starts, builds, others } = project;
+  const start = item.state === "idle" ? starts[0] : undefined;
+  const hot = hotReloadAction(item);
+  const shown = [start, hot?.command, builds[0]];
+  const rest = [...starts, ...builds, ...others].filter((command) => !shown.includes(command));
+  return [
+    ...(start ? [entry(t("ports.start"), () => runCommand(project, start), { hint: start })] : []),
+    ...(hot && hot.command !== start
+      ? [entry(t("ports.hotReload"), hot.run, { hint: hot.command })]
+      : []),
+    ...(builds[0]
+      ? [
+          entry(t("ports.build"), () => buildProject(project, builds[0]), {
+            hint: builds[0],
+            disabled: isEnding(item) || !!project.building,
+          }),
+        ]
+      : []),
+    ...(rest.length > 0
+      ? ([
+          {
+            kind: "submenu",
+            label: t("ports.others"),
+            entries: rest.map((command) =>
+              entry(command, () =>
+                builds.includes(command)
+                  ? buildProject(project, command)
+                  : runCommand(project, command),
+              ),
+            ),
+          },
+        ] satisfies MenuEntry[])
+      : []),
+  ];
 }
 
 function portsMenu(ports: OpenPort[]): MenuEntry[] {
@@ -109,30 +223,7 @@ function portMenu(port: OpenPort): MenuEntry[] {
   ];
 }
 
-function commandsMenu(project: ProjectRow): MenuEntry[] {
-  const { starts, others } = project;
-  return [
-    ...withHeader(t("ports.start"), commandItems(project, starts)),
-    ...buildMenu(project),
-    ...(others.length > 0
-      ? ([
-          { kind: "submenu", label: t("ports.others"), entries: commandItems(project, others) },
-        ] satisfies MenuEntry[])
-      : []),
-  ];
-}
-
 const folderMenu = (folder: string, groupId?: string): MenuEntry[] => [
   { kind: "item", label: t("ports.openTab"), run: () => openTabIn(folder, groupId) },
   { kind: "item", label: t("common.revealFolder"), run: () => revealFolder(folder) },
 ];
-
-const commandItems = (project: ProjectRow, commands: string[]): MenuEntry[] =>
-  commands.map((command) => ({
-    kind: "item",
-    label: command,
-    run: () => runCommand(project, command),
-  }));
-
-const withHeader = (label: string, entries: MenuEntry[]): MenuEntry[] =>
-  entries.length > 0 ? [{ kind: "header", label }, ...entries] : [];

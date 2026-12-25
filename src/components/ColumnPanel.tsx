@@ -9,34 +9,39 @@ import { SidebarToggle } from "./SidebarToggle";
 
 /**
  * Sekme sütununun yerine açılan panelin çerçevesi: sütunu gizleyen düğme,
- * sekmelere dönen ok, üst şerit ve sürüklenen genişlik.
+ * sekmelere dönen ok, üst şerit ve sürüklenen genişlik. `beside` panelin
+ * sağında, terminalin yerinde.
  */
 export function ColumnPanel({
   label,
   bar,
+  beside,
   children,
   ...rest
-}: { label: string; bar: ReactNode } & HTMLAttributes<HTMLElement>) {
+}: { label: string; bar: ReactNode; beside?: ReactNode } & HTMLAttributes<HTMLElement>) {
   const t = useT();
   const width = useAgents((s) => s.meta.board.width);
   return (
-    <aside className="sidebar board" style={{ width }} aria-label={label} {...rest}>
-      <div className="board-bar">
-        <SidebarToggle />
-        <button
-          type="button"
-          className="icon-btn"
-          title={t("board.backToTabs")}
-          aria-label={t("board.backToTabs")}
-          onClick={() => useStore.getState().setUi({ column: "tabs" })}
-        >
-          <ArrowIcon dir="left" size={14} />
-        </button>
-        {bar}
-      </div>
-      {children}
-      <div className="sidebar-resize" onMouseDown={startResize} />
-    </aside>
+    <>
+      <aside className="sidebar board" style={{ width }} aria-label={label} {...rest}>
+        <div className="board-bar">
+          <SidebarToggle />
+          <button
+            type="button"
+            className="icon-btn"
+            title={t("board.backToTabs")}
+            aria-label={t("board.backToTabs")}
+            onClick={() => useStore.getState().setUi({ column: "tabs" })}
+          >
+            <ArrowIcon dir="left" size={14} />
+          </button>
+          {bar}
+        </div>
+        {children}
+        <div className="sidebar-resize" onMouseDown={startResize} />
+      </aside>
+      {beside}
+    </>
   );
 }
 

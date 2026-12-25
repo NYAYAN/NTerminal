@@ -257,7 +257,7 @@ src-tauri/
   src/mcp.rs                    MCP sunucusu: HTTP, token, izinler, dosya sınırı
   src/mcp_tools.json            MCP araçlarının adı, izni ve argüman şeması
   src/procs.rs                  ön plandaki süreçler: ad, komut satırı, klasör
-  src/ports.rs                  dinlenen TCP portları ve hangi sekmeden açıldıkları
+  src/ports.rs                  dinlenen TCP portları, hangi sekmeden açıldıkları; süreci kapatma
   src/projects.rs               klasörlerdeki projeler ve komutları (yalnızca dosyadan)
   shell-integration/            PowerShell / bash / cmd betikleri
 scripts/                        MSVC ortamı, dev, build, test sarmalayıcıları

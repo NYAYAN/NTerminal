@@ -204,6 +204,7 @@ export function RenameInput({
     <input
       ref={input}
       className="rename-input"
+      data-owns-escape=""
       placeholder={placeholder}
       aria-label={placeholder}
       value={draft}

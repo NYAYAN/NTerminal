@@ -8,7 +8,7 @@ import { api } from "../lib/ipc";
 import { useAgents } from "../store/useAgents";
 import { resolveConfirm, useStore } from "../store/useStore";
 import { dataTransfer, dragOverAt, withRect } from "../test/drag";
-import type { AgentSession, Group } from "../types";
+import type { AgentMessage, AgentSession, Group } from "../types";
 import { GroupRail } from "./GroupRail";
 import { SessionBoard } from "./SessionBoard";
 
@@ -151,21 +151,22 @@ describe("açmak ve kapatmak", () => {
   const column = () => useStore.getState().ui.column;
   const opened = () => act(() => useStore.getState().setUi({ column: "sessions" }));
 
-  it("raydaki simge yalnızca sekme listesi kapalıyken: açıkken yeri Sessions başlığı", () => {
+  it("raydaki simge sekme listesi açıkken de, kapalıyken de", () => {
     render(<GroupRail />);
     const icon = () => screen.queryByRole("button", { name: "Tüm sessionlar" });
-    expect(icon()).toBe(null);
     const { settings } = useStore.getState();
-    act(() =>
-      useStore.setState({
-        settings: { ...settings, appearance: { ...settings.appearance, sidebarCollapsed: true } },
-      }),
-    );
-    fireEvent.click(icon()!);
-    expect(column()).toBe("sessions");
-    expect(icon()!.getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(icon()!);
-    expect(column()).toBe("tabs");
+    for (const sidebarCollapsed of [false, true]) {
+      act(() =>
+        useStore.setState({
+          settings: { ...settings, appearance: { ...settings.appearance, sidebarCollapsed } },
+        }),
+      );
+      fireEvent.click(icon()!);
+      expect(column()).toBe("sessions");
+      expect(icon()!.getAttribute("aria-pressed")).toBe("true");
+      fireEvent.click(icon()!);
+      expect(column()).toBe("tabs");
+    }
   });
 
   it("gruba basmak sekmelere döndürüyor, etkin gruba basmak da", () => {
@@ -982,4 +983,117 @@ it("kenarından boyutlanıyor, sınırda duruyor ve hatırlanıyor", () => {
   fireEvent.mouseMove(window, { clientX: 2000 });
   fireEvent.mouseUp(window);
   expect(meta().board.width).toBe(480);
+});
+
+/**
+ * İSTEK: "Tüm sessionlar diyince sağ tarafta en son açık terminal kalıyor kafa
+ * karıştırıyor."
+ */
+describe("sağdaki ayrıntı", () => {
+  const ui = () => useStore.getState().ui;
+  const detail = () => screen.queryByRole("region", { name: "Session ayrıntısı" });
+  const read = vi.fn(async (): Promise<AgentMessage[] | null> => []);
+  const show = (list = LIST, patch: Partial<AgentMeta> = {}) => {
+    seed(list, patch);
+    vi.spyOn(api, "agentMessages").mockImplementation(read);
+    act(() => useStore.getState().toggleColumn("sessions"));
+    render(<SessionBoard />);
+  };
+  const pickRow = async (name: string) => {
+    await act(async () => fireEvent.click(row(recent()!, name)));
+  };
+
+  beforeEach(() => {
+    read.mockReset().mockResolvedValue([]);
+  });
+
+  it("panel açılınca terminalin yerinde; seçim yokken ne yapılacağını söylüyor", () => {
+    show();
+    expect(ui().page).toBe("session");
+    expect(within(detail()!).getByText("Ayrıntısını görmek için soldan bir session seçin")).toBeTruthy();
+    fireEvent.click(within(detail()!).getByRole("button", { name: "Terminale dön" }));
+    expect([ui().page, ui().column]).toEqual([null, "tabs"]);
+  });
+
+  it("seçilenin yeri, bilgileri ve son mesajları", async () => {
+    read.mockResolvedValue([
+      { author: "user", text: "Düzelt **şunu**", at: NOW },
+      { author: "agent", text: "Bakıyorum", at: null },
+      { author: "agent", text: "**Düzeldi**", at: null },
+    ]);
+    show(LIST, {
+      groups: {
+        "folder:/w/portal": [
+          { id: "g", name: "Hatalar", collapsed: false, folder: "/w/portal" },
+          { id: "k", name: "Giriş", collapsed: false, folder: "/w/portal", parent: "g" },
+        ],
+      },
+      members: { "claude:Giriş hatası": "k" },
+    } as Partial<AgentMeta>);
+    await pickRow("Giriş hatası");
+    const text = detail()!.textContent!;
+    expect(text).toContain("portal › Hatalar › Giriş");
+    expect(text).toContain("fix/login");
+    expect(text).toContain("Kapalı");
+    // Art arda gelenler tek başlık altında.
+    expect([...detail()!.querySelectorAll("h4")].map((el) => el.textContent)).toEqual(["Siz", "Claude"]);
+    expect(detail()!.querySelectorAll("time")).toHaveLength(1);
+    // Araçta biçim çiziliyor, kullanıcının yazdığı olduğu gibi.
+    expect(detail()!.querySelector(".md strong")?.textContent).toBe("Düzeldi");
+    expect(detail()!.querySelector(".turn-bubble")?.textContent).toBe("Düzelt **şunu**");
+    expect(read).toHaveBeenCalledWith({ tool: "claude", id: "Giriş hatası" });
+  });
+
+  it("bir saatten uzun aradan sonra başlık yenileniyor", async () => {
+    const agent = (text: string, age: number) =>
+      ({ author: "agent", text, at: NOW - age * MIN }) as const;
+    read.mockResolvedValue([agent("a", 200), agent("b", 190), agent("c", 5)]);
+    show();
+    await pickRow("Sürüm notu");
+    expect([...detail()!.querySelectorAll(".turn")].map((el) => el.querySelectorAll(".md").length)).toEqual([2, 1]);
+  });
+
+  it("okunamayan ve boş kayıt söyleniyor", async () => {
+    show();
+    await pickRow("Sürüm notu");
+    expect(detail()!.textContent).toContain("Gösterilecek mesaj yok");
+    read.mockResolvedValue(null);
+    await pickRow("Giriş hatası");
+    expect(detail()!.textContent).toContain("mesajları okunamıyor");
+  });
+
+  it("sürdürmek terminali gösteriyor, liste kalıyor; satıra basmak ayrıntıya dönüyor", async () => {
+    show();
+    await pickRow("Sürüm notu");
+    fireEvent.click(within(detail()!).getByRole("button", { name: "Terminalde sürdür" }));
+    expect(open).toHaveBeenCalledTimes(1);
+    act(() => useStore.getState().setActiveTab("app-1"));
+    expect(detail()).toBeNull();
+    expect(ui().column).toBe("sessions");
+    // Satırın terminal düğmesi: açılan sekmenin üstüne ayrıntı gelmiyor.
+    fireEvent.click(within(row(recent()!, "Sürüm notu")).getByRole("button", { name: "Yeni sekmede sürdür" }));
+    expect(detail()).toBeNull();
+    await pickRow("Sürüm notu");
+    expect(detail()).not.toBeNull();
+  });
+
+  it("ad ayrıntıdan da değişiyor", async () => {
+    show();
+    await pickRow("Sürüm notu");
+    fireEvent.click(within(detail()!).getByRole("button", { name: "Adı değiştir" }));
+    const input = within(detail()!).getByRole("textbox");
+    fireEvent.change(input, { target: { value: "Yayın" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(within(detail()!).getByRole("heading", { name: "Yayın" })).toBeTruthy();
+  });
+
+  it("Portlar sayfasından ayrıntıya dönülüyor, sekmelere geçince kapanıyor", () => {
+    show();
+    act(() => useStore.getState().togglePage("ports"));
+    expect(ui().page).toBe("ports");
+    act(() => useStore.getState().closePage());
+    expect(ui().page).toBe("session");
+    act(() => useStore.getState().setUi({ column: "tabs", page: ui().page }));
+    expect(ui().page).toBeNull();
+  });
 });

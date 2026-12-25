@@ -13,7 +13,7 @@ export type Part = (typeof PARTS)[number];
 
 /** Geçişteki bir sekme (`usePorts`). */
 export interface Waiting {
-  kind: "starting" | "stopping" | "restarting";
+  kind: "starting" | "stopping" | "restarting" | "building";
   /** Başlatılan proje; komut daha başlamadığı için satırı buradan tanınıyor. */
   path: string | null;
   /** Yeniden başlarken kapanan portlar: satır yerinden oynamasın. */
@@ -26,9 +26,9 @@ export type PortState = Waiting["kind"] | "running" | "outside" | "idle";
 /** Geçişte: ne yaptığı portunun yerinde yazıyor. */
 export const isMoving = ({ state }: PortItem) => state === "starting" || isEnding({ state });
 
-/** Durdurulurken ve yeniden başlarken ikinci bir istek yok. */
+/** Durdurulurken, derlenirken ve yeniden başlarken ikinci bir istek yok. */
 export const isEnding = ({ state }: Pick<PortItem, "state">) =>
-  state === "stopping" || state === "restarting";
+  state === "stopping" || state === "restarting" || state === "building";
 
 export interface PortItem {
   key: string;

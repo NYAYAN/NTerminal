@@ -64,6 +64,43 @@ export function commandRole(command: string | null): Role | null {
   return role;
 }
 
+/** Yayın ayarıyla mı: çıktısı ayrı klasöre gidiyor. */
+const isRelease = (command: string) => /\s(--release|(-c|--configuration)[ =]release)\b/i.test(command);
+
+/** Tek halkalı komutun aracı ve alt komutu; zincirde `null`. */
+function single(command: string): { tool: string; name: string } | null {
+  if (LINKS.test(command)) return null;
+  const { tool, names } = parse(command);
+  return { tool, name: names[0]?.toLowerCase() ?? "" };
+}
+
+/**
+ * Çalışan programın dosyası bu derlemenin çıktısı mı. Windows çalışan dosyanın
+ * üstüne yazdırmıyor: `dotnet run` açıkken `dotnet build` "being used by another
+ * process" diye düşüyor.
+ */
+export function buildNeedsStop(serving: string, build: string): boolean {
+  const { tool } = parse(serving.split(LINKS).pop() ?? "");
+  const { tool: builder } = parse(build.split(LINKS).pop() ?? "");
+  return (
+    tool === builder && (tool === "dotnet" || tool === "cargo") && isRelease(serving) === isRelease(build)
+  );
+}
+
+/** `dotnet watch`: kaydedilen değişikliği çalışan uygulamaya işliyor (Hot Reload). */
+export function isHotReload(command: string | null): boolean {
+  const at = single(command ?? "");
+  return at?.tool === "dotnet" && at.name === "watch";
+}
+
+/** `dotnet run`ın aynı seçeneklerle Hot Reload'lu hali; karşılığı yoksa `null`. */
+export function hotReloadOf(command: string | null): string | null {
+  const at = single(command ?? "");
+  if (at?.tool !== "dotnet" || at.name !== "run") return null;
+  // Seçeneksizi projenin listesindeki `dotnet watch`ın aynısı; iki kez yazmasın.
+  return command!.trim().replace(/(\s)run\b/i, "$1watch run").replace(/ run$/i, "");
+}
+
 /** Listede yazan kısa ad: `npm run dev` → `dev`, `cargo build --release` → `build`. */
 export function commandName(command: string): string {
   const { tool, names } = parse(command.split(LINKS).pop() ?? "");

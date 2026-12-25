@@ -203,7 +203,7 @@ export function PortsPage() {
             className="icon-btn"
             title={t("ports.back")}
             aria-label={t("ports.back")}
-            onClick={() => useStore.getState().setUi({ page: null })}
+            onClick={() => useStore.getState().closePage()}
           >
             <ArrowIcon dir="left" size={16} />
           </button>
@@ -273,7 +273,7 @@ export function PortsPage() {
           )}
         </div>
       </section>
-      {menu.state && <ContextMenu state={menu.state} onClose={menu.close} />}
+      {menu.state && <ContextMenu state={menu.state} onClose={menu.close} compact />}
     </>
   );
 }

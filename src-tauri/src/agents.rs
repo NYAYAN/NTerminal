@@ -549,6 +549,15 @@ fn head_rows(path: &Path, len: u64, enough: impl Fn(&[Value]) -> bool) -> Vec<Va
 
 /// Dosyanin sonu: `enough` saglanana kadar buyuyerek (64 KB -> 1 MB).
 fn tail_rows(path: &Path, len: u64, enough: impl Fn(&[Value]) -> bool) -> Vec<Value> {
+    tail_rows_to(path, len, TAIL_MAX, enough)
+}
+
+fn tail_rows_to(
+    path: &Path,
+    len: u64,
+    max: u64,
+    enough: impl Fn(&[Value]) -> bool,
+) -> Vec<Value> {
     let mut size = CHUNK;
     loop {
         let start = len.saturating_sub(size);
@@ -556,7 +565,7 @@ fn tail_rows(path: &Path, len: u64, enough: impl Fn(&[Value]) -> bool) -> Vec<Va
             return Vec::new();
         };
         let found = rows(&bytes, start > 0, false);
-        if start == 0 || size >= TAIL_MAX || enough(&found) {
+        if start == 0 || size >= max || enough(&found) {
             return found;
         }
         size *= 4;
@@ -817,6 +826,8 @@ fn message_texts(content: &Value) -> Vec<&str> {
         Value::Array(parts) => parts
             .iter()
             .filter(|p| !matches!(text(p, "type"), Some("tool_result" | "tool_use")))
+            // Gemini ve Qwen dusunceyi de `text` ile yaziyor.
+            .filter(|p| p.get("thought").and_then(Value::as_bool) != Some(true))
             .filter_map(|p| text(p, "text"))
             .collect(),
         _ => Vec::new(),
@@ -972,11 +983,12 @@ fn codex_prompt(head: &[Value]) -> Option<String> {
 /// istem degil. IDE'den gelen mesajda asil istem isaretin ARKASINDA
 /// (codex-rs/protocol `USER_MESSAGE_BEGIN`).
 fn codex_text(raw: &str) -> Option<String> {
+    clean_title(codex_body(raw)?)
+}
+
+fn codex_body(raw: &str) -> Option<&str> {
     let body = raw.rsplit("## My request for Codex:").next().unwrap_or(raw).trim();
-    if is_injected(body) || body.starts_with("# AGENTS.md instructions") {
-        return None;
-    }
-    clean_title(body)
+    (!is_injected(body) && !body.starts_with("# AGENTS.md instructions")).then_some(body)
 }
 
 // ------------------------------------------------------------- Gemini CLI
@@ -1567,6 +1579,185 @@ pub fn open_in_app(tool: Tool, id: &str) -> Result<()> {
     Ok(())
 }
 
+// --------------------------------------------------------- son mesajlar
+
+/// Gosterilen mesaj sayisi ve birinin en uzun hali (harf).
+const MESSAGES: usize = 20;
+const MESSAGE_MAX: usize = 4000;
+/// Arac ciktilari mesajlarin arasini megabaytlarca acabiliyor.
+const MESSAGE_TAIL_MAX: u64 = 16 * 1024 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Author {
+    User,
+    Agent,
+}
+
+/// Konusmanin gosterilen bir mesaji; arac cagrilari ve dusunceler yok.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Message {
+    pub author: Author,
+    pub text: String,
+    /// Yazildigi an (ms); kayitta yoksa `None`.
+    pub at: Option<i64>,
+}
+
+impl Message {
+    fn at(mut self, row: &Value) -> Self {
+        self.at = time_of(row);
+        self
+    }
+}
+
+/// Oturumun son mesajlari, eskiden yeniye.
+///
+/// `None`: kayit bulunamadi ya da arac (Grok) konusmayi bilmedigimiz bir
+/// bicimde tutuyor. Dosyanin yalnizca sonu okunuyor: kayitlar yuzlerce
+/// megabayt olabiliyor.
+pub fn messages(roots: &Roots, item: &SessionRef) -> Option<Vec<Message>> {
+    let of: fn(&[Value]) -> Vec<Message> = match item.tool {
+        Tool::Claude => claude_messages,
+        Tool::Codex => codex_messages,
+        Tool::Gemini => gemini_messages,
+        Tool::Qwen => qwen_messages,
+        Tool::Grok => return None,
+    };
+    // Ayni oturum iki dosyada olabiliyor: en son yazilan.
+    let path = find_files(roots, item.tool, &HashSet::from([item.id.as_str()]))
+        .into_iter()
+        .max_by_key(|(_, raw)| raw.updated_at)?
+        .0;
+    let mut list = if has_ext(&path, "json") {
+        of(read_json(&path)?.get("messages")?.as_array()?)
+    } else {
+        let len = stamp(&path)?.len;
+        of(&tail_rows_to(&path, len, MESSAGE_TAIL_MAX, |rows| of(rows).len() >= MESSAGES))
+    };
+    list.drain(..list.len().saturating_sub(MESSAGES));
+    Some(list)
+}
+
+fn message(author: Author, parts: &[&str]) -> Option<Message> {
+    let joined = parts.join("\n\n");
+    let mut chars = joined.trim().chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t'));
+    let mut text: String = chars.by_ref().take(MESSAGE_MAX).collect();
+    if chars.next().is_some() {
+        text.push('…');
+    }
+    (!text.is_empty()).then_some(Message { author, text, at: None })
+}
+
+/// Kullanicinin kendi yazdigi parcalar.
+fn typed(content: &Value) -> Vec<&str> {
+    message_texts(content).into_iter().filter(|part| !is_injected(part.trim())).collect()
+}
+
+fn claude_messages(rows: &[Value]) -> Vec<Message> {
+    let flag = |row: &Value, key: &str| row.get(key).and_then(Value::as_bool) == Some(true);
+    rows.iter()
+        .filter(|r| !["isSidechain", "isMeta", "isCompactSummary"].iter().any(|key| flag(r, key)))
+        .filter_map(|r| {
+            let content = r.get("message")?.get("content")?;
+            match text(r, "type")? {
+                "assistant" => message(Author::Agent, &message_texts(content)),
+                "user" => message(Author::User, &typed(content)).or_else(|| {
+                    let command = message_texts(content).into_iter().find_map(claude_command)?;
+                    message(Author::User, &[&command])
+                }),
+                _ => None,
+            }
+            .map(|m| m.at(r))
+        })
+        .collect()
+}
+
+/// Egik cizgi komutu, argumaniyla: `/review 12`.
+fn claude_command(part: &str) -> Option<String> {
+    let tag = |name: &str| part.split(&format!("<{name}>")).nth(1)?.split("</").next();
+    let args = tag("command-args").unwrap_or_default();
+    Some(format!("{} {args}", tag("command-name")?))
+}
+
+/// Ayni mesaj hem olay hem modele giden satir olarak yaziliyor; olay varsa o.
+fn codex_messages(rows: &[Value]) -> Vec<Message> {
+    let payloads = |kind: &'static str| {
+        rows.iter()
+            .filter(move |r| text(r, "type") == Some(kind))
+            .filter_map(|r| Some((r, r.get("payload")?)))
+    };
+    let user = |parts: Vec<&str>| {
+        message(Author::User, &parts.into_iter().filter_map(codex_body).collect::<Vec<_>>())
+    };
+    let events: Vec<Message> = payloads("event_msg")
+        .filter_map(|(r, p)| {
+            match text(p, "type")? {
+                "user_message" => user(vec![text(p, "message")?]),
+                "agent_message" => message(Author::Agent, &[text(p, "message")?]),
+                "item_completed" => {
+                    let item = p.get("item")?;
+                    let parts = message_texts(item.get("content")?);
+                    match text(item, "type")? {
+                        "UserMessage" => user(parts),
+                        "AgentMessage" => message(Author::Agent, &parts),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            }
+            .map(|m| m.at(r))
+        })
+        .collect();
+    if !events.is_empty() {
+        return events;
+    }
+    payloads("response_item")
+        .filter(|(_, p)| text(p, "type") == Some("message"))
+        .filter_map(|(r, p)| {
+            let parts = message_texts(p.get("content")?);
+            match text(p, "role")? {
+                "user" => user(parts),
+                "assistant" => message(Author::Agent, &parts),
+                _ => None,
+            }
+            .map(|m| m.at(r))
+        })
+        .collect()
+}
+
+/// Gemini yanit ilerledikce ayni `id`li satiri yeniden ekliyor; sonuncusu gecerli.
+fn gemini_messages(rows: &[Value]) -> Vec<Message> {
+    let last: HashMap<&str, usize> =
+        rows.iter().enumerate().filter_map(|(at, r)| Some((text(r, "id")?, at))).collect();
+    rows.iter()
+        .enumerate()
+        .filter(|(at, r)| text(r, "id").is_none_or(|id| last[id] == *at))
+        .filter_map(|(_, r)| {
+            match text(r, "type")? {
+                "user" => message(Author::User, &typed(r.get("content")?)),
+                "gemini" => message(Author::Agent, &message_texts(r.get("content")?)),
+                _ => None,
+            }
+            .map(|m| m.at(r))
+        })
+        .collect()
+}
+
+fn qwen_messages(rows: &[Value]) -> Vec<Message> {
+    rows.iter()
+        .filter(|r| r.get("subtype").is_none())
+        .filter_map(|r| {
+            let parts = r.get("message")?.get("parts")?;
+            match text(r, "type")? {
+                "user" => message(Author::User, &typed(parts)),
+                "assistant" => message(Author::Agent, &message_texts(parts)),
+                _ => None,
+            }
+            .map(|m| m.at(r))
+        })
+        .collect()
+}
+
 // --------------------------------------------------------------- silme
 
 /// Arayuzun gosterdigi bir oturum: yol degil, arac ve kimlik.
@@ -1613,6 +1804,25 @@ pub fn delete(
     found.into_iter().filter(|item| !left.contains_key(&key(item))).cloned().collect()
 }
 
+/// Verilen kimliklerin dosyalari, listeyi kuran okuyucularla.
+fn find_files(roots: &Roots, tool: Tool, ids: &HashSet<&str>) -> Vec<(PathBuf, Raw)> {
+    let dir = roots.sessions_dir(tool);
+    let (files, read): (_, fn(&Path) -> Option<Raw>) = match tool {
+        Tool::Claude => (claude_files(&dir), claude_read),
+        Tool::Codex => (codex_files(&roots.codex), codex_read),
+        Tool::Gemini => (entries(&dir).iter().flat_map(|p| gemini_files(p)).collect(), gemini_read),
+        Tool::Grok => (grok_files(&dir), grok_read),
+        Tool::Qwen => (qwen_files(&dir), qwen_read),
+    };
+    files
+        .into_iter()
+        .filter_map(|file| {
+            let raw = cached(&file, read).filter(|raw| ids.contains(raw.id.as_str()))?;
+            Some((file, raw))
+        })
+        .collect()
+}
+
 /// Oturumlarin diskteki kayitlari: konusma dosyasi ve yanindaki kendi klasoru
 /// (Claude alt ajanlarini ve arac ciktilarini `<kimlik>/` altinda tutuyor).
 /// Cope sigmayan klasor yerinde kaliyor (bkz. `fits_trash`): konusma geri
@@ -1629,18 +1839,7 @@ fn session_files(roots: &Roots, list: &[SessionRef]) -> HashMap<(Tool, String), 
         if ids.is_empty() {
             continue;
         }
-        let dir = roots.sessions_dir(tool);
-        let (files, read): (_, fn(&Path) -> Option<Raw>) = match tool {
-            Tool::Claude => (claude_files(&dir), claude_read),
-            Tool::Codex => (codex_files(&roots.codex), codex_read),
-            Tool::Gemini => (entries(&dir).iter().flat_map(|p| gemini_files(p)).collect(), gemini_read),
-            Tool::Grok => (grok_files(&dir), grok_read),
-            Tool::Qwen => (qwen_files(&dir), qwen_read),
-        };
-        for file in files {
-            let Some(raw) = cached(&file, read).filter(|raw| ids.contains(raw.id.as_str())) else {
-                continue;
-            };
+        for (file, raw) in find_files(roots, tool, &ids) {
             let own = file.parent().map(|dir| dir.join(&raw.id));
             let paths = out.entry((tool, raw.id)).or_default();
             match file.parent() {

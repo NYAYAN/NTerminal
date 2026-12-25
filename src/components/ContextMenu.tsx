@@ -47,7 +47,16 @@ const SUBMENU_OPEN_DELAY = 120;
 const EDGE_GAP = 6;
 
 /** Sağ tık menüsü. */
-export function ContextMenu({ state, onClose }: { state: ContextMenuState; onClose: () => void }) {
+export function ContextMenu({
+  state,
+  onClose,
+  compact = false,
+}: {
+  state: ContextMenuState;
+  onClose: () => void;
+  /** Sıkı satırlar: komut taşıyan menüler. */
+  compact?: boolean;
+}) {
   /*
    * Klavye: menü açılınca odak ilk satırda, kapanınca açıldığı yere dönüyor.
    *
@@ -91,7 +100,7 @@ export function ContextMenu({ state, onClose }: { state: ContextMenuState; onClo
   return (
     <>
       <div className="menu-backdrop" onMouseDown={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }} />
-      <MenuPanel entries={state.entries} pos={state} onClose={onClose} />
+      <MenuPanel entries={state.entries} pos={state} onClose={onClose} compact={compact} />
     </>
   );
 }
@@ -110,12 +119,14 @@ function MenuPanel({
   pos,
   onClose,
   onBack,
+  compact,
 }: {
   entries: MenuEntry[];
   pos: { x: number; y: number };
   onClose: () => void;
   /** Alt menüde sol ok: üst menüye dön (alt menüyü kapat, satırı odakla). */
   onBack?: () => void;
+  compact: boolean;
 }) {
   // Açık alt menünün girdi sırası ve konumu.
   const [open, setOpen] = useState<{ index: number; x: number; y: number; flip: boolean } | null>(
@@ -229,7 +240,7 @@ function MenuPanel({
   return (
     <>
       <div
-        className="ctx-menu"
+        className={compact ? "ctx-menu compact" : "ctx-menu"}
         role="menu"
         // Esc menünün: arkadaki pencereyi ya da sayfayı da kapatmasın.
         data-owns-escape=""
@@ -354,6 +365,7 @@ function MenuPanel({
           <MenuPanel
             entries={openEntry.entries}
             pos={{ x: open.x, y: open.y }}
+            compact={compact}
             onClose={onClose}
             onBack={() => {
               closeSub();

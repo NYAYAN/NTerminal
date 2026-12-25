@@ -97,7 +97,7 @@ export function App() {
 
   // Kokpit'te tam sayfa sütunu da örtüyor; öteki tasarımlarda gruplar yalnızca
   // orada, sayfa terminalin yerini alıyor.
-  const columnCovered = kokpit && page !== null;
+  const columnCovered = kokpit && page === "ports";
   const filesShown = treeOpen && page === null;
   const t = useT();
   const key = (action: string) => prettyCombo(settings.keybindings[action] ?? "");
@@ -411,7 +411,7 @@ export function App() {
         if (store.ui.filePaletteOpen) return store.setUi({ filePaletteOpen: false });
         if (store.ui.searchOpen) return store.setUi({ searchOpen: false });
         if (store.ui.settingsOpen) return store.setUi({ settingsOpen: false });
-        if (store.ui.page) return store.setUi({ page: null });
+        if (store.ui.page) return store.closePage();
         return;
       }
       if (anyOverlayOpen) return;
@@ -488,7 +488,7 @@ export function App() {
        * seçen tuşlar aşağıda: seçilen sekme sayfayı kendisi kapatıyor.
        */
       if (store.ui.page) {
-        if (matchCombo(event, keys.closeTab)) return run(() => store.setUi({ page: null }));
+        if (matchCombo(event, keys.closeTab)) return run(store.closePage);
         if (matchCombo(event, keys.findInTerminal)) return run(focusPageSearch);
         if (TERMINAL_KEYS.some((name) => matchCombo(event, keys[name] ?? ""))) return run(() => {});
       }

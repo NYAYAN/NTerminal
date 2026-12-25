@@ -583,7 +583,7 @@
   {
     "name": "run_project",
     "permission": "run",
-    "description": "Start, build, stop or restart a project from list_projects. Start and build run in a tab of the project and return at once; follow them with read_output and list_ports.",
+    "description": "Start, build, stop or restart a project from list_projects. Start and build run in a tab of the project and return at once; follow them with read_output and list_ports. Building a .NET or Rust project that is running stops it, builds it, and starts it again if the build succeeds.",
     "inputSchema": {
       "type": "object",
       "properties": {

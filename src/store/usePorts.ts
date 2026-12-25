@@ -4,7 +4,15 @@ import { sameDir } from "../lib/dirs";
 import { t } from "../lib/i18n";
 import { api } from "../lib/ipc";
 import type { Waiting } from "../lib/portItems";
-import { commandRole, projectFolders, withGroups, type FoundProject } from "../lib/projects";
+import {
+  buildNeedsStop,
+  commandRole,
+  isHotReload,
+  projectFolders,
+  withGroups,
+  type FoundProject,
+  type TabRun,
+} from "../lib/projects";
 import type { OpenPort } from "../types";
 import type { TerminalSession } from "../terminal/TerminalSession";
 import { launch, launchIn } from "./useAgents";
@@ -42,15 +50,29 @@ interface PortsState {
    * varsa onda, yoksa grupta yeni bir sekmede. Dönen değer sekme.
    */
   run: (project: { path: string; groupId: string }, command: string) => string | null;
+  /**
+   * Projeyi derler, çalışırken de (İSTEK: "bir donet projesini çalıştırdığımda
+   * onu derleme yapamıyorum"). Çıktısı açık olan program durduruluyor, derleme
+   * başarılıysa aynı komutla yeniden başlıyor; `dotnet watch` kendi yeniden
+   * derlemesini yapıyor. Dönen değer derlemenin sekmesi.
+   */
+  build: (
+    project: { path: string; groupId: string; serving: TabRun | null },
+    command: string,
+  ) => string | null;
   /** Sekmedeki komutu Ctrl+C ile durdurur; durduysa `true`. */
   stop: (tabId: string) => Promise<boolean>;
-  /** Durdurur ve aynı komutu aynı sekmede yeniden çalıştırır. */
-  restart: (tabId: string) => Promise<boolean>;
+  /** Durdurur ve aynı komutu (ya da `command`ı) aynı sekmede yeniden çalıştırır. */
+  restart: (tabId: string, command?: string) => Promise<boolean>;
+  /** Portu açan süreci kapatır; kapandıysa `true`. */
+  kill: (port: OpenPort) => Promise<boolean>;
 }
 
 /** `docker compose` kapsayıcıları kapatırken on saniye bekleyebiliyor. */
 const STOP_MS = 15_000;
 const POLL_MS = 200;
+/** `dotnet watch`ın "yeniden derle ve başlat" tuşu: Ctrl+R. */
+const WATCH_REBUILD = "\u0012";
 /** Portu bu sürede açılmayan komut "başlıyor" değil, "çalışıyor". */
 const OPEN_MS = 20_000;
 /** Son derlemenin arandığı en yeni kayıtlar. */
@@ -120,20 +142,25 @@ export const usePorts = create<PortsState>((set, get) => ({
     if (!tabId) return null;
     set({ launched: { ...get().launched, [path]: tabId } });
     if (role === "start") awaitPort(tabId, { kind: "starting", path, ports: [] });
-    if (role === "build") {
-      onceEnded(tabId, () => {
-        const code = terminals.get(tabId)?.snapshotBlocks().at(-1)?.exitCode;
-        if (typeof code !== "number") return;
-        set({ built: { ...get().built, [path]: { ok: code === 0, at: Date.now() } } });
-      });
+    if (role === "build") onceEnded(tabId, () => void recordBuild(tabId, path));
+    return tabId;
+  },
+
+  build(project, command) {
+    const { path, groupId, serving } = project;
+    if (!serving || !buildNeedsStop(serving.command, command)) {
+      return get().run({ path, groupId }, command);
     }
+    const { tabId } = serving;
+    if (isHotReload(serving.command)) terminals.get(tabId)?.sendKeys(WATCH_REBUILD);
+    else void rebuild(tabId, path, serving.command, command);
     return tabId;
   },
 
   stop: (tabId) => halt(tabId, { kind: "stopping", path: null, ports: [] }),
 
-  async restart(tabId) {
-    const command = tabById(tabId)?.lastCommand;
+  async restart(tabId, next) {
+    const command = next ?? tabById(tabId)?.lastCommand;
     const ports = (get().ports ?? []).filter((port) => port.tabId === tabId);
     const waiting: Waiting = { kind: "restarting", path: null, ports };
     if (!command || !(await halt(tabId, waiting))) return false;
@@ -141,7 +168,51 @@ export const usePorts = create<PortsState>((set, get) => ({
     if (ports.length > 0) awaitPort(tabId, waiting);
     return true;
   },
+
+  async kill({ pid, port }) {
+    const killed = await api.portKill(pid, port).then(
+      () => true,
+      () => false,
+    );
+    // Süren okuma kapanmadan önce başladı.
+    await reading;
+    await get().refresh();
+    if (!killed) useStore.getState().toast(t("ports.notKilled", { port }), "err");
+    return killed;
+  },
 }));
+
+/** Biten derlemenin sonucunu projeye yazar; başarılıysa `true`. */
+function recordBuild(tabId: string, path: string): boolean {
+  const code = terminals.get(tabId)?.snapshotBlocks().at(-1)?.exitCode;
+  if (typeof code !== "number") return false;
+  const { built } = usePorts.getState();
+  usePorts.setState({ built: { ...built, [path]: { ok: code === 0, at: Date.now() } } });
+  return code === 0;
+}
+
+/**
+ * Durdur, derle, başlat; hepsi sunucunun sekmesinde. Satır bu sürede yerinden
+ * oynamıyor. Derleme bozulursa sunucu kapalı kalıyor, hatası sekmede.
+ */
+async function rebuild(tabId: string, path: string, start: string, build: string) {
+  const { ports, launched } = usePorts.getState();
+  const held = (ports ?? []).filter((port) => port.tabId === tabId);
+  const waiting: Waiting = { kind: "building", path: null, ports: held };
+  if (!(await halt(tabId, waiting))) return;
+  usePorts.setState({ launched: { ...launched, [path]: tabId } });
+  setWaiting(tabId, waiting);
+  launchIn(tabId, build);
+  onceEnded(tabId, () => {
+    setWaiting(tabId, null);
+    if (!recordBuild(tabId, path)) {
+      if (tabById(tabId)) useStore.getState().toast(t("ports.rebuildFailed"), "err");
+      return void usePorts.getState().refresh();
+    }
+    launchIn(tabId, start);
+    awaitPort(tabId, { kind: "restarting", path: null, ports: held });
+  });
+}
 
 async function halt(tabId: string, waiting: Waiting): Promise<boolean> {
   const { waiting: now, refresh } = usePorts.getState();

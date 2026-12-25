@@ -173,9 +173,9 @@ describe("Kokpit: grup rayı", () => {
    * Üç panel düğmesi durum çubuğundakilerle aynı mantıkta: kapalıysa o kipte
    * açıyor, başka kip açıksa ona geçiyor, aynı kip açıksa kapatıyor.
    */
-  it("geçmiş, favoriler ve değişiklikler paneli açıp kapatıyor", () => {
+  it("favoriler ve değişiklikler paneli açıp kapatıyor; geçmişin yerinde Tüm sessionlar", () => {
     seed([group("g1", [tab("a")])]);
-    const { getByLabelText } = render(<GroupRail />);
+    const { getByLabelText, queryByLabelText } = render(<GroupRail />);
     const ui = () => useStore.getState().ui;
     const changes = getByLabelText("Değişiklikler");
 
@@ -184,18 +184,17 @@ describe("Kokpit: grup rayı", () => {
     expect(ui().panelMode).toBe("git");
     expect(changes.getAttribute("aria-pressed")).toBe("true");
 
-    const history = getByLabelText(/^Komut geçmişi/);
-    fireEvent.click(history);
-    expect(ui().historyOpen).toBe(true);
-    expect(ui().panelMode).toBe("history");
-    expect(changes.getAttribute("aria-pressed")).toBe("false");
-
-    fireEvent.click(history);
-    expect(ui().historyOpen).toBe(false);
-
-    fireEvent.click(getByLabelText(/^Favori komutlar/));
+    const favorites = getByLabelText(/^Favori komutlar/);
+    fireEvent.click(favorites);
     expect(ui().historyOpen).toBe(true);
     expect(ui().panelMode).toBe("favorites");
+    expect(changes.getAttribute("aria-pressed")).toBe("false");
+
+    fireEvent.click(favorites);
+    expect(ui().historyOpen).toBe(false);
+
+    expect(queryByLabelText(/^Komut geçmişi/)).toBe(null);
+    expect(getByLabelText("Tüm sessionlar")).not.toBe(null);
   });
 
   it("dişli Ayarlar'ı açıyor", () => {

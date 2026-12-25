@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { formatWhen } from "../lib/format";
 import { useT } from "../lib/i18n";
 import { isEnding, isMoving, type PortItem } from "../lib/portItems";
-import { commandName, type ProjectRow } from "../lib/projects";
+import { commandName, isHotReload, type ProjectRow } from "../lib/projects";
 import { usePorts } from "../store/usePorts";
 import { sessions, useStore } from "../store/useStore";
 import { outputTail } from "../terminal/outputTail";
@@ -11,6 +11,7 @@ import type { MenuEntry } from "./ContextMenu";
 import {
   ArrowIcon,
   BuildIcon,
+  FlameIcon,
   FolderIcon,
   GearIcon,
   OpenAppIcon,
@@ -21,14 +22,16 @@ import {
 } from "./Icons";
 import {
   buildMenu,
+  buildProject,
   goToTab,
+  hotReloadAction,
   openMcpSettings,
   openTabIn,
   openUrl,
   restartTab,
   revealFolder,
   runCommand,
-  stopTab,
+  stopOf,
   urlOf,
 } from "./portActions";
 import { CopyTool, Place, STATE_LABEL, Tool, uptime } from "./PortParts";
@@ -99,12 +102,14 @@ export function PortDetail({
 function Button({
   icon,
   label,
+  title,
   onClick,
   primary,
   disabled,
 }: {
   icon: ReactNode;
   label: string;
+  title?: string;
   onClick: (event: React.MouseEvent) => void;
   primary?: boolean;
   disabled?: boolean;
@@ -113,6 +118,7 @@ function Button({
     <button
       type="button"
       className={primary ? "primary" : "outline"}
+      title={title}
       disabled={disabled}
       onClick={onClick}
     >
@@ -126,8 +132,8 @@ function Actions({ item, onMenu }: { item: PortItem; onMenu: OnMenu }) {
   const t = useT();
   const { state, ports, tabId, project, folder, stoppable } = item;
   const start = state === "idle" ? project?.starts[0] : undefined;
-  // Derlemeyi durdurmak da "Durdur": o sekme projenin satırında yok.
-  const stopping = tabId ?? (state === "idle" ? project?.building?.tabId : undefined);
+  const stop = stopOf(item);
+  const hot = hotReloadAction(item);
   const fixed = tabId ? !stoppable || isEnding(item) : false;
   return (
     <>
@@ -148,13 +154,24 @@ function Actions({ item, onMenu }: { item: PortItem; onMenu: OnMenu }) {
           onClick={() => runCommand(project, start)}
         />
       )}
-      {project && state === "idle" && !project.building && project.builds.length > 0 && (
+      {hot && hot.command !== start && (
+        <Button
+          icon={<FlameIcon size={14} />}
+          label={t("ports.hotReload")}
+          title={t(state === "idle" ? "ports.hotStartTitle" : "ports.hotSwitchTitle", {
+            command: hot.command,
+          })}
+          onClick={hot.run}
+        />
+      )}
+      {project && !project.building && project.builds.length > 0 && (
         <Button
           icon={<BuildIcon size={14} />}
           label={t("ports.build")}
+          disabled={isMoving(item)}
           onClick={(e) =>
             project.builds.length === 1
-              ? runCommand(project, project.builds[0])
+              ? buildProject(project, project.builds[0])
               : onMenu(e, buildMenu(project))
           }
         />
@@ -167,12 +184,12 @@ function Actions({ item, onMenu }: { item: PortItem; onMenu: OnMenu }) {
           onClick={() => restartTab(tabId)}
         />
       )}
-      {stopping && (
+      {stop && (
         <Button
           icon={<StopIcon size={13} />}
           label={t("ports.stop")}
-          disabled={fixed}
-          onClick={() => stopTab(stopping)}
+          disabled={stop.disabled}
+          onClick={stop.run}
         />
       )}
       {state === "outside" && folder && (
@@ -197,6 +214,12 @@ function Facts({ item }: { item: PortItem }) {
       {command && state !== "outside" && (
         <Fact name={t("ports.colCommand")}>
           <Text mono>{command}</Text>
+          {state === "running" && isHotReload(command) && (
+            <span className="ports-hot" title={t("ports.hotOn")}>
+              <FlameIcon size={13} />
+              {t("ports.hotReload")}
+            </span>
+          )}
         </Fact>
       )}
       {folder && (
@@ -358,7 +381,11 @@ function Commands({ project }: { project: ProjectRow }) {
               <Tool
                 label={t("ports.runCommand", { command })}
                 icon={<PlayIcon size={13} />}
-                onClick={() => runCommand(project, command)}
+                onClick={() =>
+                  builds.includes(command)
+                    ? buildProject(project, command)
+                    : runCommand(project, command)
+                }
               />
             )}
           </li>

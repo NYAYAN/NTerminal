@@ -39,7 +39,7 @@ vi.mock("../lib/ipc", () => ({
 
 const { emptyMeta } = await import("../lib/agentMeta");
 const { setLanguage } = await import("../lib/i18n");
-const { sessions: terminals, useStore } = await import("../store/useStore");
+const { resolveConfirm, sessions: terminals, useStore } = await import("../store/useStore");
 const { useAgents } = await import("../store/useAgents");
 const { usePorts } = await import("../store/usePorts");
 const { GroupRail } = await import("./GroupRail");
@@ -113,8 +113,10 @@ async function terminal(id: string, patch: { urls?: string[]; since?: number; te
 async function page() {
   const actions = {
     run: vi.fn(() => "web"),
-    stop: vi.fn(async () => true),
+    build: vi.fn(() => "web"),
+    stop: vi.fn(async (_tabId: string) => true),
     restart: vi.fn(async () => true),
+    kill: vi.fn(async () => true),
   };
   usePorts.setState(actions);
   useStore.getState().setUi({ page: "ports" });
@@ -320,7 +322,7 @@ describe("satırlar", () => {
     fireEvent.click(button(detail()!, ":3"));
     expect(h.opened).toEqual(["http://localhost:3"]);
     fireEvent.contextMenu(row("Veeam"));
-    expect(menu()).toEqual(["1", "2", "3"]);
+    expect(menu()).toEqual(["1", "2", "3", "Durdur"]);
   });
 
   /** Yollar aynı ön ekle başlıyor; sütuna baştan sığanı hepsinde aynı yazıydı. */
@@ -364,13 +366,14 @@ describe("projeler", () => {
   it("tek derleme komutu doğrudan, birden çoğu menüden", async () => {
     h.ports = [];
     useStore.setState({ running: {} });
-    const { run } = await page();
+    const { build } = await page();
     fireEvent.click(button(row("Web"), "Derle: npm run build"));
-    expect(run).toHaveBeenLastCalledWith({ path: WEB, groupId: "is" }, "npm run build");
+    const at = { groupId: "is", serving: null };
+    expect(build).toHaveBeenLastCalledWith({ ...at, path: WEB }, "npm run build");
     fireEvent.click(button(row("Api"), "Derle"));
     expect(menu()).toEqual(["dotnet build", "dotnet publish"]);
     choose("dotnet publish");
-    expect(run).toHaveBeenLastCalledWith({ path: API, groupId: "is" }, "dotnet publish");
+    expect(build).toHaveBeenLastCalledWith({ ...at, path: API }, "dotnet publish");
   });
 
   it("çalışan komut durduruluyor ve yeniden başlatılıyor; geçişte ikisi de kapalı", async () => {
@@ -429,6 +432,82 @@ describe("projeler", () => {
     expect(within(row("Web")).queryByRole("button", { name: /^Başlat/ })).toBe(null);
   });
 
+  /** İSTEK: "bir donet projesini çalıştırdığımda onu derleme yapamıyorum". */
+  it("çalışan .NET projesi derleniyor ve Hot Reload'a geçiyor", async () => {
+    h.ports = [port(5000, { tabId: "api", folder: API })];
+    h.projects[1].commands = ["dotnet run", "dotnet watch", "dotnet build"];
+    useStore.setState({ running: { api: true } });
+    useStore.getState().updateTab("api", { lastCommand: "dotnet run --urls http://x" });
+    const { build, restart } = await page();
+    const serving = { tabId: "api", command: "dotnet run --urls http://x" };
+    for (const place of [() => row("Api"), () => detail()!]) {
+      build.mockClear();
+      fireEvent.click(button(place(), /^Derle/));
+      expect(build).toHaveBeenCalledExactlyOnceWith({ path: API, groupId: "is", serving }, "dotnet build");
+    }
+    fireEvent.click(button(detail()!, "Hot Reload"));
+    expect(restart).toHaveBeenCalledExactlyOnceWith("api", "dotnet watch run --urls http://x");
+
+    act(() => useStore.getState().updateTab("api", { lastCommand: "dotnet watch" }));
+    expect(within(detail()!).queryByRole("button", { name: "Hot Reload" })).toBe(null);
+    expect(within(detail()!).getByTitle(/kendiliğinden işleniyor/)).not.toBe(null);
+  });
+
+  /** İSTEK: "başlat derle gibi komutlar var, bunlar çok büyük compact olmalı". */
+  it("⋯ menüsü sıkı: her iş tek satır, komutu yanında; kalanı alt menüde", async () => {
+    h.ports = [];
+    h.projects[1].commands = ["dotnet run", "dotnet watch", "dotnet build", "dotnet publish"];
+    useStore.setState({ running: {} });
+    const { run } = await page();
+    fireEvent.click(button(row("Api"), "Diğer işlemler"));
+    expect(document.querySelector(".ctx-menu.compact")).not.toBe(null);
+    expect(menu()).toEqual([
+      ...["Başlat", "Hot Reload", "Derle", "Diğer komutlar"],
+      ...["Klasöründe sekme aç", "Klasörü aç"],
+    ]);
+    const hints = [...document.querySelectorAll(".ctx-hint")].map((el) => el.textContent);
+    expect(hints).toEqual(["dotnet run", "dotnet watch", "dotnet build"]);
+    choose("Hot Reload");
+    expect(run).toHaveBeenCalledExactlyOnceWith({ path: API, groupId: "is" }, "dotnet watch");
+  });
+
+  /** İSTEK: "çalışan portları durdurma da yapabiliyor olmamız gerekir". */
+  it("başka programın portu sorularak kapanıyor; sistemin ve bizimki kapanmıyor", async () => {
+    h.ports = [
+      ...[5432, 5433].map((n) => port(n, { process: "postgres", pid: 7 })),
+      port(445, { process: "System", system: true }),
+      port(8765, { own: true }),
+    ];
+    const { kill } = await page();
+    for (const ok of [false, true]) {
+      fireEvent.click(button(row("PostgreSQL"), "Durdur"));
+      const asked = useStore.getState().ui.confirm!;
+      expect(asked.message).toContain("postgres");
+      expect(asked.message).toContain(":5432 :5433");
+      expect(kill).not.toHaveBeenCalled();
+      await act(async () => resolveConfirm(asked.id, ok));
+    }
+    // Aynı süreç bir kez, portlarından biriyle.
+    expect(kill).toHaveBeenCalledExactlyOnceWith(h.ports[1]);
+    fireEvent.click(button(part("Sistem")!, "Sistem"));
+    for (const name of ["System", "MCP sunucusu"]) {
+      expect(within(row(name)).queryByRole("button", { name: "Durdur" }), name).toBe(null);
+    }
+  });
+
+  it("Ctrl+C'ye uymayan komutun ve arkada kalan sürecin portu da kapatılabiliyor", async () => {
+    const { stop, kill } = await page();
+    stop.mockResolvedValue(false);
+    await act(async () => void fireEvent.click(button(row("Web"), "Durdur")));
+    await act(async () => resolveConfirm(useStore.getState().ui.confirm!.id, true));
+    expect(kill).toHaveBeenCalledExactlyOnceWith(h.ports[0]);
+    // Komut bitmiş, portu açan süreç arkada yaşıyor.
+    act(() => useStore.setState({ running: {} }));
+    await act(async () => void fireEvent.click(button(row("Web"), "Durdur")));
+    await act(async () => resolveConfirm(useStore.getState().ui.confirm!.id, true));
+    expect([stop.mock.calls.length, kill.mock.calls.length]).toEqual([1, 2]);
+  });
+
   it("son derlemenin sonucu ve zamanı", async () => {
     h.ports = [];
     await page();
@@ -448,7 +527,7 @@ describe("projeler", () => {
     expect(api.closest("table")).toBe(part("Projeler"));
     expect(api.textContent).toContain(":1452");
     expect(api.textContent).toContain("N-Terminal dışında çalışıyor");
-    expect(within(api).queryByRole("button", { name: /Durdur|Başlat/ })).toBe(null);
+    expect(within(api).queryByRole("button", { name: /Başlat/ })).toBe(null);
     await act(async () => void fireEvent.click(button(api, "Adresi kopyala")));
     expect(writeText).toHaveBeenCalledExactlyOnceWith("http://localhost:1452");
     expect(within(api).queryByRole("button", { name: "Kopyalandı" })).not.toBe(null);

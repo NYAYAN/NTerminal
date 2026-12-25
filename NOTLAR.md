@@ -2283,6 +2283,13 @@ terminalin oturumu.
   sayılmıyor (`~/Work` bütün projeleri getirirdi), seçim kullanıcının. Kural en
   sonda: geniş bir seçim başka grubun projesini almıyor. `defaultCwd` değil, çünkü
   o yeni sekmenin klasörü.
+- **"Tüm sessionlar"ın sağı** (`SessionDetail.tsx`, `ui.page === "session"`).
+  İSTEK: "sağ tarafta en son açık terminal kalıyor, kafa karıştırıyor". Portlar
+  gibi terminalin üstünde bir katman: ölçüsü değişmiyor. Bir sekme etkinleşince
+  katman kapanıyor, liste kalıyor; satıra basmak geri getiriyor. Son mesajlar
+  kaydın yalnızca sonundan okunuyor (`agents::messages`, en çok 16 MB): kayıtlar
+  yüzlerce MB olabiliyor (ölçülen en büyüğü 320 MB). Grok'un konuşma biçimi
+  bilinmiyor, orada "okunamıyor" yazıyor.
 - **"Tüm sessionlar" paneli** (`SessionBoard.tsx`, kurallar `lib/sessionBoard.ts`).
   İSTEK: "claude-session-board uygulamamız var, içeriğini NTerminal'e taşımamız
   gerekiyor … genel sessionlara bakabildiğimiz bir buton … komut geçmişi butonu
@@ -2525,8 +2532,16 @@ Kullanımı `docs/ozellikler.md`de. Kod: `ports.rs`, `projects.rs`, `winproc.rs`
 - **Port hangi sekmenin.** Dinleyen sürecin ataları arasında sekmenin kabuğu
   (`winproc::levels`; macOS ve Linux'ta oturum numarası). Komut satırı arayüze
   gitmiyor, içinde parola olabilir; oradan yalnızca proje klasörü çıkarılıyor.
-- **Yabancı süreç durdurulmuyor.** Durdurmak sekmeye Ctrl+C göndermek, süreci
-  öldürmek değil.
+- **Yabancı süreç sorularak kapatılıyor** (İSTEK: "çalışan portları durdurma da
+  yapabiliyor olmamız gerekir"; önceki hâli yalnızca gösteriyordu). Sekmedeki komuta
+  hâlâ Ctrl+C gidiyor. `ports::kill` pid'in o portu HÂLÂ dinlediğine bakıp kapatıyor:
+  liste iki saniyelik, pid başka sürece geçmiş olabilir. Sistemin süreci ve N-Terminal
+  Rust'ta da reddediliyor. Windows'ta konsol sürecine dışarıdan nazik kapatma yok.
+- **Çalışırken derlemek** (İSTEK: "bir donet projesini çalıştırdığımda onu derleme
+  yapamıyorum"). `buildNeedsStop`: aynı aracın aynı ayarla (`-c Release`) çıktısı kilitli.
+  Durdur, derle, başlat sunucunun sekmesinde (`rebuild`), satır yerinden oynamıyor.
+  `dotnet watch` çalışırken durdurulmuyor, Ctrl+R gönderiliyor.
+- **Menü sıkı** (`ContextMenu` `compact`): iş başına bir satır, komutu yanında.
 - **İkinci Ctrl+C yalnızca soruya.** `ng.cmd` gibi toplu iş dosyası "Terminate batch
   job (Y/N)?" sorup bekliyor (Windows'ta ölçüldü). Körlemesine ikinci bir Ctrl+C
   `docker compose`da "zorla kapat" demek, o yüzden imlecin satırına bakılıyor; harfler
@@ -2915,8 +2930,10 @@ Bkz. §1.41.
 
 Bkz. §1.43.
 
-- **Komutunu bildirmeyen kabukta** (`cmd`) durdur ve yeniden başlat yok: komutun
-  çalıştığı bilinmiyor. Portu yine sekmesiyle görünüyor.
+- **Komutunu bildirmeyen kabukta** (`cmd`) yeniden başlat yok: komutun çalıştığı
+  bilinmiyor. Durdurmak da Ctrl+C ile değil, portu açan süreci kapatarak.
+- **Hot Reload yalnızca .NET'te.** Desteklenmeyen bir değişiklikte `dotnet watch`
+  sekmesinde yeniden başlatmayı soruyor; sayfa bu soruyu yanıtlamıyor.
 - **Maven ve Gradle projeleri taranmıyor**; `commandRole` komutlarını tanıyor.
 - **Bir grupta en çok 12 proje**, üç düzey derinlik (`projects.rs`).
 - **Uygulama yeniden açılınca** hiç gösterilmemiş sekmenin "Son çıktı"sı yok: kabuğu

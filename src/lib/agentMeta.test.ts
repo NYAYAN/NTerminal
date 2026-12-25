@@ -270,6 +270,40 @@ describe("diskten okunan belge", () => {
     expect(sanitizeMeta({ open: true }).open).toBe(true);
   });
 
+  /** İSTEK: "en üst grubu kapattığımızda alt gruplar açık kalıyor". */
+  it("adının başına boşluk konmuş gruplar gerçek alt gruba dönüyor", () => {
+    const g = (id: string, name: string, rest = {}) => ({ id, name, collapsed: false, ...rest });
+    const read = (list: object[], groupOrder: string[] = []) =>
+      sanitizeMeta({ groups: { app: list }, groupOrder }).groups.app.map((group) => [
+        group.id,
+        group.name,
+        group.parent ?? null,
+      ]);
+    const list = [
+      g("j", "JIRA"),
+      g("a", "   ŞA"),
+      g("b", "\u00a0\u00a0\u00a0OKUL"),
+      g("c", "      NPRTL"),
+      g("d", "Diğer"),
+      g("e", " Kendi", { parent: "a" }),
+    ];
+    const nested = [
+      ["j", "JIRA", null],
+      ["a", "ŞA", "j"],
+      ["b", "OKUL", "j"],
+      ["c", "NPRTL", "b"],
+      ["d", "Diğer", null],
+      ["e", "Kendi", "a"],
+    ];
+    expect(read(list)).toEqual(nested);
+    // Okunan belge yeniden okununca aynı.
+    const once = sanitizeMeta({ groups: { app: list } });
+    expect(sanitizeMeta(once)).toEqual(once);
+    // Üst, ekrandaki sıraya göre; başka klasörün grubu ve olmayan üst sayılmıyor.
+    expect(read([g("a", " A"), g("x", "X"), g("y", "Y")], ["y", "a", "x"])[0]).toEqual(["a", "A", "y"]);
+    expect(read([g("x", "X", { folder: "C:/1" }), g("a", " A", { folder: "C:/2" })])[1][2]).toBe(null);
+  });
+
   it("anlamsız yükseklik seçilmemiş sayılıyor", () => {
     for (const height of [0, -40, null]) expect(sanitizeMeta({ height }).height).toBe(null);
   });

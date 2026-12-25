@@ -915,6 +915,13 @@ export interface AgentScan {
 /** Oturumu gösteren çift; arka uca yol değil bu gidiyor. */
 export type SessionRef = Pick<AgentSession, "tool" | "id">;
 
+/** Konuşmanın bir mesajı; araç çağrıları ve düşünceler gelmiyor. */
+export interface AgentMessage {
+  author: "user" | "agent";
+  text: string;
+  at: number | null;
+}
+
 /** Bir sekmenin ön planında çalışan AI aracı. */
 export interface AgentRunning {
   tabId: string;

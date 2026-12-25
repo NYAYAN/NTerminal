@@ -65,6 +65,7 @@ import {
   StarIcon,
   TerminalIcon,
 } from "./Icons";
+import { NoSession, SessionDetail, SessionInfo, type SessionAction } from "./SessionDetail";
 import {
   copyCommand,
   copyLabel,
@@ -95,7 +96,7 @@ const NONE: AgentSession[] = [];
  * "klasörleri daralt aç 2 tane icon olmuş, tekilleştir, toggle olsun".
  *
  * Tek tık yalnızca SEÇİYOR (istek): listeyi gezerken yanlışlıkla sekme
- * açılmasın. Açan, satırdaki terminal düğmesi, çift tık ya da Enter.
+ * açılmasın. Seçilenin ayrıntısı terminalin yerinde (`SessionDetail`). Açan, satırdaki terminal düğmesi, çift tık ya da Enter.
  *
  * Sürükleme `useBoardDrag`da, çoklu seçim `useBoardPick`te. Sürüklenebilen her
  * şey sağ tık menüsünden de yapılıyor.
@@ -107,7 +108,9 @@ export function SessionBoard() {
   const runs = useAgents((s) => s.runs);
   const apps = useAgents((s) => s.apps);
   const refreshedAt = useAgents((s) => s.refreshedAt);
+  const detailShown = useStore((s) => s.ui.page === "session");
   const { changeMeta, open, openInApp, refresh, remove } = useAgents.getState();
+  const { setUi } = useStore.getState();
 
   const [query, setQuery] = useState("");
   const [recentCount, setRecentCount] = useState(RECENT_STEP);
@@ -476,25 +479,33 @@ export function SessionBoard() {
       />
     );
 
-  const row = (session: AgentSession, section: string, place: string | null) => {
-    const key = agentKey(session);
-    const rowId = `${section}/${key}`;
+  const labelOf = (session: AgentSession) =>
+    meta.names[agentKey(session)] ?? session.title ?? t("agents.untitled");
+
+  const stateOf = (session: AgentSession): string | null => {
+    if (session.activity) return t(session.activity === "busy" ? "board.busy" : "board.waiting");
+    if (here.has(agentKey(session))) return t("agents.openHere");
+    if (!session.open) return null;
     const tool = AGENT_TOOLS[session.tool].name;
-    const label = meta.names[key] ?? session.title ?? t("agents.untitled");
-    const at = lastRunAt(session, meta.links);
-    const state = session.activity
-      ? t(session.activity === "busy" ? "board.busy" : "board.waiting")
-      : here.has(key)
-        ? t("agents.openHere")
-        : session.open &&
-          t(session.open === "app" ? "agents.openThereApp" : "agents.openThere", { tool });
-    const renaming = editing === rowId;
-    const folder = boardKey(session);
+    return t(session.open === "app" ? "agents.openThereApp" : "agents.openThere", { tool });
+  };
+
+  const rename = (session: AgentSession, next: string | null) => {
+    setEditing(null);
+    // Değiştirilmeden onaylanan araç başlığı kullanıcının adı olmasın.
+    if (next !== null && next !== labelOf(session)) {
+      changeMeta((m) => renameSession(m, agentKey(session), next));
+    }
+  };
+
+  /** Satırın ve ayrıntının düğmeleri; `place` adın yazılacağı yer. */
+  const actionsOf = (session: AgentSession, resume: string, place: string): SessionAction[] => {
+    const tool = AGENT_TOOLS[session.tool].name;
     const [command] = copyCommands(session);
     // Kopyala ve kalem sekmelerin altındaki bölümdekilerle aynı (istek).
-    const actions = [
+    return [
       {
-        label: t(here.has(key) ? "agents.goToTab" : "agents.resume"),
+        label: here.has(agentKey(session)) ? t("agents.goToTab") : resume,
         icon: <TerminalIcon size={13} />,
         run: () => openSession(session),
       },
@@ -519,9 +530,49 @@ export function SessionBoard() {
       {
         label: t("agents.rename"),
         icon: <PencilIcon size={13} />,
-        run: () => setEditing(rowId),
+        run: () => setEditing(place),
       },
     ];
+  };
+
+  /** Terminalin yerindeki alan: seçili session ya da neyin seçileceği. */
+  const detail = () => {
+    const session = scan?.sessions.find((one) => agentKey(one) === pick.session);
+    if (!session) return <NoSession picked={pick.count} />;
+    const key = agentKey(session);
+    const place = `detail/${key}`;
+    // Alt grubun üstleri de; kaydı silinmiş gruptaki session gruplanmamış sayılıyor.
+    const nodes = groupTree(allGroups(meta));
+    const path: string[] = [];
+    let at: string | null = meta.members[key] ?? null;
+    while (at) {
+      const node = nodes.find(({ group }) => group.id === at);
+      if (node) path.unshift(node.group.name);
+      at = node?.parent ?? null;
+    }
+    return (
+      <SessionInfo
+        key={key}
+        session={session}
+        label={labelOf(session)}
+        place={[labels.get(boardKey(session)) ?? session.cwd, ...path].join(" › ")}
+        state={stateOf(session)}
+        lastRun={lastRunAt(session, meta.links)}
+        actions={actionsOf(session, t("board.resume"), place)}
+        renaming={editing === place}
+        onRename={(next) => rename(session, next)}
+      />
+    );
+  };
+
+  const row = (session: AgentSession, section: string, place: string | null) => {
+    const key = agentKey(session);
+    const rowId = `${section}/${key}`;
+    const label = labelOf(session);
+    const at = lastRunAt(session, meta.links);
+    const renaming = editing === rowId;
+    const folder = boardKey(session);
+    const actions = actionsOf(session, t("agents.resume"), rowId);
     return (
       <div
         key={rowId}
@@ -532,11 +583,15 @@ export function SessionBoard() {
         data-row={rowId}
         data-key={key}
         data-scope={folder}
-        title={renaming ? undefined : sessionTooltip(t, session, label, at, state)}
+        title={renaming ? undefined : sessionTooltip(t, session, label, at, stateOf(session))}
         // Ad yazarken sürükleme kapalı: metin seçmek satırı taşımasın.
         {...(!renaming &&
           dnd.source({ kind: "session", ids: pick.keysWith(rowId, key), folder }, label))}
-        onClick={pick.click}
+        onClick={(e) => {
+          pick.click(e);
+          // Düğmeler terminali açabiliyor; ayrıntı onun üstüne gelmesin.
+          if (!(e.target as Element).closest(".board-actions")) setUi({ page: "session" });
+        }}
         onDoubleClick={() => {
           if (!renaming) openSession(session);
         }}
@@ -547,6 +602,7 @@ export function SessionBoard() {
           e.preventDefault();
           pick.only(e.currentTarget);
           if (e.key === "Enter") openSession(session);
+          else setUi({ page: "session" });
         }}
         onContextMenu={(e) => {
           if (!pick.has(rowId)) pick.only(e.currentTarget);
@@ -558,11 +614,7 @@ export function SessionBoard() {
           <RenameInput
             initial={label}
             placeholder={t("agents.namePlaceholder")}
-            onDone={(next) => {
-              setEditing(null);
-              // Değiştirilmeden onaylanan araç başlığı kullanıcının adı olmasın.
-              if (next !== null && next !== label) changeMeta((m) => renameSession(m, key, next));
-            }}
+            onDone={(next) => rename(session, next)}
           />
         ) : (
           <>
@@ -777,7 +829,10 @@ export function SessionBoard() {
   return (
     <ColumnPanel
       label={t("board.title")}
+      beside={detailShown && <SessionDetail>{detail()}</SessionDetail>}
       data-multi={many ? "" : undefined}
+      // Esc önce çoklu seçimi bırakıyor, sonra paneli kapatıyor.
+      data-owns-escape={many ? "" : undefined}
       onKeyDown={(e) => {
         if (e.key !== "Escape" || !many) return;
         e.stopPropagation();
