@@ -2537,6 +2537,14 @@ Kullanımı `docs/ozellikler.md`de. Kod: `ports.rs`, `projects.rs`, `winproc.rs`
   hâlâ Ctrl+C gidiyor. `ports::kill` pid'in o portu HÂLÂ dinlediğine bakıp kapatıyor:
   liste iki saniyelik, pid başka sürece geçmiş olabilir. Sistemin süreci ve N-Terminal
   Rust'ta da reddediliyor. Windows'ta konsol sürecine dışarıdan nazik kapatma yok.
+- **Yetki yetmeyince Windows'un izniyle** (İSTEK: "port kapatmak istediğime program
+  yönetici olarak çalışıyor olabilir diyor"). PostgreSQL gibi programlar Windows hizmeti.
+  `winservice.rs` hizmeti süreçten ya da atasından buluyor (`postgres.exe` → `pg_ctl.exe`);
+  hizmet ÖLDÜRÜLMÜYOR, `sc.exe stop` ile durduruluyor. Hizmet olmayan yükseltilmiş
+  programa `taskkill`. N-Terminal'in kendisi yükseltilmiyor. Dosyası da okunamayan ve
+  hizmeti bulunmayan süreç yönetici olarak kapatılmıyor: ne olduğu belli değil.
+  İzin penceresi beklerken pid başka sürece geçmesin diye sürecin tutamacı açık
+  tutuluyor. Eski uyarı her hatada "yönetici olabilir" diyordu; artık sebebi yazıyor.
 - **Çalışırken derlemek** (İSTEK: "bir donet projesini çalıştırdığımda onu derleme
   yapamıyorum"). `buildNeedsStop`: aynı aracın aynı ayarla (`-c Release`) çıktısı kilitli.
   Durdur, derle, başlat sunucunun sekmesinde (`rebuild`), satır yerinden oynamıyor.
@@ -2570,6 +2578,7 @@ toplu iş sorusu, yeniden başlatma, derleme; sayfa açılıp kapanınca termina
 satır sayısı aynı kaldı. Başsız tarayıcıda, sahte arka uçla: 760, 1100 ve 1480 piksel, üç
 tasarım, iki tema, iki dil, 12 ve 14 piksel yazı.
 **Denenmedi:** macOS ve Linux; gerçek `docker compose`.
+Windows'un izin penceresini kullanıcı denedi, çalıştı; testler aynı yolu izinsiz koşuyor.
 
 ### 1.44 Kurulu sürümde Tauri'nin hızlı yolu kapalıydı
 

@@ -948,7 +948,12 @@ export interface OpenPort {
   own: boolean;
   /** İşletim sisteminin süreci. */
   system: boolean;
+  /** Süreci çalıştıran Windows hizmeti: anahtarı ve gösterilen adı. */
+  service?: { name: string; display: string };
 }
+
+/** Port kapatma isteğinin sonucu (`ports::Killed`). */
+export type Killed = "closed" | "needsAdmin" | "declined" | "dependents";
 
 /** Klasördeki dosyalardan tanınan proje. */
 export interface Project {

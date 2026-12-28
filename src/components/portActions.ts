@@ -60,24 +60,57 @@ export async function stopTab(tabId: string) {
   if (!usePorts.getState().waiting[tabId] && ports.length > 0) await killPorts(ports);
 }
 
+const listed = (ports: OpenPort[]) => ({
+  name: [...new Set(ports.map(({ process, pid }) => process || `PID ${pid}`))].join(", "),
+  ports: ports.map(({ port }) => `:${port}`).join(" "),
+});
+
 /**
  * Portları açan süreçleri kapatır. Kaydedilmemiş işi olabilir ve komutunu biz
  * başlatmadık: her zaman soruluyor.
+ *
+ * Windows hizmeti öldürülmüyor, durduruluyor ve Windows izin istiyor; izin
+ * penceresi "sc.exe" yazdığı için ne olacağı önce burada söyleniyor. Hizmet
+ * olmayan bir programa yetmediğimiz ancak deneyince belli oluyor.
  */
 export async function killPorts(ports: OpenPort[]) {
   // Aynı süreç birden çok port açabiliyor; bir kez kapatılıyor.
-  const processes = [...new Map(ports.map((port) => [port.pid, port])).values()];
-  const ok = await useStore.getState().askConfirm({
-    title: t("ports.killTitle"),
-    message: t("ports.killMessage", {
-      name: [...new Set(processes.map(({ process, pid }) => process || `PID ${pid}`))].join(", "),
-      ports: ports.map(({ port }) => `:${port}`).join(" "),
-    }),
-    confirmLabel: t("ports.stop"),
-    danger: true,
-  });
-  if (!ok) return;
-  for (const port of processes) await usePorts.getState().kill(port);
+  const once = (list: OpenPort[]) => [...new Map(list.map((port) => [port.pid, port])).values()];
+  const { askConfirm } = useStore.getState();
+  const { kill } = usePorts.getState();
+  const programs = ports.filter((port) => !port.service);
+  if (programs.length > 0) {
+    const ok = await askConfirm({
+      title: t("ports.killTitle"),
+      message: t("ports.killMessage", listed(programs)),
+      confirmLabel: t("ports.stop"),
+      danger: true,
+    });
+    if (!ok) return;
+  }
+  for (const port of once(programs)) {
+    if ((await kill(port)) !== "needsAdmin") continue;
+    const ok = await askConfirm({
+      title: t("ports.adminTitle"),
+      message: t("ports.adminMessage", listed(ports.filter(({ pid }) => pid === port.pid))),
+      confirmLabel: t("ports.adminConfirm"),
+      danger: true,
+    });
+    if (ok) await kill(port, true);
+  }
+  for (const port of once(ports.filter(({ service }) => service))) {
+    const ok = await askConfirm({
+      title: t("ports.serviceTitle"),
+      message: t("ports.serviceMessage", {
+        ...listed(ports.filter(({ pid }) => pid === port.pid)),
+        service: port.service!.display,
+      }),
+      detail: t("ports.serviceDetail"),
+      confirmLabel: t("ports.stop"),
+      danger: true,
+    });
+    if (ok) await kill(port, true);
+  }
 }
 
 /**

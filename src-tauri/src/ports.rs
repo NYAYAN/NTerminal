@@ -5,6 +5,7 @@
 //! arayuze GITMIYOR: icinde parola olabilir.
 
 use crate::projects;
+use crate::winservice::Service;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::IpAddr;
@@ -30,6 +31,9 @@ pub struct OpenPort {
     pub own: bool,
     /// Isletim sisteminin sureci.
     pub system: bool,
+    /// Sureci calistiran Windows hizmeti; durdurmak yonetici izni istiyor.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub service: Option<Service>,
 }
 
 /// Dinleyen bir soket.
@@ -49,6 +53,21 @@ struct About {
     cwd: Option<PathBuf>,
     tab_id: Option<String>,
     system: bool,
+    service: Option<Service>,
+}
+
+/// Kapatma isteginin sonucu.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub enum Killed {
+    Closed,
+    /// Yetkimiz yetmiyor; `kill_as_admin` gerekiyor.
+    NeedsAdmin,
+    /// Kullanici Windows'un iznini vermedi.
+    Declined,
+    /// Calisan baska hizmetler bu hizmete bagli; Windows durdurmuyor.
+    Dependents,
 }
 
 /// `shells`: sekme ve kabugunun pid'i.
@@ -77,6 +96,7 @@ pub fn list(shells: &[(String, u32)]) -> Vec<OpenPort> {
                 own: pid == std::process::id(),
                 // Sahibi okunamayan port baska bir kullanicinin, pratikte sistemin.
                 system: process.is_none_or(|p| p.system),
+                service: process.and_then(|p| p.service.clone()),
             }
         })
         .collect()
@@ -84,37 +104,116 @@ pub fn list(shells: &[(String, u32)]) -> Vec<OpenPort> {
 
 /// Kapanmasi beklenen sure; Unix'te bundan sonra SIGKILL.
 const CLOSE_WAIT: Duration = Duration::from_secs(3);
+/// Hizmet isini toparlayip kapaniyor; veritabani saniyeler alabiliyor.
+#[cfg(windows)]
+const SERVICE_WAIT: Duration = Duration::from_secs(30);
 
 /// `port`u dinleyen `pid`i kapatir.
 ///
 /// Liste iki saniyede bir okunuyor: aradaki surede pid baska bir surece
 /// gecmis olabilir. Bu yuzden kapatmadan hemen once port yeniden soruluyor.
-pub fn kill(pid: u32, port: u16) -> Result<(), String> {
-    let listens = || platform::listeners().iter().any(|l| l.pid == pid && l.port == port);
-    if pid == 0 || pid == std::process::id() || !listens() {
-        return Err(format!("{pid} artik {port} portunu dinlemiyor"));
-    }
-    let about = platform::describe(&BTreeSet::from([pid]), &[]);
-    if about.get(&pid).is_none_or(|p| p.system) {
-        return Err("isletim sisteminin sureci kapatilmaz".into());
+///
+/// Hizmetin sureci hic oldurulmuyor, N-Terminal yonetici olsa bile: veritabani
+/// yarida kesilirdi. Onu `kill_as_admin` duzgunce durduruyor.
+pub fn kill(pid: u32, port: u16) -> Result<Killed, String> {
+    let about = killable(pid, port)?;
+    if about.service.is_some() {
+        return Ok(Killed::NeedsAdmin);
     }
     for force in [false, true] {
-        platform::terminate(pid, force)?;
-        let end = Instant::now() + CLOSE_WAIT;
-        while Instant::now() < end {
-            if !listens() {
-                return Ok(());
+        match platform::terminate(pid, force) {
+            // Dosyasi da okunamayan surec korunuyor ya da baska bir hesabin:
+            // ne oldugu bilinmeden yonetici olarak oldurulmuyor.
+            Err(e) if cfg!(windows) && denied(&e) && !about.files.is_empty() => {
+                return Ok(Killed::NeedsAdmin);
             }
-            std::thread::sleep(Duration::from_millis(50));
+            other => other.map_err(|e| e.to_string())?,
+        }
+        if closes(pid, port, CLOSE_WAIT) {
+            return Ok(Killed::Closed);
         }
     }
     Err(format!("{port} portu kapanmadi"))
 }
 
+/// `kill`in yetmedigi yerde, Windows'un izin penceresiyle: hizmetse duzgunce
+/// durduruyor, degilse sureci kapatiyor.
+///
+/// `service` kullaniciya gosterilen hizmet; o arada degistiyse dokunulmuyor.
+/// `owner`: izin penceresinin ait oldugu pencere.
+#[cfg(windows)]
+pub fn kill_as_admin(
+    pid: u32,
+    port: u16,
+    service: Option<&str>,
+    owner: isize,
+) -> Result<Killed, String> {
+    use crate::{winproc, winservice};
+    const DEPENDENT_SERVICES_RUNNING: u32 = 1051;
+
+    // Tutamac acikken pid baska bir surece verilemiyor: izin penceresi
+    // dakikalarca bekleyebilir.
+    let _held = winproc::hold(pid);
+    let about = killable(pid, port)?;
+    if about.service.as_ref().map(|s| s.name.as_str()) != service {
+        return Err("surecin hizmeti degisti".into());
+    }
+    let (program, args, wait) = match service {
+        Some(name) if !name.contains('"') => ("sc.exe", format!("stop \"{name}\""), SERVICE_WAIT),
+        None if _held.is_some() && !about.files.is_empty() => {
+            ("taskkill.exe", format!("/F /PID {pid}"), CLOSE_WAIT)
+        }
+        _ => return Err("sureci taninmiyor".into()),
+    };
+    match winservice::run_as_admin(program, &args, owner).map_err(|e| e.to_string())? {
+        None => Ok(Killed::Declined),
+        Some(DEPENDENT_SERVICES_RUNNING) => Ok(Killed::Dependents),
+        Some(code) => {
+            // Durdurma istegi reddedildiyse uzun uzun beklemenin anlami yok.
+            let wait = if code == 0 { wait } else { Duration::ZERO };
+            closes(pid, port, wait)
+                .then_some(Killed::Closed)
+                .ok_or(format!("{port} portu kapanmadi ({program}: {code})"))
+        }
+    }
+}
+
+fn denied(error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::PermissionDenied
+}
+
+fn listens(pid: u32, port: u16) -> bool {
+    platform::listeners().iter().any(|l| l.pid == pid && l.port == port)
+}
+
+/// Portun sureci HALA o ve kapatilabilir (sistemin ya da bizim degil).
+fn killable(pid: u32, port: u16) -> Result<About, String> {
+    if pid == 0 || pid == std::process::id() || !listens(pid, port) {
+        return Err(format!("{pid} artik {port} portunu dinlemiyor"));
+    }
+    platform::describe(&BTreeSet::from([pid]), &[])
+        .remove(&pid)
+        .filter(|p| !p.system)
+        .ok_or_else(|| "isletim sisteminin sureci kapatilmaz".into())
+}
+
+fn closes(pid: u32, port: u16, wait: Duration) -> bool {
+    let end = Instant::now() + wait;
+    loop {
+        if !listens(pid, port) {
+            return true;
+        }
+        if Instant::now() >= end {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 #[cfg(windows)]
 mod platform {
     use super::{About, Listener};
-    use crate::winproc;
+    use crate::{winproc, winservice};
     use std::collections::{BTreeSet, HashMap};
     use std::ffi::c_void;
     use std::net::IpAddr;
@@ -192,6 +291,7 @@ mod platform {
             tabs.extend(below.chain([*shell]).map(|pid| (pid, tab)));
         }
         let windows = std::env::var_os("SystemRoot").map(PathBuf::from);
+        let services = winservice::running();
         procs
             .iter()
             .filter(|(pid, _, _)| pids.contains(pid))
@@ -205,14 +305,19 @@ mod platform {
                 };
                 let files = exe.into_iter().chain(args.into_iter().map(PathBuf::from)).collect();
                 let tab_id = tabs.get(pid).map(|tab| tab.to_string());
-                (*pid, About { name, files, cwd: None, tab_id, system })
+                // Ebeveyn pid'i yeniden verilmis olabiliyor: kullanicinin
+                // oturumundaki program hizmetin torunu sayilmiyor.
+                let service = (!system && !winservice::in_user_session(*pid))
+                    .then(|| winservice::service_of(*pid, &procs, &services))
+                    .flatten();
+                (*pid, About { name, files, cwd: None, tab_id, system, service })
             })
             .collect()
     }
 
     /// Konsol surecine disaridan nazik bir "kapan" gonderilemiyor; hep zorla.
-    pub fn terminate(pid: u32, _force: bool) -> Result<(), String> {
-        winproc::terminate(pid).map_err(|e| e.to_string())
+    pub fn terminate(pid: u32, _force: bool) -> std::io::Result<()> {
+        winproc::terminate(pid)
     }
 
     const SYSTEM: [&str; 6] = ["System", "svchost", "lsass", "services", "wininit", "spoolsv"];
@@ -292,18 +397,19 @@ mod platform {
                     cwd: procs::cwd(proc.pid),
                     tab_id: tab.map(|(id, _)| id.clone()),
                     system,
+                    service: None,
                 };
                 (proc.pid, about)
             })
             .collect()
     }
 
-    pub fn terminate(pid: u32, force: bool) -> Result<(), String> {
+    pub fn terminate(pid: u32, force: bool) -> std::io::Result<()> {
         let signal = if force { libc::SIGKILL } else { libc::SIGTERM };
         // SAFETY: `kill` bellege dokunmuyor.
         match unsafe { libc::kill(pid as libc::pid_t, signal) } {
             0 => Ok(()),
-            _ => Err(std::io::Error::last_os_error().to_string()),
+            _ => Err(std::io::Error::last_os_error()),
         }
     }
 }
@@ -423,7 +529,7 @@ mod tests {
         // Baska bir port soylenince dokunulmuyor.
         assert!(kill(child.id(), 1).is_err());
         assert!(child.try_wait().unwrap().is_none());
-        assert_eq!(kill(child.id(), port), Ok(()));
+        assert_eq!(kill(child.id(), port), Ok(Killed::Closed));
         assert!(!child.wait().unwrap().success());
         let _ = std::fs::remove_file(&file);
     }
@@ -441,6 +547,25 @@ mod tests {
     fn kendimiz_kapatilmiyor() {
         let own = TcpListener::bind("127.0.0.1:0").unwrap();
         assert!(kill(std::process::id(), own.local_addr().unwrap().port()).is_err());
+    }
+
+    /// Izin penceresi acilmadan reddedilenler.
+    #[cfg(windows)]
+    #[test]
+    fn yonetici_izni_yalniz_taninan_surec_icin_isteniyor() {
+        let own = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = own.local_addr().unwrap().port();
+        assert!(kill_as_admin(std::process::id(), port, None, 0).is_err());
+        // Listedeki bir hizmetin adi tutmuyorsa ve sistemin sureciyse.
+        let found = list(&[]);
+        for p in found.iter().filter(|p| p.service.is_some()).take(1) {
+            assert!(kill_as_admin(p.pid, p.port, Some("baska-hizmet"), 0).is_err());
+            assert!(kill_as_admin(p.pid, p.port, None, 0).is_err());
+            assert_eq!(kill(p.pid, p.port), Ok(Killed::NeedsAdmin));
+        }
+        let system = found.iter().find(|p| p.system && p.pid != 0).unwrap();
+        assert!(system.service.is_none());
+        assert!(kill_as_admin(system.pid, system.port, None, 0).is_err());
     }
 
     #[test]

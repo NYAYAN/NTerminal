@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Group, HistoryEntry, OpenPort, Project, TabState } from "../types";
+import type { Group, HistoryEntry, Killed, OpenPort, Project, TabState } from "../types";
 
 /** "Portlar ve projeler" sayfasının deposu: komut hangi sekmede koşuyor, nasıl duruyor. */
 
@@ -12,7 +12,8 @@ const h = vi.hoisted(() => ({
   asked: [] as { path: string; deep: boolean }[],
   /** Okumayı bekleten söz. */
   hold: Promise.resolve(),
-  kill: async (_pid: number, _port: number) => {},
+  kill: async (_pid: number, _port: number): Promise<Killed> => "closed",
+  admin: async (_pid: number, _port: number, _service: string | null): Promise<Killed> => "closed",
 }));
 
 vi.mock("../lib/ipc", () => ({
@@ -24,6 +25,8 @@ vi.mock("../lib/ipc", () => ({
         return ports;
       },
       portKill: (pid: number, port: number) => h.kill(pid, port),
+      portKillAsAdmin: (pid: number, port: number, service: string | null) =>
+        h.admin(pid, port, service),
       historyQuery: async () => ({ entries: h.history, total: 0, grandTotal: 0 }),
       projectsScan: async (folders: { path: string; deep: boolean }[]) => {
         h.asked = folders;
@@ -486,12 +489,36 @@ it("portu kapatmak listeyi tazeliyor; olmazsa söyleniyor", async () => {
   const open = port(5432, null);
   h.ports = [open];
   await refresh();
-  h.kill = async () => void (h.ports = []);
-  expect(await kill(open)).toBe(true);
+  h.kill = async () => {
+    h.ports = [];
+    return "closed";
+  };
+  expect(await kill(open)).toBe("closed");
   expect(usePorts.getState().ports).toEqual([]);
-  h.kill = async () => Promise.reject(new Error("erişim engellendi"));
-  expect(await kill(open)).toBe(false);
+  // Artık dinlemiyorsa istenen olmuş demek.
+  h.kill = async () => Promise.reject(new Error("dinlemiyor"));
+  expect(await kill(open)).toBe("closed");
+  h.ports = [open];
+  expect(await kill(open)).toBe(null);
   expect(useStore.getState().ui.toast?.text).toContain("5432 portu kapatılamadı");
+});
+
+it("yönetici izniyle kapatmak: hizmetin anahtarı gidiyor, sonuç söyleniyor", async () => {
+  const service = { name: "postgresql-x64-18", display: "PostgreSQL 18" };
+  const open = { ...port(5432, null), service };
+  h.ports = [open];
+  const admin = vi.spyOn(h, "admin");
+  const text = () => useStore.getState().ui.toast?.text;
+  admin.mockResolvedValue("declined");
+  expect(await kill(open, true)).toBe("declined");
+  expect(admin).toHaveBeenLastCalledWith(open.pid, 5432, "postgresql-x64-18");
+  expect(text()).toContain("izni verilmedi, PostgreSQL 18");
+  admin.mockResolvedValue("dependents");
+  await kill(open, true);
+  expect(text()).toContain("başka hizmetler ona bağlı");
+  await kill(port(5432, null), true);
+  expect(admin).toHaveBeenLastCalledWith(open.pid, 5432, null);
+  admin.mockRestore();
 });
 
 it("projeler gruplarıyla geliyor", async () => {

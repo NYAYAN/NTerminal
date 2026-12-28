@@ -29,6 +29,7 @@ mod window_state;
 // her platformda sinaniyor.
 #[cfg(any(windows, test))]
 mod winproc;
+mod winservice;
 
 use base64::Engine;
 use favorites::{Favorite, FavoritePatch, FavoriteStore, NewFavorite};
@@ -396,8 +397,32 @@ async fn open_ports(state: State<'_, AppState>) -> CmdResult<Vec<ports::OpenPort
 
 /// Portu dinleyen sureci kapatir (bkz. `ports::kill`).
 #[tauri::command]
-async fn port_kill(pid: u32, port: u16) -> CmdResult<()> {
+async fn port_kill(pid: u32, port: u16) -> CmdResult<ports::Killed> {
     tauri::async_runtime::spawn_blocking(move || ports::kill(pid, port)).await.map_err(fail)?
+}
+
+/// Ayni is, Windows'un izin penceresiyle (bkz. `ports::kill_as_admin`).
+#[tauri::command]
+async fn port_kill_as_admin(
+    window: tauri::WebviewWindow,
+    pid: u32,
+    port: u16,
+    service: Option<String>,
+) -> CmdResult<ports::Killed> {
+    #[cfg(windows)]
+    {
+        let owner = window.hwnd().map_or(0, |hwnd| hwnd.0 as isize);
+        tauri::async_runtime::spawn_blocking(move || {
+            ports::kill_as_admin(pid, port, service.as_deref(), owner)
+        })
+        .await
+        .map_err(fail)?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, pid, port, service);
+        Err("yalnizca Windows'ta".into())
+    }
 }
 
 /// Klasorlerdeki projeler ve komutlari (bkz. `projects`).
@@ -1726,6 +1751,7 @@ pub fn run() {
             agent_delete,
             open_ports,
             port_kill,
+            port_kill_as_admin,
             projects_scan,
             session_board_read,
             agent_meta_load,

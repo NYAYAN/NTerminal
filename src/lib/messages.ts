@@ -1097,8 +1097,31 @@ export const MESSAGES = {
     "{name} will be force closed ({ports}). Any unsaved work in it is lost.",
   ],
   "ports.notKilled": [
-    "{port} portu kapatılamadı. Program yönetici olarak çalışıyor olabilir.",
-    "Port {port} could not be closed. The program may be running as administrator.",
+    "{port} portu kapatılamadı. {name} hâlâ çalışıyor.",
+    "Port {port} could not be closed. {name} is still running.",
+  ],
+  "ports.serviceTitle": ["Windows hizmeti durdurulsun mu?", "Stop the Windows service?"],
+  "ports.serviceMessage": [
+    "{name} ({ports}) “{service}” hizmetiyle çalışıyor. Hizmet durdurulacak; ona bağlı programların bağlantısı kopar.",
+    "{name} ({ports}) runs as the “{service}” service. The service will be stopped, and programs that use it will be disconnected.",
+  ],
+  "ports.serviceDetail": [
+    "Windows yönetici izni isteyecek. Hizmet, bilgisayar yeniden açılınca kendiliğinden başlayabilir.",
+    "Windows will ask for administrator permission. The service may start again when the computer restarts.",
+  ],
+  "ports.adminTitle": ["Yönetici izniyle kapatılsın mı?", "Close as administrator?"],
+  "ports.adminMessage": [
+    "{name} ({ports}) kapatılamadı, N-Terminal'in yetkisi yetmiyor. Kapatmak için Windows yönetici izni isteyecek.",
+    "{name} ({ports}) could not be closed because N-Terminal does not have permission. Windows will ask for administrator permission to close it.",
+  ],
+  "ports.adminConfirm": ["İzin iste", "Ask for permission"],
+  "ports.declined": [
+    "Yönetici izni verilmedi, {name} çalışmaya devam ediyor.",
+    "Administrator permission was not given, so {name} is still running.",
+  ],
+  "ports.dependents": [
+    "{name} durdurulmadı: çalışan başka hizmetler ona bağlı. Önce onları Windows'un Hizmetler ekranından durdurun.",
+    "{name} was not stopped because other running services depend on it. Stop those first in the Windows Services app.",
   ],
   "ports.built": ["Başarılı", "Succeeded"],
   "ports.buildFailed": ["Başarısız", "Failed"],

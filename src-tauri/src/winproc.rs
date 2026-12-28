@@ -58,6 +58,12 @@ pub fn terminate(pid: u32) -> std::io::Result<()> {
     ffi::terminate(pid)
 }
 
+/// Tutamac yasadikca pid baska bir surece verilmiyor.
+#[cfg(windows)]
+pub fn hold(pid: u32) -> Option<impl Drop> {
+    ffi::Process::open(pid)
+}
+
 /// Komut satirinin parcalari; tirnagin ici bolunmuyor.
 #[cfg(any(windows, test))]
 fn split_args(line: &str) -> Vec<String> {

@@ -51,6 +51,7 @@ import type {
   TextSearchResult,
   UpdateProgress,
   Workspace,
+  Killed,
 } from "../types";
 import type { AgentMeta } from "./agentMeta";
 import type { BoardImport } from "./boardImport";
@@ -135,7 +136,10 @@ export const api = {
   /** Dinlenen TCP portları; sekmelerde açılanlar sekmesiyle. */
   openPorts: () => invoke<OpenPort[]>("open_ports"),
   /** Portu dinleyen süreci kapatır; süreç o portu artık dinlemiyorsa hata. */
-  portKill: (pid: number, port: number) => invoke<void>("port_kill", { pid, port }),
+  portKill: (pid: number, port: number) => invoke<Killed>("port_kill", { pid, port }),
+  /** Aynı iş Windows'un izin penceresiyle; `service` kullanıcıya gösterilen hizmet. */
+  portKillAsAdmin: (pid: number, port: number, service: string | null) =>
+    invoke<Killed>("port_kill_as_admin", { pid, port, service }),
   /** Klasörlerdeki projeler ve komutları; hiçbir şey çalıştırmıyor. */
   projectsScan: (folders: { path: string; deep: boolean }[]) =>
     invoke<Project[]>("projects_scan", { folders }),

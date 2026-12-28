@@ -931,7 +931,8 @@ açıkken iki saniyede bir tazelenir.
   orada okunur. Dar pencerede satıra basınca listenin üstünde açılır.
 - **Bilgisayar.** Öteki programların portları. **Durdur**, sorduktan sonra programı zorla
   kapatır. Projeniz başka bir terminalde çalışıyorsa portu projenin satırında
-  yazar.
+  yazar. PostgreSQL gibi Windows hizmetleri zorla kapatılmaz, durdurulur; Windows bunun
+  için yönetici izni ister. Yönetici olarak çalışan programlarda da izin sorulur.
 - **Sistem.** Windows'un ve macOS'un kendi süreçleri; kapalı gelir, durdurulamaz.
 
 Üstteki düğmeler tek bölümü gösterir. `↑` `↓` satırlarda gezer; harf yazmak ya da

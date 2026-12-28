@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { Terminal } from "@xterm/xterm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Group, OpenPort, Project, TabState } from "../types";
+import type { Group, Killed, OpenPort, Project, TabState } from "../types";
 
 /**
  * "Portlar ve projeler" sayfası.
@@ -116,7 +116,7 @@ async function page() {
     build: vi.fn(() => "web"),
     stop: vi.fn(async (_tabId: string) => true),
     restart: vi.fn(async () => true),
-    kill: vi.fn(async () => true),
+    kill: vi.fn(async (): Promise<Killed | null> => "closed"),
   };
   usePorts.setState(actions);
   useStore.getState().setUi({ page: "ports" });
@@ -493,6 +493,33 @@ describe("projeler", () => {
     for (const name of ["System", "MCP sunucusu"]) {
       expect(within(row(name)).queryByRole("button", { name: "Durdur" }), name).toBe(null);
     }
+  });
+
+  it("Windows hizmeti: ne olacağı söylenip yönetici izniyle durduruluyor", async () => {
+    const service = { name: "pg-18", display: "PostgreSQL 18" };
+    h.ports = [port(5432, { process: "postgres", pid: 7, service })];
+    const { kill } = await page();
+    for (const ok of [false, true]) {
+      fireEvent.click(button(row("PostgreSQL"), "Durdur"));
+      const asked = useStore.getState().ui.confirm!;
+      expect(asked.message).toContain("“PostgreSQL 18” hizmetiyle");
+      expect(asked.detail).toContain("yönetici izni");
+      await act(async () => resolveConfirm(asked.id, ok));
+    }
+    expect(kill).toHaveBeenCalledExactlyOnceWith(h.ports[0], true);
+  });
+
+  it("yetki yetmeyen programda yönetici izni ayrıca soruluyor", async () => {
+    h.ports = [port(5432, { process: "postgres", pid: 7 })];
+    const { kill } = await page();
+    kill.mockResolvedValueOnce("needsAdmin");
+    fireEvent.click(button(row("PostgreSQL"), "Durdur"));
+    await act(async () => resolveConfirm(useStore.getState().ui.confirm!.id, true));
+    const asked = useStore.getState().ui.confirm!;
+    expect(asked.title).toBe("Yönetici izniyle kapatılsın mı?");
+    expect(kill).toHaveBeenCalledExactlyOnceWith(h.ports[0]);
+    await act(async () => resolveConfirm(asked.id, true));
+    expect(kill).toHaveBeenLastCalledWith(h.ports[0], true);
   });
 
   it("Ctrl+C'ye uymayan komutun ve arkada kalan sürecin portu da kapatılabiliyor", async () => {

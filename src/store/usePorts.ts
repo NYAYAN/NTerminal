@@ -13,7 +13,7 @@ import {
   type FoundProject,
   type TabRun,
 } from "../lib/projects";
-import type { OpenPort } from "../types";
+import type { Killed, OpenPort } from "../types";
 import type { TerminalSession } from "../terminal/TerminalSession";
 import { launch, launchIn } from "./useAgents";
 import { sessions as terminals, useStore } from "./useStore";
@@ -65,7 +65,7 @@ interface PortsState {
   /** Durdurur ve aynı komutu (ya da `command`ı) aynı sekmede yeniden çalıştırır. */
   restart: (tabId: string, command?: string) => Promise<boolean>;
   /** Portu açan süreci kapatır; kapandıysa `true`. */
-  kill: (port: OpenPort) => Promise<boolean>;
+  kill: (port: OpenPort, asAdmin?: boolean) => Promise<Killed | null>;
 }
 
 /** `docker compose` kapsayıcıları kapatırken on saniye bekleyebiliyor. */
@@ -169,16 +169,22 @@ export const usePorts = create<PortsState>((set, get) => ({
     return true;
   },
 
-  async kill({ pid, port }) {
-    const killed = await api.portKill(pid, port).then(
-      () => true,
-      () => false,
-    );
+  async kill({ pid, port, process, service }, asAdmin = false) {
+    const asked = asAdmin
+      ? api.portKillAsAdmin(pid, port, service?.name ?? null)
+      : api.portKill(pid, port);
+    let result = await asked.catch(() => null);
     // Süren okuma kapanmadan önce başladı.
     await reading;
     await get().refresh();
-    if (!killed) useStore.getState().toast(t("ports.notKilled", { port }), "err");
-    return killed;
+    // İstek yanıtlanana kadar kendisi kapanmış olabilir.
+    if (!get().ports?.some((open) => open.pid === pid && open.port === port)) result = "closed";
+    const name = service?.display || process || `PID ${pid}`;
+    const { toast } = useStore.getState();
+    if (result === null) toast(t("ports.notKilled", { port, name }), "err");
+    if (result === "declined") toast(t("ports.declined", { name }), "info");
+    if (result === "dependents") toast(t("ports.dependents", { name }), "err");
+    return result;
   },
 }));
 
