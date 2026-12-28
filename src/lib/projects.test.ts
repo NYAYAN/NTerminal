@@ -23,6 +23,8 @@ it("komutun listede yazan kısa adı", () => {
     "python manage.py runserver": "runserver",
     "docker compose up": "up",
     vite: "vite",
+    "mvn clean package": "package",
+    ".\\gradlew.bat bootRun": "bootRun",
   };
   for (const [command, name] of Object.entries(names)) expect(commandName(command), command).toBe(name);
 });
@@ -83,6 +85,33 @@ describe("komutun işi", () => {
       ".\\gradlew.bat bootRun",
       "C:\\nvm\\npm.cmd start",
       "cd web; npm run dev",
+      "java -Xmx1g -jar target/api.jar",
+      "mvn spring-boot:run",
+      ".\\mvnw.cmd -pl api -am clean spring-boot:run",
+      "mvn quarkus:dev",
+      "quarkus dev",
+      "./gradlew :api:bootRun --args=x",
+      "gradle clean run",
+      "gradlew quarkusDev",
+      "go run ./cmd/api",
+      "air",
+      "python -m flask --app app run",
+      "flask run --port 5001",
+      "poetry run uvicorn app:app",
+      "uv run fastapi dev main.py",
+      "gunicorn app:app",
+      "python -m http.server 8000",
+      "streamlit run app.py",
+      "php artisan serve",
+      "php -S localhost:8000 -t public",
+      "symfony server:start",
+      "rails s",
+      "ruby bin/rails server",
+      "bundle exec rails server",
+      "bundle exec puma",
+      "mix phx.server",
+      "deno task dev",
+      "hugo server",
     ]) {
       expect(commandRole(command), command).toBe("start");
     }
@@ -101,6 +130,11 @@ describe("komutun işi", () => {
       "cargo build --release",
       "docker compose build",
       "npm run lint && npm run build",
+      "mvn clean package",
+      ".\\mvnw.cmd install -DskipTests",
+      "./gradlew build",
+      "gradle clean bootJar",
+      "go build",
     ]) {
       expect(commandRole(command), command).toBe("build");
     }
@@ -109,6 +143,8 @@ describe("komutun işi", () => {
   it("ikisi de olmayanlar: paketi yayımlamak derleme değil", () => {
     const commands = ["npm publish", "yarn publish", "cargo publish", "npm install dev", "npm test"];
     const others = ["git status", "claude", "", "dotnet test", "cargo test", "docker compose down"];
+    others.push("java -version", "mvn test", "gradle clean", "go test ./...", "php artisan migrate");
+    others.push("rails console", "python app.py", "pip install flask", "bundle install", "mix test");
     expect(roles([...commands, ...others])).toEqual([...commands, ...others].map(() => null));
     expect(commandRole(null)).toBe(null);
   });
@@ -183,6 +219,7 @@ describe("sayfa", () => {
     activeGroupId: "a",
     running: {} as Record<string, boolean>,
     history: [] as { command: string; cwd: string | null }[],
+    announced: (_tabId: string) => [] as number[],
   };
 
   it("sekmede açılan portlar üstte, projesiyle; projesi aşağıda bir daha yazmıyor", () => {
@@ -194,10 +231,40 @@ describe("sayfa", () => {
     expect(view.servers).toHaveLength(1);
     const [row] = view.servers;
     expect(row).toMatchObject({ tabId: "web", name: "Web", command: "ng serve", running: true });
-    expect(row.ports.map((p) => p.port)).toEqual([1453, 9229]);
+    // 9229 Node'un hata ayıklayıcısı.
+    expect([row.ports, row.helpers].map((list) => list.map((p) => p.port))).toEqual([[1453], [9229]]);
     expect(row.project?.serving).toEqual({ tabId: "web", command: "ng serve" });
     expect(view.projects.map((p) => p.name)).toEqual(["Api"]);
     expect(view.computer.map((p) => p.name)).toEqual(["PostgreSQL"]);
+  });
+
+  /** İSTEK: "uygulama ayağa kalkarken bir port'u yakalıyor onu gösteriyor gibi". */
+  it("aracın açtığı rastgele port sunucununki sayılmıyor", () => {
+    const helpers = [59092, 59093].map((n) => port(n, { tabId: "web", process: "dotnet" }));
+    const read = (ports: OpenPort[], announced: number[] = [], running = true) => {
+      const view = buildPorts({
+        ...base,
+        ports,
+        running: { web: running },
+        announced: (id) => (id === "web" ? announced : []),
+      });
+      expect(view.computer).toEqual([]);
+      const [row] = view.servers;
+      return [row.ports, row.helpers].map((list) => list.map((p) => p.port));
+    };
+    const at = (n: number) => port(n, { tabId: "web" });
+    expect(read(helpers)).toEqual([[], [59092, 59093]]);
+    expect(read([at(5159), ...helpers])).toEqual([[5159], [59092, 59093]]);
+    // Sunucunun kendisi de o aralıkta: yazdığı adresten belli.
+    expect(read([...helpers, at(61000)], [61000])).toEqual([[61000], [59092, 59093]]);
+    // Yazılan adres küçük numaralıdan önce, yazıldığı sırayla.
+    expect(read([at(5159), at(7223), at(6000)], [7223, 5159])).toEqual([[7223, 5159, 6000], []]);
+    // Java'nın hata ayıklayıcısı ve DevTools uygulamadan önce açılıyor.
+    expect(read([at(5005), at(35729)])).toEqual([[], [5005, 35729]]);
+    expect(read([at(5005), at(8080), at(35729)], [8080])).toEqual([[8080], [5005, 35729]]);
+    // O portu sunucunun kendisi yazdıysa onun; komut çalışmıyorsa hepsi görünüyor.
+    expect(read([at(5005)], [5005])).toEqual([[5005], []]);
+    expect(read(helpers, [], false)).toEqual([[59092, 59093], []]);
   });
 
   it("portu olmayan çalışan komut projenin satırında", () => {

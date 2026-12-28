@@ -118,7 +118,8 @@ export async function killPorts(ports: OpenPort[]) {
  * İşletim sisteminin süreçlerinde, sahibi okunamayanlarda ve bizde yok.
  */
 export function stopOf(item: PortItem): { run: () => void; disabled: boolean } | null {
-  const { tabId, ports, stoppable, state, project } = item;
+  const { tabId, stoppable, state, project } = item;
+  const ports = [...item.ports, ...item.helpers];
   if (state === "idle" && project?.building) {
     const { tabId: at } = project.building;
     return { run: () => void stopTab(at), disabled: false };

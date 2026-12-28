@@ -23,7 +23,7 @@ import {
 } from "../lib/portItems";
 import { buildPorts, projectFolders } from "../lib/projects";
 import { useAgents } from "../store/useAgents";
-import { usePorts } from "../store/usePorts";
+import { announcedPorts, usePorts } from "../store/usePorts";
 import { useStore } from "../store/useStore";
 import { PanelSearch } from "./ColumnPanel";
 import { ContextMenu, useContextMenu, type MenuEntry } from "./ContextMenu";
@@ -90,6 +90,7 @@ export function PortsPage() {
         activeGroupId,
         running,
         history,
+        announced: announcedPorts,
       }),
     [ports, projects, waiting, groups, activeGroupId, running, history],
   );

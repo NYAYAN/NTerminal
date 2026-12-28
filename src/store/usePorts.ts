@@ -9,6 +9,8 @@ import {
   commandRole,
   isHotReload,
   projectFolders,
+  runsInDaemon,
+  splitPorts,
   withGroups,
   type FoundProject,
   type TabRun,
@@ -92,9 +94,10 @@ export const usePorts = create<PortsState>((set, get) => ({
     const awaited = [...opening];
     reading ??= api
       .openPorts()
-      .then((ports) => {
+      .then((read) => {
+        const ports = claimed(read);
         set({ ports });
-        for (const [tabId, done] of awaited) if (ports.some((p) => p.tabId === tabId)) done();
+        for (const [tabId, done] of awaited) if (serverPorts(ports, tabId).length > 0) done();
       })
       .catch(() => {})
       .finally(() => {
@@ -239,6 +242,33 @@ async function halt(tabId: string, waiting: Waiting): Promise<boolean> {
 function setWaiting(tabId: string, next: Waiting | null) {
   const { [tabId]: _, ...waiting } = usePorts.getState().waiting;
   usePorts.setState({ waiting: next ? { ...waiting, [tabId]: next } : waiting });
+}
+
+/** Sekmede çalışan komutun çıktısına yazdığı portlar, yazdığı sırayla. */
+export const announcedPorts = (tabId: string): number[] =>
+  terminals.get(tabId)?.runPorts() ?? [];
+
+/**
+ * `gradlew bootRun` uygulamayı arkada yaşayan hizmetinden başlatıyor; önceki
+ * bir komuttan kalmışsa sekmenin altında değil. Portu, onu yazan sekmenin.
+ */
+function claimed(ports: OpenPort[]): OpenPort[] {
+  const { groups, running } = useStore.getState();
+  const tabs = groups
+    .flatMap((group) => group.tabs)
+    .filter(({ id, lastCommand }) => running[id] && runsInDaemon(lastCommand));
+  if (tabs.length === 0) return ports;
+  return ports.map((port) => {
+    if (port.tabId || port.system || port.own || !/^java$/i.test(port.process)) return port;
+    const tab = tabs.find(({ id }) => announcedPorts(id).includes(port.port));
+    return tab ? { ...port, tabId: tab.id } : port;
+  });
+}
+
+/** Sekmedeki sunucunun portları; aracın kendi kullandıkları yok (bkz. `splitPorts`). */
+export function serverPorts(ports: readonly OpenPort[], tabId: string): OpenPort[] {
+  const command = useStore.getState().running[tabId] ? (tabById(tabId)?.lastCommand ?? null) : null;
+  return splitPorts(ports.filter((p) => p.tabId === tabId), announcedPorts(tabId), command).ports;
 }
 
 /** Portu beklenen sekmeler ve beklemeyi bitiren işlev. */

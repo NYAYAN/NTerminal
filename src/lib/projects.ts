@@ -12,23 +12,37 @@ export type Role = "start" | "build";
 /** Paket yöneticileri: işi, çalıştırdıkları betiğin adı söylüyor. */
 const MANAGERS = new Set(["npm", "pnpm", "yarn", "bun"]);
 /** Alt komutu olmadan da sunucu açanlar. */
-const SERVERS = new Set(["vite", "nodemon", "uvicorn", "http-server", "http.server", "live-server"]);
+const SERVERS = new Set([
+  ...["vite", "nodemon", "uvicorn", "http-server", "http.server", "live-server"],
+  ...["gunicorn", "hypercorn", "daphne", "waitress-serve", "streamlit", "puma", "rackup", "air"],
+]);
+/** Bir komutta birden çok görev alanlar: `mvn clean package`, `gradlew :api:bootRun`. */
+const JVM = new Set(["gradle", "gradlew", "mvn", "mvnw"]);
 const TOOLS = new Set([
   ...MANAGERS,
   ...SERVERS,
   ...["ng", "next", "nuxt", "nuxi", "astro", "remix", "expo", "nest", "react-scripts", "tauri"],
   ...["vue-cli-service", "dotnet", "cargo", "go", "docker", "docker-compose", "python", "python3"],
-  ...["py", "flask", "make", "gradle", "gradlew", "mvn", "mvnw"],
+  ...["py", "flask", "fastapi", "make", ...JVM, "java", "quarkus", "mn", "php", "artisan"],
+  ...["symfony", "rails", "hugo", "jekyll", "mix", "deno", "func"],
 ]);
 /** Asıl aracın ya da alt komutun önünde duran sözcükler. */
-const CARRIERS = /^(npx|pnpx|bunx|sudo|call|&|cross-env|compose|tauri|manage\.py|exec|\w+=.*)$/i;
+const CARRIERS = /^(npx|pnpx|bunx|sudo|call|&|cross-env|compose|tauri|manage\.py|exec|task|\w+=.*)$/i;
+/** Komutu kendi ortamında çalıştıranlar: `uv run flask run`, `bundle exec rails s`. */
+const WRAPPED = /^\s*((poetry|uv|pipenv|pdm|hatch)\s+run|bundle\s+exec|(ruby|php)(?=\s+(bin[\\/]rails|artisan)\b))\s+/i;
 /** Değeri ayrı sözcük olan bayraklar: `docker compose -f x.yml up`. */
-const VALUE_FLAG = /\s(--(prefix|cwd|dir|filter|workspace|file|profile|env-file)|-[CFfwp])[ =]\S+/g;
+const VALUE_FLAG = /\s(--(prefix|cwd|dir|filter|workspace|file|profile|env-file|app)|-[CFfwp])[ =]\S+/g;
 
 const ROLES: Record<string, Role> = {
   ...{ start: "start", serve: "start", dev: "start", develop: "start", run: "start", up: "start" },
   ...{ watch: "start", runserver: "start", bootrun: "start", "spring-boot": "start" },
   ...{ build: "build", bundle: "build", compile: "build", assemble: "build", dist: "build" },
+};
+/** Yalnızca Maven ve Gradle'da: `npm install` derleme değil. */
+const JVM_ROLES: Record<string, Role> = {
+  ...ROLES,
+  ...{ quarkusdev: "start", appstart: "start", tomcatrun: "start", start: "start" },
+  ...{ package: "build", install: "build", jar: "build", war: "build", bootjar: "build" },
 };
 
 /** Komut zincirinin halkaları. */
@@ -36,10 +50,10 @@ const LINKS = /&&|\|\||;/;
 
 /** Halkanın aracı ve ardından gelen adlar, asıl alt komut başta: `npm run dev` → `npm`, `dev`. */
 function parse(link: string): { tool: string; names: string[] } {
-  const words = link.replace(VALUE_FLAG, "").trim().split(/\s+/);
+  const words = link.replace(WRAPPED, "").replace(VALUE_FLAG, "").trim().split(/\s+/);
   while (words.length > 0 && CARRIERS.test(words[0]) && !/^tauri$/i.test(words[0])) words.shift();
   let tool = toolName(words.shift());
-  if (/^py(thon3?)?$/.test(tool) && words[0] === "-m") tool = toolName(words[1]);
+  if (/^py(thon3?)?$/.test(tool) && words[0] === "-m") tool = toolName(words.splice(0, 2)[1]);
   const names = words.filter((word) => !word.startsWith("-"));
   if (MANAGERS.has(tool) && names[0] === "run") names.shift();
   while (names.length > 0 && CARRIERS.test(names[0])) names.shift();
@@ -59,9 +73,25 @@ export function commandRole(command: string | null): Role | null {
     if (!TOOLS.has(tool)) continue;
     const name = names[0]?.split(":")[0].toLowerCase() ?? "";
     if (tool === "dotnet" && name === "publish") role = "build";
+    else if (JVM.has(tool)) role = jvmRole(names) ?? role;
+    else if (isServerCall(tool, name, link)) role = "start";
     else role = ROLES[name] ?? (SERVERS.has(tool) ? "start" : role);
   }
   return role;
+}
+
+/** Görevler sırayla koşuyor; başlatan varsa iş o. Görevin adı son `:`den sonra. */
+function jvmRole(names: string[]): Role | null {
+  const roles = names.map((name) => JVM_ROLES[name.split(":").pop()!.toLowerCase()]);
+  return roles.find((role) => role === "start") ?? roles.find(Boolean) ?? null;
+}
+
+/** Sunucuyu kendi diliyle başlatanlar: `java -jar`, `php -S`, `rails s`, `mix phx.server`. */
+function isServerCall(tool: string, name: string, link: string): boolean {
+  if (tool === "java") return /\s-jar\s/.test(link);
+  if (tool === "php") return /\s-S\s/.test(link);
+  if (tool === "mix") return name === "phx.server";
+  return ["rails", "hugo", "symfony"].includes(tool) && ["s", "server"].includes(name);
 }
 
 /** Yayın ayarıyla mı: çıktısı ayrı klasöre gidiyor. */
@@ -104,7 +134,7 @@ export function hotReloadOf(command: string | null): string | null {
 /** Listede yazan kısa ad: `npm run dev` → `dev`, `cargo build --release` → `build`. */
 export function commandName(command: string): string {
   const { tool, names } = parse(command.split(LINKS).pop() ?? "");
-  return names[0] ?? (tool || command);
+  return (JVM.has(tool) ? names.at(-1) : names[0]) ?? (tool || command);
 }
 
 /** `C:\nvm\npm.cmd` → `npm`. */
@@ -158,9 +188,57 @@ export interface ServerRow {
   name: string;
   command: string | null;
   running: boolean;
+  /** Sunucunun portları, adresi yazılan başta; daha açılmadıysa boş. */
   ports: OpenPort[];
+  /** Aracın kendi kullandığı portlar (bkz. `splitPorts`). */
+  helpers: OpenPort[];
   project: ProjectRow | null;
 }
+
+/** İşletim sisteminin boş port isteyene verdiği aralığın başı. */
+const EPHEMERAL = 49_152;
+const isEphemeral = ({ port }: OpenPort) => port >= EPHEMERAL;
+/**
+ * Hata ayıklayıcının ve tarayıcı yenilemesinin bilinen portları: Java, Node,
+ * Vite, LiveReload (Spring Boot DevTools). Uygulamadan önce açılıyorlar.
+ */
+const TOOL_PORTS = new Set([5005, 9229, 9230, 24_678, 35_729]);
+
+/**
+ * Sekmenin portlarından hangisi sunucunun.
+ *
+ * ÖLÇÜLEN HATA: `dotnet watch` tarayıcıyı yenilemek için kendine rastgele iki
+ * port açıyor (59092, 59093), sunucununki (5159) saniyeler sonra geliyor. Sayfa
+ * ilk gördüğü portu gösterip "başladı" diyordu. Sunucu adresini çıktısına
+ * yazıyor: `announced` ona göre başta. Yazılmamış ve rastgele aralıktan olan
+ * port sunucu komutunda yardımcı sayılıyor; Gradle ve JMX de öyle açıyor.
+ *
+ * `command`: çalışan komut; çalışmıyorsa `null`, o zaman hepsi sunucunun.
+ */
+export function splitPorts(
+  open: readonly OpenPort[],
+  announced: readonly number[],
+  command: string | null,
+): { ports: OpenPort[]; helpers: OpenPort[] } {
+  const at = ({ port }: OpenPort) => {
+    const index = announced.indexOf(port);
+    return index < 0 ? announced.length : index;
+  };
+  const isHelper = (port: OpenPort) =>
+    command !== null &&
+    !announced.includes(port.port) &&
+    (TOOL_PORTS.has(port.port) || (commandRole(command) === "start" && isEphemeral(port)));
+  return {
+    ports: open
+      .filter((port) => !isHelper(port))
+      .sort((a, b) => at(a) - at(b) || Number(isEphemeral(a)) - Number(isEphemeral(b))),
+    helpers: open.filter(isHelper),
+  };
+}
+
+/** Uygulamayı komutun değil, arkada yaşayan hizmetinin açtığı araçlar. */
+export const runsInDaemon = (command: string | null) =>
+  /^gradlew?$/.test(single(command ?? "")?.tool ?? "");
 
 /** Bilgisayardaki bir program ve portları. */
 export interface ProgramRow {
@@ -225,8 +303,12 @@ export function buildPorts(input: {
   activeGroupId: string | null;
   running: Record<string, boolean>;
   history: readonly SuggestEntry[];
+  /** Sekmede çalışan komutun çıktısına yazdığı portlar. */
+  announced: (tabId: string) => number[];
 }): PortsView {
-  const { ports, history, running } = input;
+  const { history, running } = input;
+  // Rastgele aralıktan olan sonda: programın asıl portu çoğunlukla sabit.
+  const ports = [...input.ports].sort((a, b) => Number(isEphemeral(a)) - Number(isEphemeral(b)));
   // Etkin grubun projeleri üstte, ötekiler raydaki sırayla.
   const groups = [...input.groups].sort(
     (a, b) => Number(b.id === input.activeGroupId) - Number(a.id === input.activeGroupId),
@@ -277,7 +359,7 @@ export function buildPorts(input: {
         name: project?.name ?? (folder ? baseName(folder) : open[0].process),
         command,
         running: !!running[tab.id],
-        ports: open,
+        ...splitPorts(open, input.announced(tab.id), running[tab.id] ? command : null),
         project,
       });
     }
@@ -285,22 +367,24 @@ export function buildPorts(input: {
   const own = ports.filter((p) => p.own && !p.tabId);
   if (own.length > 0) {
     const row = { tabId: null, group: null, command: null, running: false, project: null };
-    servers.push({ ...row, name: "", ports: own });
+    servers.push({ ...row, name: "", ports: own, helpers: [] });
   }
   const others = projects.filter((project) => !servers.some((row) => row.project === project));
   // Dışarıda çalışan projenin portu kendi satırında.
   const shown = new Set([
-    ...servers.flatMap((row) => row.ports),
+    ...servers.flatMap((row) => [...row.ports, ...row.helpers]),
     ...others.flatMap((project) => project.outside),
   ]);
   const rest = ports.filter((p) => !shown.has(p));
   return {
-    servers: servers.sort((a, b) => a.ports[0].port - b.ports[0].port),
+    servers: servers.sort((a, b) => firstPort(a) - firstPort(b)),
     projects: others,
     computer: programs(rest.filter((p) => !p.system)),
     system: programs(rest.filter((p) => p.system)),
   };
 }
+
+const firstPort = ({ ports, helpers }: ServerRow) => (ports[0] ?? helpers[0]).port;
 
 /** Sürecin adından ne olduğu anlaşılmayan bilinen programlar. */
 const PROGRAMS: Record<string, string> = {

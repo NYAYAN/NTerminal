@@ -83,7 +83,7 @@ fn output_root(file: &Path) -> Option<&Path> {
         .skip(1)
         .filter(|dir| {
             dir.file_name().and_then(|n| n.to_str()).is_some_and(|name| {
-                ["node_modules", "bin", "target", "venv", ".venv"]
+                ["node_modules", "bin", "target", "build", "venv", ".venv"]
                     .iter()
                     .any(|out| name.eq_ignore_ascii_case(out))
             })
@@ -221,10 +221,87 @@ impl<'a> Files<'a> {
         if self.has("manage.py") {
             add(&["python manage.py runserver", "python manage.py migrate"]);
         }
+        self.jvm().iter().for_each(|c| add(&[c]));
+        self.python().iter().for_each(|c| add(&[c]));
+        if self.has("artisan") {
+            add(&["php artisan serve", "php artisan migrate"]);
+        }
+        if self.has("Gemfile") && self.dir.join("bin/rails").is_file() {
+            add(&["ruby bin/rails server", "ruby bin/rails db:migrate"]);
+        }
         if self.has_compose() {
             add(&["docker compose up", "docker compose build", "docker compose down"]);
         }
         commands
+    }
+
+    /// Uygulama baslatan Maven ve Gradle projeleri. Yalnizca modulleri toplayan
+    /// ust proje sayilmiyor: baslatilamiyor, altindakiler araniyor.
+    fn jvm(&self) -> Vec<String> {
+        let has = |text: &str, mark: &str| text.contains(mark);
+        let pom = self.read("pom.xml");
+        let maven = match () {
+            _ if has(&pom, "<packaging>pom") => None,
+            _ if has(&pom, "spring-boot-maven-plugin") => Some("spring-boot:run"),
+            _ if has(&pom, "quarkus-maven-plugin") => Some("quarkus:dev"),
+            _ => None,
+        };
+        if let Some(start) = maven {
+            let mvn = self.wrapper("mvnw", "mvnw.cmd", "mvn");
+            return [start, "package", "test"].iter().map(|c| format!("{mvn} {c}")).collect();
+        }
+        let gradle = ["build.gradle", "build.gradle.kts"].map(|name| self.read(name)).concat();
+        // `apply false`: surum ustte yaziliyor, eklenti alt projelerde.
+        let applies = |plugin: &str| {
+            gradle.lines().any(|line| has(line, plugin) && !has(line, "apply false"))
+        };
+        let start = match () {
+            _ if applies("org.springframework.boot") => "bootRun",
+            _ if applies("io.quarkus") => "quarkusDev",
+            _ if ["'application'", "\"application\""].iter().any(|p| applies(p))
+                || gradle.lines().any(|line| line.trim() == "application") =>
+            {
+                "run"
+            }
+            _ => return Vec::new(),
+        };
+        let gradle = self.wrapper("gradlew", "gradlew.bat", "gradle");
+        [start, "build", "test"].iter().map(|c| format!("{gradle} {c}")).collect()
+    }
+
+    /// Projenin kendi araci, kendisinde ya da ust projesinde; yoksa kurulu olan.
+    fn wrapper(&self, unix: &str, windows: &str, installed: &str) -> String {
+        let (name, sep) = if cfg!(windows) { (windows, '\\') } else { (unix, '/') };
+        let up = self.dir.ancestors().take(4).position(|dir| dir.join(name).is_file());
+        match up {
+            Some(0) => format!(".{sep}{name}"),
+            Some(up) => format!("{}{name}", format!("..{sep}").repeat(up)),
+            None => installed.to_string(),
+        }
+    }
+
+    /// Flask ve FastAPI; komut uygulamanin bilinen adina (`app`) bakiyor.
+    fn python(&self) -> Vec<String> {
+        let calls = |file: &str, framework: &str| {
+            self.read(file).lines().any(|line| {
+                line.strip_prefix("app")
+                    .and_then(|rest| rest.trim_start().strip_prefix('='))
+                    .is_some_and(|value| value.trim_start().starts_with(framework))
+            })
+        };
+        for module in ["app", "main"] {
+            let file = format!("{module}.py");
+            if !self.has(&file) {
+                continue;
+            }
+            if calls(&file, "FastAPI(") {
+                return vec![format!("python -m uvicorn {module}:app --reload")];
+            }
+            if calls(&file, "Flask(") {
+                return vec![format!("python -m flask --app {module} run")];
+            }
+        }
+        Vec::new()
     }
 
     fn package(&self) -> Value {

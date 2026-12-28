@@ -22,7 +22,7 @@
  * dışlıyor — pencere boyutu değişimi ve `clear` da dahil.
  */
 
-import { extractServerUrls } from "./serverLinks";
+import { extractServerPorts, extractServerUrls, portOf } from "./serverLinks";
 
 /** Taramanın sürdürdüğü durum. */
 export interface ScanState {
@@ -40,7 +40,12 @@ export interface ScanState {
   scannedAhead: number;
   /** Bu komut için bulunan adresler, görüldükleri sırada. */
   urls: string[];
+  /** Sunucunun yazdığı portlar, adresi tam yazmayanlarınki de. */
+  ports: number[];
 }
+
+/** Bir komutun yazabileceği port sayısı; günlük satırları listeyi büyütmesin. */
+const MAX_PORTS = 16;
 
 /** Terminalin taramaya konu olan hâli. */
 export interface ScanContext {
@@ -102,7 +107,7 @@ export function scanForServerUrls(
   const bitti: ScanResult = { state, changed: false };
 
   if (!ctx.running) return bitti;
-  if (state.urls.length >= limits.maxUrls) return bitti;
+  if (state.urls.length >= limits.maxUrls && state.ports.length >= MAX_PORTS) return bitti;
   // İkincil ekran kendi tamponunu kullanıyor; oradaki satır numaraları
   // birincil tamponla ilgisiz.
   if (ctx.altScreen) return bitti;
@@ -175,13 +180,17 @@ export function scanForServerUrls(
   }
 
   const urls = [...state.urls];
+  const found = extractServerUrls(metin, limits.maxUrls);
+  const ports = [
+    ...new Set([...state.ports, ...found.map(portOf), ...extractServerPorts(metin)]),
+  ].slice(0, MAX_PORTS);
   let changed = false;
-  for (const url of extractServerUrls(metin, limits.maxUrls)) {
+  for (const url of found) {
     if (urls.includes(url)) continue;
     if (urls.length >= limits.maxUrls) break;
     urls.push(url);
     changed = true;
   }
 
-  return { state: { scannedAhead: son - ctx.anchorLine, urls }, changed };
+  return { state: { scannedAhead: son - ctx.anchorLine, urls, ports }, changed };
 }

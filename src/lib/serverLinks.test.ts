@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { extractServerUrls, shortUrl } from "./serverLinks";
+import { extractServerPorts, extractServerUrls, shortUrl } from "./serverLinks";
 
 describe("sunucu adresi yakalama", () => {
   it("yaygın başlangıç satırlarını yakalıyor", () => {
@@ -135,4 +135,30 @@ describe("sunucu adresi yakalama", () => {
     expect(shortUrl("http://localhost:5173/")).toBe("localhost:5173");
     expect(shortUrl("https://127.0.0.1:8443")).toBe("127.0.0.1:8443");
   });
+});
+
+it("adresini tam yazmayan sunucuların portu", () => {
+  const lines: [string, number[]][] = [
+    ["o.s.b.w.e.tomcat.TomcatWebServer : Tomcat started on port 8080 (http) with context path '/'", [8080]],
+    ["Tomcat started on port(s): 8081 (http) with context path ''", [8081]],
+    ["o.s.b.web.embedded.netty.NettyWebServer : Netty started on port 8082", [8082]],
+    ['Starting ProtocolHandler ["http-nio-8080"]', [8080]],
+    ["Started ServerConnector@1a2b{HTTP/1.1, (http/1.1)}{0.0.0.0:8090}", [8090]],
+    ["[GIN-debug] Listening and serving HTTP on :8080", [8080]],
+    ["2026/12/28 13:40:01 listening on :3001", [3001]],
+    ["⇨ http server started on [::]:1323", [1323]],
+    ["Serving HTTP on :: port 8000 (http://[::]:8000/) ...", [8000]],
+    ["INFO  WEBrick::HTTPServer#start: pid=4312 port=3000", [3000]],
+    ["Running AppWeb.Endpoint with Bandit 1.5 at 127.0.0.1:4000 (http)", [4000]],
+    ["Example app listening on port 3000!", [3000]],
+    ["listening on 127.0.0.1:8088", [8088]],
+    // Hata ayıklayıcı, canlı yenileme ve saat sunucu değil.
+    ["Listening for transport dt_socket at address: 5005", []],
+    ["Debugger listening on ws://127.0.0.1:9229/3f1c", []],
+    ["LiveReload server is running on port 35729", []],
+    ["Build started 13:40...", []],
+    ["Started ApiApplication in 2.345 seconds (process running for 2.9)", []],
+    ["Compiled 8080 modules", []],
+  ];
+  for (const [line, ports] of lines) expect(extractServerPorts(line), line).toEqual(ports);
 });

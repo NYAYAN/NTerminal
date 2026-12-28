@@ -35,7 +35,7 @@ import { SYSTEM_THEME, THEMES } from "../lib/themes";
 import type { TerminalSession } from "../terminal/TerminalSession";
 import type { AgentSession, Appearance, Behavior, GitInfo, Group, McpCall, Settings, TabState } from "../types";
 import { useAgents } from "./useAgents";
-import { usePorts } from "./usePorts";
+import { announcedPorts, serverPorts, usePorts } from "./usePorts";
 import { newId, resolveConfirm, sessions, useStore, type ConfirmRequest } from "./useStore";
 
 /**
@@ -365,7 +365,15 @@ async function projects(): Promise<ProjectRow[]> {
   const { ports, projects: found } = usePorts.getState();
   if (!ports || !found) fail("The projects could not be read. Try again.");
   const { groups, activeGroupId, running, suggestHistory: history } = store();
-  const view = buildPorts({ ports, projects: found, groups, activeGroupId, running, history });
+  const view = buildPorts({
+    ports,
+    projects: found,
+    groups,
+    activeGroupId,
+    running,
+    history,
+    announced: announcedPorts,
+  });
   return [...new Set([...view.servers.flatMap(({ project }) => project ?? []), ...view.projects])];
 }
 
@@ -661,7 +669,7 @@ export const TOOLS: Record<string, Tool> = {
       at && {
         tab_id: at.tabId,
         command: at.command,
-        ports: usePorts.getState().ports?.filter((p) => p.tabId === at.tabId).map((p) => p.port),
+        ports: serverPorts(usePorts.getState().ports ?? [], at.tabId).map((p) => p.port),
       };
     return (await projects()).map((project) => ({
       path: project.path,

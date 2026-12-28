@@ -460,6 +460,7 @@ export class TerminalSession {
    */
   private restoreMarker: IMarker | null = null;
   private serverUrls: string[] = [];
+  private serverPorts: number[] = [];
   /**
    * Görünüm en altta mı. Başlangıçta evet: yeni açılan terminal en altta.
    *
@@ -1520,6 +1521,11 @@ export class TerminalSession {
     return [...this.serverUrls];
   }
 
+  /** Çalışan komutun yazdığı portlar; adresini tam yazmayan sunucununki de. */
+  runPorts(): number[] {
+    return this.running ? [...this.serverPorts] : [];
+  }
+
   /** Çalışan komutun başladığı an; çalışan yoksa `null`. */
   runningSince(): number | null {
     return this.running ? this.activeStartedAt : null;
@@ -1697,6 +1703,7 @@ export class TerminalSession {
   /** Adres listesini boşaltır ve arayüze bildirir. */
   private clearRunUrls() {
     this.serverUrls = [];
+    this.serverPorts = [];
     /*
      * Liste BOŞ olsa bile bildiriliyor.
      *
@@ -1765,7 +1772,7 @@ export class TerminalSession {
     }
 
     const out = scanForServerUrls(
-      { scannedAhead: this.scannedAhead, urls: this.serverUrls },
+      { scannedAhead: this.scannedAhead, urls: this.serverUrls, ports: this.serverPorts },
       {
         baseY: buf.baseY,
         cursorY: buf.cursorY,
@@ -1780,6 +1787,7 @@ export class TerminalSession {
 
     this.scannedAhead = out.state.scannedAhead;
     this.serverUrls = out.state.urls;
+    this.serverPorts = out.state.ports;
     if (out.changed) this.callbacks.onRunLinks?.([...this.serverUrls]);
   }
 

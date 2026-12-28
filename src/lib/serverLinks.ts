@@ -109,6 +109,34 @@ export function extractServerUrls(text: string, limit = 4): string[] {
   return out;
 }
 
+/** Sunucunun kendisi olmayanlar: hata ayıklayıcı, canlı yenileme. */
+const NOT_SERVER = /debugger|inspector|dt_socket|live ?reload|\bwss?:|\bjmx\b|\bhmr\b/i;
+/** `port 8080`, `port(s): 8080`, `port=3000`, `[::]:1323`, `:8080`, `http-nio-8080`. */
+const PORT_LINE =
+  /\b(?:start(?:s|ed|ing)?|running|listen(?:s|ing)?|serving|ready|available|bound)\b.{0,80}?(?:\bport(?:\(s\))?\W{0,3}|:|\bhttps?-nio-)(\d{4,5}|80|443)\b/gi;
+
+/**
+ * Tam adres yazmayan sunucuların portu: Spring Boot `Tomcat started on port
+ * 8080 (http)`, Go `Listening and serving HTTP on :8080`.
+ *
+ * Cümle bir veritabanından da söz edebilir; çağıran yalnızca gerçekten açık
+ * olan portları kullanıyor (`splitPorts`).
+ */
+export function extractServerPorts(text: string): number[] {
+  const out = new Set<number>();
+  for (const line of text.split("\n")) {
+    if (NOT_SERVER.test(line)) continue;
+    for (const match of line.matchAll(PORT_LINE)) out.add(Number(match[1]));
+  }
+  return [...out].filter((port) => port < 65_536);
+}
+
+/** Adresin portu; yazmıyorsa şemanınki. */
+export function portOf(url: string): number {
+  const { port, protocol } = new URL(url);
+  return Number(port) || (protocol === "https:" ? 443 : 80);
+}
+
 /**
  * Adresi gösterime hazırlar: şema ve sondaki eğik çizgi atılıyor.
  *

@@ -70,7 +70,7 @@ describe("satırın durumu", () => {
 
   it("portu olan sekme geçişte: durduruluyor", () => {
     const ports = [port(5173, { tabId: "web" })];
-    const server = { tabId: "web", group, name: "Web", command: "vite", running: true, ports };
+    const server = { tabId: "web", group, name: "Web", command: "vite", running: true, helpers: [], ports };
     const view = { ...none, servers: [{ ...server, project: null }] };
     const states = (waiting: Record<string, Waiting>) =>
       portItems(view, waiting).tabs.map((item) => item.state);
@@ -96,7 +96,7 @@ describe("arama", () => {
         group,
         name: "Web",
         command: "ng serve",
-        running: true,
+        running: true, helpers: [],
         ports: [port(1453, { tabId: "web" })],
         project: null,
       },
@@ -105,7 +105,7 @@ describe("arama", () => {
         group: null,
         name: "",
         command: null,
-        running: false,
+        running: false, helpers: [],
         ports: [port(47821, { own: true, process: "n-terminal" })],
         project: null,
       },
@@ -141,7 +141,7 @@ it("seçim projeyle birlikte bölüm değiştiriyor", () => {
   const selection = { key: idle[0].key, path: web.path };
   expect(findSelected(idle, selection)).toBe(idle[0]);
   const ports = [port(5173, { tabId: "web" })];
-  const server = { tabId: "web", group, name: "Web", command: null, running: true, ports };
+  const server = { tabId: "web", group, name: "Web", command: null, running: true, helpers: [], ports };
   const { tabs } = portItems({ ...none, servers: [{ ...server, project: web }] }, {});
   expect(findSelected(tabs, selection)?.key).toBe("tab:web");
   expect(findSelected([], selection)).toBe(null);

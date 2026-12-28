@@ -1130,6 +1130,11 @@ export const MESSAGES = {
   "ports.copied": ["Kopyalandı", "Copied"],
   "ports.processes": ["{n} süreç", "{n} processes"],
   "ports.otherPorts": ["Öteki portlar", "Other ports"],
+  "ports.helperPorts": ["Yardımcı portlar", "Helper ports"],
+  "ports.helperTitle": [
+    "Aracın kendi kullandığı portlar; uygulamanın adresi değil",
+    "Used by the tool itself, not your app's address",
+  ],
   "ports.output": ["Son çıktı", "Last output"],
   "ports.commands": ["Projenin komutları", "Project commands"],
   "ports.runCommand": ["{command} komutunu çalıştır", "Run {command}"],

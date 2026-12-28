@@ -35,7 +35,7 @@ const LIMITS = { maxUrls: 4, maxLines: 2000 };
 /** Bir xterm örneği ve ona yazıp tarama yapan yardımcılar. */
 function harness() {
   const term = new Terminal({ rows: 24, cols: 100, scrollback: 1000 });
-  let state: ScanState = { scannedAhead: 0, urls: [] };
+  let state: ScanState = { scannedAhead: 0, urls: [], ports: [] };
   let running = false;
   /*
    * Çapa GERÇEK bir xterm işaretçisi — üründeki düzenekle birebir aynı.
@@ -75,12 +75,12 @@ function harness() {
       running = true;
       anchor?.dispose();
       anchor = term.registerMarker(0) ?? null;
-      state = { scannedAhead: 0, urls: [] };
+      state = { scannedAhead: 0, urls: [], ports: [] };
     },
     /** Komut bitti: liste boşalır. */
     end() {
       running = false;
-      state = { scannedAhead: state.scannedAhead, urls: [] };
+      state = { scannedAhead: state.scannedAhead, urls: [], ports: [] };
     },
     /** Çıktı yaz ve tara — gerçek akışta olan sıra bu. */
     async out(data: string) {
@@ -272,7 +272,7 @@ describe("kaydırma geçmişi dolu", () => {
      * `resetScanAnchor`), yoksa uzun çıktıda rozet sessizce ölürdü.
      */
     const out = scanForServerUrls(
-      { scannedAhead: 0, urls: [] },
+      { scannedAhead: 0, urls: [], ports: [] },
       {
         baseY: 0,
         cursorY: 5,

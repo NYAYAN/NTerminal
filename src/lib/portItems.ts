@@ -36,6 +36,8 @@ export interface PortItem {
   name: string;
   state: PortState;
   ports: OpenPort[];
+  /** Aracın kendi kullandığı portlar; yalnızca ayrıntıda. */
+  helpers: OpenPort[];
   /** Çalıştığı sekme. */
   tabId: string | null;
   /** Sekmenin, duran projede projenin grubu. */
@@ -65,21 +67,22 @@ export function portItems(
   query = "",
 ): Record<Part, PortItem[]> {
   const q = query.trim().replace(/^:/, "").toLocaleLowerCase();
-  const found = ({ name, group, command, folder, ports }: PortItem) =>
+  const found = ({ name, group, command, folder, ports, helpers }: PortItem) =>
     [name, group && groupLabel(group), command, folder]
-      .concat(ports.flatMap(({ port, process }) => [String(port), process]))
+      .concat([...ports, ...helpers].flatMap(({ port, process }) => [String(port), process]))
       .some((text) => text?.toLocaleLowerCase().includes(q));
 
-  const server = ({ tabId, group, name, command, running, ports, project }: ServerRow): PortItem => ({
+  const server = ({ tabId, group, name, command, running, ports, helpers, project }: ServerRow): PortItem => ({
     key: tabId ? `tab:${tabId}` : "own",
     part: "tabs",
     name: tabId ? name : t("ports.own"),
     state: (tabId && waiting[tabId]?.kind) || "running",
     ports,
+    helpers,
     tabId,
     group,
     command,
-    folder: project?.path ?? ports.find((port) => port.folder)?.folder ?? null,
+    folder: project?.path ?? [...ports, ...helpers].find((port) => port.folder)?.folder ?? null,
     project,
     stoppable: running,
   });
@@ -95,6 +98,7 @@ export function portItems(
       name,
       state: (tabId && waiting[tabId]?.kind) || (serving ? "running" : idle),
       ports: serving ? [] : outside,
+      helpers: [],
       tabId,
       group,
       command: serving?.command ?? starts[0] ?? null,
@@ -112,6 +116,7 @@ export function portItems(
       name: row.name || "—",
       state: "outside",
       ports: row.ports,
+      helpers: [],
       tabId: null,
       group: null,
       command: null,

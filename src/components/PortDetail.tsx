@@ -205,7 +205,7 @@ function Actions({ item, onMenu }: { item: PortItem; onMenu: OnMenu }) {
 
 function Facts({ item }: { item: PortItem }) {
   const t = useT();
-  const { ports, folder, command, project, state } = item;
+  const { ports, helpers, folder, command, project, state } = item;
   const built = usePorts((s) => (project ? s.built[project.path] : undefined));
   const [first, ...others] = ports;
   const pids = [...new Set(ports.map(({ pid }) => pid))].filter(Boolean);
@@ -264,6 +264,13 @@ function Facts({ item }: { item: PortItem }) {
                 :{port.port}
               </button>
             ))}
+          </span>
+        </Fact>
+      )}
+      {helpers.length > 0 && (
+        <Fact name={t("ports.helperPorts")}>
+          <span className="ports-dim" title={t("ports.helperTitle")}>
+            {helpers.map(({ port }) => `:${port}`).join(" ")}
           </span>
         </Fact>
       )}

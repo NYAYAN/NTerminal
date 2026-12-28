@@ -904,10 +904,12 @@ açıkken iki saniyede bir tazelenir.
 - **N-Terminal.** Sekmelerde açılmış portlar en üstte: komutu, sekmesi, ağdan erişilip
   erişilmediği ve ne kadardır çalıştığı. Satırın düğmeleri adresi tarayıcıda açar,
   yeniden başlatır ve durdurur; çift tık sekmesine gider. Sunucu `https` yazdıysa adres
-  öyle açılır.
+  öyle açılır. Gösterilen port sunucunun çıktısına yazdığı porttur; `dotnet watch`ın ya da
+  hata ayıklayıcının kendi açtıkları ayrıntıda **Yardımcı portlar** altındadır.
 - **Projeler.** Grupların ana klasöründe ve sekmelerin klasörlerinde bulunan projeler
-  (`package.json`, `.csproj`, `Cargo.toml`, `go.mod`, `manage.py`,
-  `docker-compose.yml`). **Başlat** ve çekiç (derle), o klasörde en son kullandığınız
+  (`package.json`, `.csproj`, `Cargo.toml`, `go.mod`, `docker-compose.yml`; Java'da Spring
+  Boot, Quarkus ve Gradle uygulamaları; Python'da Django, Flask ve FastAPI; Laravel ve
+  Rails). **Başlat** ve çekiç (derle), o klasörde en son kullandığınız
   komutu, yoksa dosyadaki ilk uygun komutu çalıştırır; hangisi olduğu ipucunda yazar.
   Birden çok derleme komutu varsa çekiç menü açar. ⋯ ve sağ tık bütün işleri gösterir;
   geri kalan komutlar **Diğer komutlar** altındadır.

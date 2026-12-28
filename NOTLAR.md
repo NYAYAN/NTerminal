@@ -2532,6 +2532,15 @@ Kullanımı `docs/ozellikler.md`de. Kod: `ports.rs`, `projects.rs`, `winproc.rs`
 - **Port hangi sekmenin.** Dinleyen sürecin ataları arasında sekmenin kabuğu
   (`winproc::levels`; macOS ve Linux'ta oturum numarası). Komut satırı arayüze
   gitmiyor, içinde parola olabilir; oradan yalnızca proje klasörü çıkarılıyor.
+- **Hangi port sunucunun** (`splitPorts`). İSTEK: "gösterilen portlar doğru port olmuyor,
+  uygulama ayağa kalkarken bir port'u yakalıyor onu gösteriyor gibi". Ölçüldü: `dotnet
+  watch` kendine rastgele iki port açıyor, sunucununki 2 saniye sonra geliyor; satır en
+  küçük numarayı gösteriyor, ilk port "başladı" sayılıyordu. Artık sunucunun çıktısına
+  yazdığı port başta (`serverScan.ts`; tam adres yazmayan Spring Boot ve Go için
+  `extractServerPorts`). Yazılmamış rastgele port ve bilinen hata ayıklama portları (5005,
+  9229, 35729) yalnızca ayrıntıda, "Yardımcı portlar"da. Şerit (`RunningLinks`) değişmedi.
+- **Gradle uygulamayı arkadaki hizmetinden başlatıyor**; hizmet önceki komuttan kaldıysa
+  port sekmenin altında değil. Portu, çıktısına yazan sekmeye veriliyor (`claimed`).
 - **Yabancı süreç sorularak kapatılıyor** (İSTEK: "çalışan portları durdurma da
   yapabiliyor olmamız gerekir"; önceki hâli yalnızca gösteriyordu). Sekmedeki komuta
   hâlâ Ctrl+C gidiyor. `ports::kill` pid'in o portu HÂLÂ dinlediğine bakıp kapatıyor:
@@ -2943,7 +2952,10 @@ Bkz. §1.43.
   bilinmiyor. Durdurmak da Ctrl+C ile değil, portu açan süreci kapatarak.
 - **Hot Reload yalnızca .NET'te.** Desteklenmeyen bir değişiklikte `dotnet watch`
   sekmesinde yeniden başlatmayı soruyor; sayfa bu soruyu yanıtlamıyor.
-- **Maven ve Gradle projeleri taranmıyor**; `commandRole` komutlarını tanıyor.
+- **Maven ve Gradle'da** yalnızca Spring Boot, Quarkus ve `application` eklentisi
+  tanınıyor; Python'da adı `app` olan Flask ve FastAPI uygulaması. Bu araçlar geliştirme
+  makinesinde kurulu değil: komutları ve çıktıları testte, gerçeğiyle denenmedi.
+- **Rastgele port veren sunucu** adresini yazmıyorsa portu "Yardımcı portlar"da kalıyor.
 - **Bir grupta en çok 12 proje**, üç düzey derinlik (`projects.rs`).
 - **Uygulama yeniden açılınca** hiç gösterilmemiş sekmenin "Son çıktı"sı yok: kabuğu
   sekmeye ilk gidişte doğuyor.

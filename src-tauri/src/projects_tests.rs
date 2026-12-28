@@ -132,6 +132,59 @@ fn oteki_projeler() {
     assert_eq!(first(&[("go.mod", ""), ("main.go", "")]), "go run .");
     assert_eq!(first(&[("manage.py", "")]), "python manage.py runserver");
     assert_eq!(first(&[("docker-compose.yml", "")]), "docker compose up");
+    assert_eq!(first(&[("artisan", "")]), "php artisan serve");
+    assert_eq!(first(&[("Gemfile", ""), ("bin/rails", "")]), "ruby bin/rails server");
+    assert_eq!(first(&[("Gemfile", "")]), "");
+}
+
+#[test]
+fn java_projeleri() {
+    let first = |files: &[(&str, &str)]| Dir::commands(files).first().cloned().unwrap_or_default();
+    let spring = "<plugin><artifactId>spring-boot-maven-plugin</artifactId></plugin>";
+    assert_eq!(
+        Dir::commands(&[("pom.xml", spring)]),
+        ["mvn spring-boot:run", "mvn package", "mvn test"]
+    );
+    assert_eq!(first(&[("pom.xml", "quarkus-maven-plugin")]), "mvn quarkus:dev");
+    // Kitaplik ve yalnizca modulleri toplayan ust proje baslatilamiyor.
+    assert_eq!(first(&[("pom.xml", "<project/>")]), "");
+    assert_eq!(first(&[("pom.xml", &format!("<packaging>pom</packaging>{spring}"))]), "");
+    let (own, up) = if cfg!(windows) {
+        (".\\gradlew.bat", "..\\gradlew.bat")
+    } else {
+        ("./gradlew", "../gradlew")
+    };
+    let wrapper = if cfg!(windows) { "gradlew.bat" } else { "gradlew" };
+    for (file, text, task) in [
+        ("build.gradle", "plugins {\n  id 'org.springframework.boot' version '3.4.0'\n}", "bootRun"),
+        ("build.gradle.kts", "plugins {\n  id(\"io.quarkus\")\n}", "quarkusDev"),
+        ("build.gradle.kts", "plugins {\n  application\n}", "run"),
+        ("build.gradle", "plugins {\n  id 'application'\n}", "run"),
+    ] {
+        assert_eq!(first(&[(file, text)]), format!("gradle {task}"), "{text}");
+        assert_eq!(first(&[(file, text), (wrapper, "")]), format!("{own} {task}"), "{text}");
+    }
+    // Surumu ustte, eklentisi alt projede: baslatilan alttaki, araci usttekiyle.
+    let root = "plugins {\n  id 'org.springframework.boot' version '3.4.0' apply false\n}";
+    let dir = Dir::new(&[
+        ("build.gradle", root),
+        (wrapper, ""),
+        ("api/build.gradle", "plugins {\n  id 'org.springframework.boot'\n}"),
+    ]);
+    let found = scan(&[dir.folder("", true)]);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].commands[0], format!("{up} bootRun"));
+}
+
+#[test]
+fn python_web_projeleri() {
+    let first = |files: &[(&str, &str)]| Dir::commands(files).first().cloned().unwrap_or_default();
+    let flask = "from flask import Flask\n\napp = Flask(__name__)\n";
+    assert_eq!(first(&[("app.py", flask)]), "python -m flask --app app run");
+    let fast = "app = FastAPI(title=\"x\")\n";
+    assert_eq!(first(&[("main.py", fast)]), "python -m uvicorn main:app --reload");
+    assert_eq!(first(&[("main.py", "def create():\n    app = Flask(__name__)\n")]), "");
+    assert_eq!(first(&[("app.py", "print('FastAPI(')")]), "");
 }
 
 #[test]

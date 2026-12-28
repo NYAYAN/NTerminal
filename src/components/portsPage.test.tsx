@@ -103,6 +103,7 @@ async function terminal(id: string, patch: { urls?: string[]; since?: number; te
   terminals.set(id, {
     term,
     runUrls: () => patch.urls ?? [],
+    runPorts: () => (patch.urls ?? []).map((url) => Number(new URL(url).port)),
     runningSince: () => patch.since ?? null,
     outputRange: () => ({ from: 0, to: 9 }),
     focus: () => {},

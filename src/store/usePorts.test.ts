@@ -86,6 +86,8 @@ function terminal(id: string, patch: { typed?: string; integration?: boolean } =
     integration: patch.integration ?? true,
     line: "",
     exitCode: 0,
+    ports: [] as number[],
+    runPorts: () => fake.ports,
     /** Ctrl+C'ye verilen cevap. */
     onInterrupt: () => end(id),
     term: { buffer: { active: { baseY: 0, cursorY: 0 } } },
@@ -483,6 +485,35 @@ it("başka bir komutla yeniden başlatmak: Hot Reload'a geçiş", async () => {
   begin("web", "dotnet run");
   expect(await restart("web", "dotnet watch run")).toBe(true);
   expect(web.insertCommand).toHaveBeenCalledExactlyOnceWith("dotnet watch run", true);
+});
+
+it("aracın kendi portu açılınca 'başlatılıyor' bitmiyor; sunucununki bekleniyor", async () => {
+  const web = terminal("web");
+  run(project, "dotnet watch");
+  await vi.advanceTimersByTimeAsync(0);
+  const tabId = Object.keys(waiting())[0];
+  begin(tabId, "dotnet watch");
+  h.ports = [port(59092, tabId)];
+  await refresh();
+  expect(waiting()[tabId]?.kind).toBe("starting");
+  h.ports = [port(59092, tabId), port(5159, tabId)];
+  web.ports = [5159];
+  await refresh();
+  expect(waiting()).toEqual({});
+});
+
+it("Gradle'ın arkadaki hizmetinin açtığı port, onu yazan sekmenin", async () => {
+  terminal("web").ports = [8080];
+  const java = (n: number) => ({ ...port(n, null), process: "java" });
+  h.ports = [java(8080), java(9000), port(5432, null)];
+  const owners = async () => {
+    await refresh();
+    return usePorts.getState().ports!.map((p) => p.tabId);
+  };
+  begin("web", ".\\gradlew.bat bootRun");
+  expect(await owners()).toEqual(["web", null, null]);
+  begin("web", "ng serve");
+  expect(await owners()).toEqual([null, null, null]);
 });
 
 it("portu kapatmak listeyi tazeliyor; olmazsa söyleniyor", async () => {
