@@ -67,6 +67,20 @@ o an ne çalıştığını söylüyor. `claude` yazılınca hemen, takma adla
 sonra çıkar. ssh, WSL ve tmux içinde çalışan Claude dışarıdan görünmediği için
 tanınmaz.
 
+**Claude bitince bildirim.** Bir sekmedeki Claude Code yanıtını bitirince işletim
+sistemi bildirimi çıkar: başlıkta sekmenin adı, altında sessionın adı, grup ve
+klasör. Bildirime tıklayınca N-Terminal öne gelir (küçültülmüş ya da arka planda
+gizli olsa bile) ve o sekme açılır; Portlar, *Tüm sessionlar* ya da Ayarlar açıksa
+kapanır.
+
+- Zaten o sekmeye bakıyorsanız çıkmaz.
+- Her sekmenin tek bildirimi durur, yenisi eskisinin yerine geçer. Kaçırılan
+  bildirim Bildirim Merkezi'nde kalır.
+- Claude izin ya da yanıt beklerken bildirim çıkmaz, yalnızca iş bitince.
+- SSH ve WSL içindeki Claude tanınmaz. Bir saniyeden kısa süren yanıt kaçabilir.
+- *Ayarlar › Oturum › Bildirimler*'den kapatılır. macOS ilk bildirimde izin sorar.
+  Linux'ta bildirim yok.
+
 **Sessions.** Sekmelerin altında, kenar çubuğunun en altında etkin grubun AI
 sessionları listelenir (sekmeler grup bölmesinde ağaç olarak duruyorsa ağacın
 altında). Bölüm kapalı gelir, altta tek satırdır; başlığına tıklayınca açılır ve
@@ -1140,6 +1154,7 @@ Varsayılan konum `%APPDATA%\NTerminal`:
 | `agent-sessions.json` | Sessions bölümündeki adlar, session grupları ve renkleri, seçilen ana klasörler ve hangi sessionın hangi grupta çalıştırıldığı |
 | `scrollback/<sekme>.ansi` | Sekme başına kaydedilmiş ekran çıktısı |
 | `shell-integration/` | Kabuğa yüklenen betikler |
+| `notify-icon.png` | Windows bildirimindeki simge |
 
 Ayar bolumleri (`appearance`, `behavior`) kapsayici duzeyinde
 `serde(default)` tasiyor: yeni bir alan eklendiginde diskte duran eski dosya
@@ -1232,7 +1247,7 @@ Gruplarda *birleştir*, gelen grupları mevcutların yanına ekler; ad çakış�
 On bir bölüm, dikey gezinme: **Genel** (dil, görünüm kipi), **Görünüm** (tema,
 terminal yazı tipi, **arayüz yazı tipi**, imleç), **Terminal** (kopyala/yapıştır,
 bağlantılar, komut önerisi),
-**Oturum** (devamlılık, sekme kapatma onayı), **Geçmiş**, **Profiller**,
+**Oturum** (devamlılık, bildirimler, sekme kapatma onayı), **Geçmiş**, **Profiller**,
 **Gruplar**, **Kısayollar**, **MCP** (bkz.
 [MCP](#mcp-uygulamayı-dışarıdan-kontrol-etmek)), **Yedekleme**, **Hakkında**.
 

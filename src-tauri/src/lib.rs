@@ -9,6 +9,7 @@ mod instance;
 mod mcp;
 mod model;
 mod nodever;
+mod notify;
 mod osinfo;
 mod paths;
 mod platform;
@@ -370,6 +371,60 @@ async fn agent_running(
             agents::running(&roots, id, &state.pty.foreground_procs(id), &agents::LiveDetails)
         })
         .collect())
+}
+
+/// Bir sekmedeki Claude turunu bitirdi. Arayuzdeki karsiligi
+/// `TURN_ENDED_EVENT` (`ipc.ts`).
+const TURN_ENDED_EVENT: &str = "agent:turn-ended";
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TurnEnded {
+    tab_id: String,
+    session_id: String,
+}
+
+/// Biten turlari arayuze bildirir; bildirimi gosterip gostermeyecegine o
+/// karar veriyor (hangi sekmeye bakildigini o biliyor).
+///
+/// Burada, arayuzun zamanlayicisinda degil: pencere gizliyken WebView
+/// zamanlayicilari kisiyor, bildirim ise tam o zaman gerekiyor. Turu saniyede
+/// bir birkac kucuk dosya; surec listesi yalnizca bir tur bitince okunuyor.
+fn watch_turns(app: tauri::AppHandle) {
+    use tauri::Emitter;
+    let Some(roots) = agents::Roots::from_env() else { return };
+    let mut turns = agents::Turns::default();
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let state = app.state::<AppState>();
+        let wanted = state.settings.lock().behavior.notify_claude_done;
+        let tabs = if wanted { state.pty.list() } else { Vec::new() };
+        if tabs.is_empty() {
+            turns = agents::Turns::default();
+            continue;
+        }
+        let mut done = turns.ended(&roots);
+        for tab_id in tabs {
+            if done.is_empty() {
+                break;
+            }
+            let procs = state.pty.foreground_procs(&tab_id);
+            let found = done
+                .iter()
+                .enumerate()
+                .find_map(|(at, pid)| Some((at, agents::tab_claude(&roots, &procs, *pid)?)));
+            if let Some((at, session_id)) = found {
+                done.swap_remove(at);
+                let _ = app.emit_to("main", TURN_ENDED_EVENT, TurnEnded { tab_id, session_id });
+            }
+        }
+    }
+}
+
+/// Isletim sistemi bildirimi; tiklaninca `notify::CLICK_EVENT` geliyor.
+#[tauri::command]
+fn notify_show(app: tauri::AppHandle, tab_id: String, title: String, lines: Vec<String>) -> CmdResult<()> {
+    notify::show(&app, &notify::Notice { tab_id, title, lines }).map_err(fail)
 }
 
 /// Masaustu uygulamasi kurulu olan araclar: "uygulamada ac" yalnizca onlarda.
@@ -1713,6 +1768,11 @@ pub fn run() {
                 window_state::restore(&main, &window_file);
             }
             tray::setup(app.handle(), &lang)?;
+            notify::setup(app.handle());
+            let handle = app.handle().clone();
+            std::thread::Builder::new()
+                .name("nterm-turns".into())
+                .spawn(move || watch_turns(handle))?;
             // Uygulama yeniden acildiginda gelen haber (bkz. instance.rs).
             let handle = app.handle().clone();
             instance.on_activate(move || tray::show_main(&handle));
@@ -1745,6 +1805,7 @@ pub fn run() {
             pty_list,
             agent_sessions,
             agent_running,
+            notify_show,
             agent_apps,
             agent_open_app,
             agent_messages,

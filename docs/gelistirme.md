@@ -254,6 +254,7 @@ src-tauri/
   src/store.rs                  settings/workspace kalıcılığı (atomik yazma)
   src/shells.rs                 kurulu kabukların tespiti
   src/agents.rs                 Claude, Codex, Gemini, Grok, Qwen kayıtlarının okuyucuları
+  src/notify.rs                 işletim sistemi bildirimi ve ona tıklama (Windows, macOS)
   src/mcp.rs                    MCP sunucusu: HTTP, token, izinler, dosya sınırı
   src/mcp_tools.json            MCP araçlarının adı, izni ve argüman şeması
   src/procs.rs                  ön plandaki süreçler: ad, komut satırı, klasör

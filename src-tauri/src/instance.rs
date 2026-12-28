@@ -141,7 +141,13 @@ impl Drop for Instance {
 #[cfg(windows)]
 fn event_name(root: &Path) -> String {
     let kind = if cfg!(debug_assertions) { "dev-" } else { "" };
-    format!("Local\\NTerminal-{kind}{:016x}", fnv1a(folder_key(root).as_bytes()))
+    format!("Local\\NTerminal-{kind}{:016x}", folder_hash(root))
+}
+
+/// Veri klasorunun ozeti; farkli yazimlar ayni sonucu veriyor.
+#[cfg(windows)]
+pub fn folder_hash(root: &Path) -> u64 {
+    fnv1a(folder_key(root).as_bytes())
 }
 
 /// Ayni klasorun farkli yazimlari ayni anahtari vermeli: buyuk/kucuk harf,

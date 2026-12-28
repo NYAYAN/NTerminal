@@ -244,6 +244,12 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: "session", group: "settings.newTabs", key: "settings.inheritCwd" },
   {
     section: "session",
+    group: "settings.notices",
+    key: "settings.notifyClaudeDone",
+    hint: "settings.notifyClaudeDoneHint",
+  },
+  {
+    section: "session",
     group: "settings.closeTabSection",
     key: "settings.confirmCloseTab",
     hint: "settings.confirmCloseTabHint",

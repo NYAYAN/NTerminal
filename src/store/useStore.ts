@@ -1079,6 +1079,7 @@ export const useStore = create<Store>((set, get) => ({
       closeAction: "background",
       macOptionIsMeta: false,
       checkUpdates: true,
+      notifyClaudeDone: true,
     },
     profiles: [],
     defaultProfileId: "",

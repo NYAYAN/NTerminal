@@ -1623,6 +1623,23 @@ export function SettingsDialog() {
               </div>
 
               <div className="section">
+                <h3>{t("settings.notices")}</h3>
+                <div className="check-row" data-setting="settings.notifyClaudeDone">
+                  <input
+                    id="notifyClaudeDone"
+                    type="checkbox"
+                    checked={settings.behavior.notifyClaudeDone}
+                    onChange={(e) =>
+                      void store().patchBehavior({ notifyClaudeDone: e.target.checked })
+                    }
+                  />
+                  <label htmlFor="notifyClaudeDone">{t("settings.notifyClaudeDone")}</label>
+                </div>
+                <SettingHint>{t("settings.notifyClaudeDoneHint")}</SettingHint>
+                {undoBehavior("notifyClaudeDone")}
+              </div>
+
+              <div className="section">
                 <h3>{t("settings.closeTabSection")}</h3>
                 <div className="field" data-setting="settings.confirmCloseTab">
                   <label>{t("settings.confirmCloseTab")}</label>

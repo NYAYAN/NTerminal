@@ -2628,6 +2628,34 @@ penceresi, Tüm sessionlar. Pencere kapanınca ve oturum sonu iletisinde son kay
 veride 100.000 satır. Kanal iletileri numaralı, düşen bir ileti akışı durdururdu; kayıp
 taşımadan gelmiş görünmüyor.
 
+### 1.45 Claude bitince bildirim
+
+**İstek:** "birden fazla projede claude çalıştırıyorum … bitmesini tek tek tıklayarak
+bakıyorum … bildirime tıklayınca ilgili session'a otomatik gitsin."
+
+**Turun bittiği nereden biliniyor.** Claude Code her süreci için
+`~/.claude/sessions/<pid>.json` yazıyor; `status` alanı turu izliyor. Ölçüldü (2.1.358,
+üç sekme): istemle `busy`, bitince 50 ms içinde `idle`, izin sorarken `waiting`, arkada
+komut bırakan tur `shell`. `agents::Turns` saniyede bir okuyor, `busy` → `idle`/`shell`
+geçişini haber veriyor. Claude'un kancaları (hooks) seçilmedi: kullanıcının
+`~/.claude/settings.json`unu değiştirmek gerekirdi. İzleme Rust'ta, çünkü pencere gizliyken
+WebView zamanlayıcıları kısıyor.
+
+**Bildirim** (`notify.rs`). `tauri-plugin-notification` masaüstünde tıklamayı bildirmiyor;
+Windows'ta WinRT, macOS'ta `UNUserNotificationCenter` doğrudan kullanılıyor. Windows'ta
+bildirim nesnesinin `Activated` olayı yetmedi: afiş ekrandayken geliyor, Bildirim
+Merkezi'nden gelmiyor (ölçüldü). Tıklamayı COM sınıfı karşılıyor
+(`INotificationActivationCallback`), kimliği
+`HKCU\Software\Classes\AppUserModelId\<kimlik>` altında. Kayıt varken kısayolun simgesi kullanılmıyor,
+`IconUri` veri klasöründeki `notify-icon.png`yi gösteriyor. `LocalServer32` yazılmıyor,
+uygulama açıkken gerekmiyor. Taşınabilir kopyanın ve geliştirme örneğinin kimliği veri
+klasörünün özetiyle ayrı, yoksa tıklama yanındaki kurulu uygulamaya giderdi.
+
+**Doğrulama** (Windows 11, geliştirme derlemesi, gerçek Claude Code, sahte API). Bildirime
+basınca pencere öne geldi, Portlar kapandı, öteki gruptaki sekme açıldı: küçültülmüşken,
+arka planda gizliyken ve Bildirim Merkezi'nden. Bakılan sekmede, izin beklerken ve ayar
+kapalıyken bildirim çıkmadı. macOS kodu yalnızca derlendi (`cargo check`), denenmedi.
+
 ## 2. Açık işler
 
 Sıra önerisi yukarıdan aşağı.
@@ -3043,6 +3071,19 @@ kutusu ve Ctrl+C çalışıyor. Testler: `writeQueue.test.ts`, `pty_tests.rs`.
 - Gerçek bir parola yöneticisi ve metin genişletici denenmedi. macOS, Linux ve sürüm
   derlemesinde ölçülmedi.
 
+### 2.14 Claude bildiriminin açık uçları
+
+Bkz. §1.45.
+
+- **macOS'ta denenmedi**: izin sorusu, afiş ve tıklama.
+- **Kurulu sürümde denenmedi.** Kısayolun kimliğiyle COM tıklaması ayrı bir betikle
+  doğrulandı, N-Terminal'in sürüm derlemesiyle değil.
+- **Uygulama kapalıyken** eski bildirime basmak onu açmıyor (`LocalServer32` yok).
+- **Bir saniyeden kısa tur** iki okuma arasında kalabiliyor.
+- **Kaldırınca** `AppUserModelId` altındaki üç değer kayıt defterinde kalıyor.
+- **Ekranda bekleyen başka bir bildirim** (ör. Claude masaüstününki) varsa afiş onun
+  kapanmasını bekliyor; Windows'un sırası.
+
 ---
 
 ## 3. Tekrar ısıracak tuzaklar
@@ -3191,6 +3232,12 @@ kullan.
 süren animasyonu iptal ediyor (`Viewport._sync`): tekerleğin yarısından fazlası
 kayboluyor, `scrollToBottom()` yarıda kalıyor. Akıcılık `lib/wheelScroll.ts`te;
 seçenek 0'da kalmalı (§1.32).
+
+**Claude masaüstü uygulamasından başlatılan program HKCU'ya kendi kopyasını yazıyor.**
+Uygulama paketli; ondan doğan süreçlerin `HKCU\Software` yazmaları yalnızca pakette
+görünüyor, geri okuyunca da orada duruyor. Windows kabuğu görmediği için bildirim
+tıklaması hiç gelmedi ve hata kodda sanıldı (§1.45). Kabuğun okuduğu bir kaydı denerken
+örneği Terminal panelinden başlat.
 
 ---
 

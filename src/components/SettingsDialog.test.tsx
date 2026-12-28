@@ -1036,6 +1036,7 @@ describe("oturum bölümü", () => {
       "Oturum devamlılığı",
       "Ekran çıktısı",
       "Yeni sekmeler",
+      "Bildirimler",
       "Kapatma",
     ]);
     const output = [...container.querySelectorAll(".section")][1];

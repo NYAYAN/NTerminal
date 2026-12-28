@@ -1874,6 +1874,18 @@ export const MESSAGES = {
   ],
   "settings.screenOutput": ["Ekran çıktısı", "Screen output"],
   "settings.newTabs": ["Yeni sekmeler", "New tabs"],
+  "settings.notices": ["Bildirimler", "Notifications"],
+  "settings.notifyClaudeDone": [
+    "Claude işini bitirince bildir",
+    "Notify when Claude finishes",
+  ],
+  "settings.notifyClaudeDoneHint": [
+    "Bir sekmedeki Claude Code yanıtını bitirince işletim sistemi bildirimi çıkar; tıklayınca o sekme açılır. Zaten o sekmeye bakıyorsanız çıkmaz. SSH ve WSL içindeki Claude bunu bildiremiyor.",
+    "Shows a system notification when Claude Code finishes its reply in a tab; clicking it opens that tab. Nothing appears for the tab you are already looking at. Claude running over SSH or in WSL cannot be detected.",
+  ],
+  // Bildirimin kendisi; başlığın yerini işletim sistemi belirliyor ve kırpıyor,
+  // o yüzden sekmenin adı başta.
+  "notify.claudeDone": ["{tab}: Claude bitirdi", "{tab}: Claude is done"],
   "settings.makeDefault": ["Varsayılan yap", "Make default"],
   "settings.isDefault": ["Yeni sekmeler bu profille açılıyor", "New tabs open with this profile"],
   // Kısayollar bölümünün alt başlıkları (`keys.ts` ACTION_GROUPS).

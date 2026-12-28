@@ -80,6 +80,7 @@ function settings(patch: Partial<Settings["appearance"]> = {}, behavior = {}): S
       macOptionIsMeta: false,
       closeAction: "background",
       checkUpdates: true,
+      notifyClaudeDone: true,
       ...behavior,
     },
     profiles: [],

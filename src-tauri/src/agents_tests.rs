@@ -1136,3 +1136,81 @@ fn bilinmeyen_oturumun_mesajlari_yok() {
         assert_eq!(messages(&dir.roots(), &SessionRef { tool, id: A.into() }), None);
     }
 }
+
+/// `sessions/<pid>.json`a durum yazip izleyiciye soran yardimci.
+fn durum(d: &Dir, pid: u32, status: &str, entrypoint: &str) {
+    let row = json!({"pid": pid, "sessionId": A, "status": status, "entrypoint": entrypoint});
+    d.write(&format!("claude/sessions/{pid}.json"), &row.to_string());
+}
+
+#[test]
+fn biten_tur_surec_kaydindan() {
+    let d = Dir::new("tur");
+    let mut turns = Turns::default();
+    let mut sor = |status: &str| {
+        durum(&d, 9, status, "cli");
+        turns.ended(&d.roots())
+    };
+    // Claude aciliyor, bosta: haber yok.
+    assert!(sor("idle").is_empty());
+    assert!(sor("busy").is_empty());
+    assert!(sor("busy").is_empty());
+    assert_eq!(sor("idle"), [9]);
+    // Bir kez: bosta beklerken yinelenmiyor.
+    assert!(sor("idle").is_empty());
+
+    // Izin sorusu tur bitisi degil; reddedilince de kullanici zaten orada.
+    sor("busy");
+    assert!(sor("waiting").is_empty());
+    assert!(sor("idle").is_empty());
+    sor("busy");
+    sor("waiting");
+    sor("busy");
+    assert_eq!(sor("idle"), [9]);
+
+    // Arkada komut birakan tur `shell` ile bitiyor (olculdu); o komut sonradan
+    // bitince gelen `idle` yeni bir tur degil.
+    sor("busy");
+    assert_eq!(sor("shell"), [9]);
+    assert!(sor("idle").is_empty());
+
+    // Bilinmeyen bir durum tur bitti sayilmiyor.
+    sor("busy");
+    assert!(sor("yeni-bir-durum").is_empty());
+}
+
+#[test]
+fn biten_turda_yarim_kayit_ve_masaustu() {
+    let d = Dir::new("tur-yarim");
+    let mut turns = Turns::default();
+    durum(&d, 9, "busy", "cli");
+    durum(&d, 10, "busy", "claude-desktop");
+    d.write("claude/sessions/9.anahtar.key", "x");
+    assert!(turns.ended(&d.roots()).is_empty());
+    // Dosya yazilirken okundu: tur kaybolmuyor, bir sonrakinde bitiyor.
+    d.write("claude/sessions/9.json", "{\"pid\": 9, \"sta");
+    durum(&d, 10, "idle", "claude-desktop");
+    assert!(turns.ended(&d.roots()).is_empty());
+    durum(&d, 9, "idle", "cli");
+    assert_eq!(turns.ended(&d.roots()), [9]);
+
+    // Calisirken kapanan Claude: kaydi siliniyor, haber yok.
+    durum(&d, 9, "busy", "cli");
+    turns.ended(&d.roots());
+    std::fs::remove_file(d.0.join("claude/sessions/9.json")).unwrap();
+    assert!(turns.ended(&d.roots()).is_empty());
+}
+
+#[test]
+fn turu_biten_surec_sekmenin_kendi_claudeu_olmali() {
+    let d = Dir::new("tur-sekme");
+    durum(&d, 9, "busy", "cli");
+    durum(&d, 12, "idle", "cli");
+    let procs = [proc(9, "claude", None), proc(11, "bash", None), proc(12, "claude", None)];
+    let bul = |pid| tab_claude(&d.roots(), &procs, pid);
+    assert_eq!(bul(9).as_deref(), Some(A));
+    // Claude'un calistirdigi `claude -p`: asil tur suruyor.
+    assert_eq!(bul(12), None);
+    // Baska bir sekmenin ya da programin sureci.
+    assert_eq!(bul(77), None);
+}

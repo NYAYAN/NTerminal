@@ -1363,6 +1363,65 @@ fn claude_open(home: &Path, proc: &Proc) -> Option<(String, OpenIn, Option<Activ
     Some((id.to_string(), if desktop { OpenIn::App } else { OpenIn::Elsewhere }, activity))
 }
 
+/// Claude'un turu bitirdigini surec kayitlarindan anlayan izleyici.
+///
+/// Surec tur bitince kapanmiyor; biten turu kaydin `status` alani soyluyor.
+/// OLCULDU (2.1.358, terminalde): istemle `busy`, bitince 50 ms icinde `idle`;
+/// izin sorarken `waiting`. Arkada komut birakan tur `idle` degil `shell` ile
+/// bitiyor: yalnizca `idle`a bakilsaydi sunucu baslatan Claude haber vermezdi.
+///
+/// Masaustu uygulamasinin surecleri atlaniyor, onlar bir sekmede degil.
+#[derive(Default)]
+pub struct Turns {
+    busy: HashSet<u32>,
+}
+
+impl Turns {
+    /// Son cagridan beri turu biten surecler. Ilk gorulen surec yalnizca
+    /// kaydediliyor: N-Terminal acilirken eski turlar haber olmuyor.
+    pub fn ended(&mut self, roots: &Roots) -> Vec<u32> {
+        let mut busy = HashSet::new();
+        let mut done = Vec::new();
+        for path in entries(&roots.claude.join("sessions")) {
+            if !has_ext(&path, "json") {
+                continue;
+            }
+            let Some(pid) = stem(&path).and_then(|s| s.parse().ok()) else { continue };
+            let was = self.busy.contains(&pid);
+            let Some(row) = read_json(&path) else {
+                // Yarisi yazilmisken okundu; bir sonraki turda belli olur.
+                if was {
+                    busy.insert(pid);
+                }
+                continue;
+            };
+            if text(&row, "entrypoint") == Some("claude-desktop") {
+                continue;
+            }
+            match text(&row, "status") {
+                Some("busy") => {
+                    busy.insert(pid);
+                }
+                Some("idle" | "shell") if was => done.push(pid),
+                _ => {}
+            }
+        }
+        self.busy = busy;
+        done
+    }
+}
+
+/// Bu surec sekmenin Claude'u mu; oyleyse acik oturumu.
+///
+/// Yalnizca en ustteki: Claude'un calistirdigi `claude -p` de kendi kaydini
+/// yaziyor ve o bitince asil tur suruyor.
+pub fn tab_claude(roots: &Roots, procs: &[Proc], pid: u32) -> Option<String> {
+    let (top, id) = procs
+        .iter()
+        .find_map(|p| claude_open(&roots.claude, p).map(|(id, ..)| (p.pid, id)))?;
+    (top == pid).then_some(id)
+}
+
 /// Su anda bir surecte ACIK olan oturumlar (masaustu uygulamasi ve baska
 /// terminaller dahil).
 ///

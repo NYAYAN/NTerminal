@@ -255,6 +255,8 @@ export interface Behavior {
    * yapılan bir istek olmamalı.
    */
   checkUpdates: boolean;
+  /** Bir sekmedeki Claude Code turunu bitirince işletim sistemi bildirimi. */
+  notifyClaudeDone: boolean;
 }
 
 export interface Settings {
@@ -930,6 +932,12 @@ export interface AgentRunning {
   sessionId: string | null;
   /** Aracın çalışma klasörünün anahtarı; okunamadıysa null. */
   folderKey: string | null;
+}
+
+/** Bir sekmedeki Claude turunu bitirdi. */
+export interface TurnEnded {
+  tabId: string;
+  sessionId: string;
 }
 
 /** Bir sürecin dinlediği port. */

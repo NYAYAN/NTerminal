@@ -43,6 +43,7 @@ import type {
   SearchFlags,
   AgentMessage,
   SessionRef,
+  TurnEnded,
   Settings,
   ForegroundInfo,
   SpawnResult,
@@ -123,6 +124,9 @@ export const api = {
     invoke<AgentScan | null>("agent_sessions", { folders, since }),
   /** Verilen sekmelerde şu an çalışan AI araçları ve açık oturumları. */
   agentRunning: (tabIds: string[]) => invoke<AgentRunning[]>("agent_running", { tabIds }),
+  /** İşletim sistemi bildirimi; tıklanınca `onNoticeClick`. Sekme başına bir tane. */
+  notifyShow: (tabId: string, title: string, lines: string[]) =>
+    invoke<void>("notify_show", { tabId, title, lines }),
   /** Masaüstü uygulaması kurulu olan araçlar. */
   agentApps: () => invoke<AgentTool[]>("agent_apps"),
   /** Session'ı aracın masaüstü uygulamasında açar; uygulama yoksa hata. */
@@ -439,6 +443,21 @@ export const MCP_CALL_EVENT = "mcp:call";
 
 export function onMcpCall(handler: (call: McpCall) => void): Promise<UnlistenFn> {
   return listen<McpCall>(MCP_CALL_EVENT, (event) => handler(event.payload));
+}
+
+/** Rust'taki `TURN_ENDED_EVENT` ile aynı (`lib.rs`). */
+export const TURN_ENDED_EVENT = "agent:turn-ended";
+
+export function onTurnEnded(handler: (turn: TurnEnded) => void): Promise<UnlistenFn> {
+  return listen<TurnEnded>(TURN_ENDED_EVENT, (event) => handler(event.payload));
+}
+
+/** Rust'taki `CLICK_EVENT` ile aynı (`notify.rs`). */
+export const NOTIFY_CLICK_EVENT = "notify:click";
+
+/** Bildirime tıklandı; pencereyi Rust öne getirdi, yük sekmenin kimliği. */
+export function onNoticeClick(handler: (tabId: string) => void): Promise<UnlistenFn> {
+  return listen<string>(NOTIFY_CLICK_EVENT, (event) => handler(event.payload));
 }
 
 /** Rust'taki `OPEN_FILE_EVENT` ile aynı: fark penceresi ana pencereye dosya açtırıyor. */

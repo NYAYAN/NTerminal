@@ -392,6 +392,11 @@ pub struct Behavior {
     /// olmadan yapilan bir istek olmamali. Varsayilan acik - guncellemeyi
     /// kacirmak, istegin kendisinden buyuk bir maliyet.
     pub check_updates: bool,
+    /// Bir sekmedeki Claude Code turunu bitirince isletim sistemi bildirimi.
+    ///
+    /// Varsayilan acik: istegin kendisi bu, ve bakilan sekme icin zaten
+    /// gosterilmiyor.
+    pub notify_claude_done: bool,
 }
 
 impl Default for Behavior {
@@ -421,6 +426,7 @@ impl Default for Behavior {
             prompt_dir_color: String::new(),
             close_action: "background".into(),
             check_updates: true,
+            notify_claude_done: true,
         }
     }
 }
