@@ -1053,7 +1053,9 @@ kaybolurdu.
 
 **cmd.exe** çıkış kodu bildiremiyor: `PROMPT` değişkeni her istemde yeniden
 değerlendiriliyor ama `%ERRORLEVEL%` atama anında bir kez çözülüyor. İstem ve
-klasör işaretleri geliyor, komut metni ise ekran tamponundan okunuyor.
+klasör işaretleri geliyor, komutun başladığı bildirilmiyor: kutudan, Portlar'dan ya
+da MCP'den gönderileni uygulama kendisi işaretliyor, terminale elle yazılanın metni
+ekran tamponundan okunuyor.
 
 ### "Tampondan" ne demek?
 
@@ -1110,8 +1112,13 @@ aktarıma girmez. Bağlantı komutu terminalde çalıştırılınca token N-Term
 geçmişine, ekran kaydına ve favorilerine yıldızlanmış yazılır. *Yenile* eski
 token'ı geçersiz kılar. *Tüm ayarları sıfırla* sunucuyu da kapatır.
 
-`cmd` çıkış kodu ve komut sonu bildirmediği için orada `run_command` sonucu
-beklemez, ekranın son satırlarını döner.
+**Komutun bitmesini beklemek.** `run_command` komut biter bitmez çıktıyı ve çıkış
+kodunu döner. 45 saniyede bitmeyen komut çalışmaya devam eder; istemci bitişini
+`wait_command` ile bekler. O da en çok 45 saniye sürer (istemciler uzun isteği
+yarıda bırakıyor), komut bitmediyse yeniden çağrılır. Kendiliğinden bitmeyen bir
+programda (sunucu, `ssh`, başka bir AI sessionı) `quiet_seconds` verilir: program o
+kadar süre bir şey yazmazsa araç ekranı döner. `cmd` çıkış kodunu bildirmez, orada
+kod boş gelir.
 
 ## Tema okunabilirliği
 

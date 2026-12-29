@@ -8,7 +8,7 @@
   {
     "name": "read_output",
     "permission": "read",
-    "description": "Read the last lines of a tab's terminal, including scrollback.",
+    "description": "Read the last lines of a tab's terminal, including scrollback, and whether its command is still running. To wait for the end, use wait_command.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -534,21 +534,36 @@
   {
     "name": "run_command",
     "permission": "run",
-    "description": "Run a one-line command in a tab and return its output and exit code. A command that takes longer keeps running and is reported as still running; follow it with read_output.",
+    "description": "Run a one-line command in a tab and wait for it. Returns as soon as it ends, with status finished, the output and the exit code. When the status is running, the time is up and the command goes on: call wait_command until it is finished. For a program that does not end by itself (a server, ssh, a REPL), pass quiet_seconds.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "tab_id": { "type": "string" },
         "command": { "type": "string" },
-        "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 45, "description": "How long to wait for the result. Default 45." }
+        "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 45, "description": "How long to wait for the result. Default 45." },
+        "quiet_seconds": { "type": "integer", "minimum": 1, "maximum": 30, "description": "Also return when nothing has been printed for this long." }
       },
       "required": ["tab_id", "command"]
     }
   },
   {
+    "name": "wait_command",
+    "permission": "read",
+    "description": "Wait until the command running in a tab ends, then return its output and exit code. Returns at once when it has already ended. When the status is running, the time is up: call it again. Use this instead of polling read_output. For a program that does not end by itself (ssh, a REPL, another AI session), pass quiet_seconds.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": { "type": "string" },
+        "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 45, "description": "Default 45." },
+        "quiet_seconds": { "type": "integer", "minimum": 1, "maximum": 30, "description": "Also return when nothing has been printed for this long." }
+      },
+      "required": ["tab_id"]
+    }
+  },
+  {
     "name": "send_input",
     "permission": "run",
-    "description": "Type text into the program running in a tab. Enter is pressed unless enter is false.",
+    "description": "Type text into the program running in a tab. Enter is pressed unless enter is false. To wait for what follows, use wait_command.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -583,7 +598,7 @@
   {
     "name": "run_project",
     "permission": "run",
-    "description": "Start, build, stop or restart a project from list_projects. Start and build run in a tab of the project and return at once; follow them with read_output and list_ports. Building a .NET or Rust project that is running stops it, builds it, and starts it again if the build succeeds.",
+    "description": "Start, build, stop or restart a project from list_projects. Start runs in a tab of the project and returns at once; follow it with read_output and list_ports. Build waits for the result like run_command. Building a .NET or Rust project that is running stops it, builds it, and starts it again if the build succeeds.",
     "inputSchema": {
       "type": "object",
       "properties": {

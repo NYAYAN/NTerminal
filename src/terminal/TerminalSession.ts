@@ -76,6 +76,20 @@ interface TrackedBlock {
   exitCode: number | null;
   durationMs: number | null;
   running: boolean;
+  /** Komut ekranı sildiyse çıktısının ilk satırı: kendi istem satırı da silindi. */
+  clearedAt: number | null;
+}
+
+/** Sekmede çalışmış ya da çalışan bir komut (bkz. `commandRuns`). */
+export interface CommandRun {
+  id: string;
+  command: string;
+  exitCode: number | null;
+  durationMs: number | null;
+  /** Bitti ve ardından yeni istem geldi: çıktının sonu belli. */
+  ended: boolean;
+  /** Komuttan sonra çizilen istem sayısı (bkz. `waitsAtPrompt`). */
+  prompts: number;
 }
 
 /**
@@ -238,6 +252,8 @@ const RESTORE_RESET =
  * gibi davranıyor; işaret GEÇ gelirse iddia geri açılıyor (bkz. `noteIntegration`).
  */
 const INTEGRATION_PROBE_MS = 5000;
+/** Bu süre dolana kadar gelmemiş ilk istem hâlâ gelebilir (bkz. `starting`). */
+const FIRST_PROMPT_MS = 30_000;
 
 /** Tam ekrandayken ön plandaki programın yeniden sorulma aralığı (bkz. `watchForeground`). */
 const FOREGROUND_POLL_MS = 1000;
@@ -366,6 +382,7 @@ export class TerminalSession {
   /** Kabuktan en az bir OSC 133 işareti geldi mi — iddianın KANITI. */
   private integrationSeen = false;
   private integrationProbe: number | null = null;
+  private startingUntil = 0;
   /**
    * Bu kabuğun işaret anahtarı (`NTERMINAL_NONCE`); gerekçesi `newMarkKey`.
    * Her `start`ta yenileniyor.
@@ -445,6 +462,10 @@ export class TerminalSession {
   private blockSeq = 0;
   private blockSyncFrame: number | null = null;
   private blockListener: (() => void) | null = null;
+  /** Komutun bitmesini bekleyenler (bkz. `onRunChange`). */
+  private runListeners = new Set<() => void>();
+  /** Kabuktan en son ne zaman çıktı geldi; susan programı MCP bundan anlıyor. */
+  lastOutputAt = 0;
   /** Kabuk görünür istem yerine boş satır bırakıyor mu (OSC 633;P;BlockHeader). */
   private blockHeaderMode = false;
   /** Uygulama komut satırı etkin mi (imleç gizli, stdin kapalı). */
@@ -886,6 +907,7 @@ export class TerminalSession {
            */
           if (this.disposed) return;
           this.outputSinceSave = true;
+          this.lastOutputAt = Date.now();
           this.term.write(bytes, () => this.scanNewLines());
         },
       );
@@ -899,6 +921,7 @@ export class TerminalSession {
       this.shell = result.shell;
       this.integration = result.integration;
       this.integrationClaimed = result.integration;
+      this.startingUntil = result.integration ? Date.now() + FIRST_PROMPT_MS : 0;
       this.armIntegrationProbe();
       // Temel durumu hemen bildir: arayüzün deposunda bir kayıt olmadan
       // yeniden çizim tetiklenmiyor.
@@ -1273,13 +1296,17 @@ export class TerminalSession {
       exitCode: null,
       durationMs: null,
       running: false,
+      clearedAt: null,
     });
 
     // Sınırı aşanları at ve işaretçilerini bırak: her işaretçi xterm'de
     // güncellenmeye devam ediyor, birikmesi bedava değil.
+    // Önce komutsuz istemler: cmd'de toplu iş dosyasının her satırı bir istem
+    // (bkz. `waitsAtPrompt`) ve süren komutun kaydı düşmemeli.
     while (this.blocks.length > MAX_BLOCKS) {
-      const dropped = this.blocks.shift();
-      dropped?.marker.dispose();
+      const empty = this.blocks.slice(0, -1).findIndex((block) => !block.command);
+      const [dropped] = this.blocks.splice(Math.max(0, empty), 1);
+      dropped.marker.dispose();
     }
     this.notifyBlocks();
   }
@@ -1345,6 +1372,63 @@ export class TerminalSession {
       out.push(view);
     }
     return out;
+  }
+
+  // ------------------------------------------------------ komutu izleme (MCP)
+
+  /**
+   * Sekmede çalışan komutlar, eskiden yeniye; ekrandan silinenler DAHİL.
+   *
+   * `snapshotBlocks` işaretçisi kapanan bloğu eliyor ve çıktısı kaydırma
+   * geçmişini aşan komut bittiğinde orada bulunmuyordu. ÖLÇÜLDÜ: MCP hemen
+   * biten 14 bin satırlık komutu süresi dolana kadar bekledi, çıkış kodunu da
+   * veremedi.
+   */
+  commandRuns(): CommandRun[] {
+    const last = this.blocks.length - 1;
+    const runs = this.blocks.flatMap(({ id, command, exitCode, durationMs, running }, i) =>
+      command ? [{ id, command, exitCode, durationMs, ended: !running, prompts: last - i }] : [],
+    );
+    const latest = runs.at(-1);
+    if (latest?.ended) latest.ended = this.waitsAtPrompt();
+    return runs;
+  }
+
+  /**
+   * Kabuk gerçekten isteminde mi bekliyor?
+   *
+   * cmd, `@echo off` demeyen toplu iş dosyasının HER satırını da istemiyle
+   * yazıyor ve işaretler orada da geliyor. O satır hemen geçiliyor; gerçek
+   * istemde imleç `C:\…>` satırında kalıyor.
+   */
+  private waitsAtPrompt(): boolean {
+    if (!this.atPrompt || this.family() !== "cmd") return this.atPrompt;
+    const { baseY, cursorY } = this.term.buffer.active;
+    return this.readBlockText(baseY + cursorY, baseY + cursorY).includes(">");
+  }
+
+  /**
+   * Komutun çıktısı, kendi istem satırından sonraki isteme kadar. İstem satırı
+   * geçmişten düştüyse tampondaki her şey bu komutun.
+   */
+  commandOutput(id: string): string {
+    const at = this.blocks.findIndex((block) => block.id === id);
+    if (at < 0) return "";
+    const { marker, clearedAt } = this.blocks[at];
+    const later = this.blocks.slice(at + 1);
+    const next = (later.find((block) => block.command) ?? later.at(-1))?.marker;
+    const end = next && !next.isDisposed ? next.line - 1 : this.term.buffer.active.baseY + this.term.rows - 1;
+    return this.readBlockText(clearedAt ?? (marker.isDisposed ? 0 : marker.line), end);
+  }
+
+  /** Komut başlayınca, bitince ya da kabuk kapanınca haber verir; dönen işlev bırakır. */
+  onRunChange(listener: () => void): () => void {
+    this.runListeners.add(listener);
+    return () => void this.runListeners.delete(listener);
+  }
+
+  private notifyRun() {
+    for (const listener of [...this.runListeners]) listener();
   }
 
   /**
@@ -1489,6 +1573,7 @@ export class TerminalSession {
 
   private notifyBlocks() {
     this.blockListener?.();
+    this.notifyRun();
   }
 
   /**
@@ -1805,6 +1890,7 @@ export class TerminalSession {
     if (this.atPrompt === value) return;
     this.atPrompt = value;
     this.emitInputSignals();
+    this.notifyRun();
   }
 
   /**
@@ -1993,6 +2079,24 @@ export class TerminalSession {
   }
 
   /**
+   * Komutu kabuğa yazıp çalıştırır. Uygulamanın gönderdiği her komut (kutu,
+   * geçmiş, Portlar, MCP) buradan geçiyor.
+   *
+   * Kabuklar başlangıcı kendileri bildiriyor (133;C), cmd bildirmiyor (bkz.
+   * nterminal.cmd): ondan gelen tek şey bir sonraki istem. Başlangıç burada
+   * işaretlenmeyince o istem hiçbir komutun sonu sayılmıyordu. ÖLÇÜLDÜ: MCP
+   * 0,8 saniyede biten komutu 45 saniye bekledi.
+   */
+  submitCommand(command: string) {
+    const starts = this.atPrompt && command.trim() && this.integration && this.family() === "cmd";
+    this.sendKeys(`${command}\r`);
+    if (!starts) return;
+    this.setAtPrompt(false);
+    this.markBlockRunning(command);
+    this.beginCommand(command, "buffer");
+  }
+
+  /**
    * Boş yanıt satırından gelen TUŞ (ok, Tab, Esc, Boşluk): yalnızca program
    * tuşları tek tek okuyorsa gidiyor. Kararı Rust yazmadan hemen önce,
    * terminalin o anki kipine bakarak veriyor; gerekçesi `lineKey` üzerinde.
@@ -2019,9 +2123,12 @@ export class TerminalSession {
     if (!this.strayKeys) return;
     this.strayKeys = false;
     if (this.exited) return;
+    void api.ptyWrite(this.tabId, strayKeyReset(this.family(), platform())).catch(() => {});
+  }
+
+  private family() {
     const kind = this.settings.profiles.find((p) => p.id === this.profileId)?.kind;
-    const reset = strayKeyReset(shellFamily(kind, this.shell, platform()), platform());
-    void api.ptyWrite(this.tabId, reset).catch(() => {});
+    return shellFamily(kind, this.shell, platform());
   }
 
   /**
@@ -2247,6 +2354,7 @@ export class TerminalSession {
     if (this.blockSyncFrame !== null) window.cancelAnimationFrame(this.blockSyncFrame);
     this.blockSyncFrame = null;
     this.blockListener = null;
+    this.notifyRun();
     this.stopWheel();
     this.wheelUnbind?.();
     this.wheelUnbind = null;
@@ -2358,6 +2466,17 @@ export class TerminalSession {
       this.term.parser.registerOscHandler(633, (payload) => {
         this.handleOsc633(payload);
         return true;
+      }),
+    );
+    // Ekranı silen komut (bkz. `commandOutput`). Silmeyi xterm yapıyor.
+    this.disposables.push(
+      this.term.parser.registerCsiHandler({ final: "J" }, ([mode]) => {
+        const block = this.blocks.at(-1);
+        const { type, baseY } = this.term.buffer.active;
+        if ((mode === 2 || mode === 3) && block?.running && type === "normal") {
+          block.clearedAt = mode === 3 ? 0 : baseY;
+        }
+        return false;
       }),
     );
     // OSC 7: standart "çalışma dizini bildirimi"
@@ -2550,6 +2669,7 @@ export class TerminalSession {
     this.exited = true;
     this.exitCode = code;
     this.running = false;
+    this.notifyRun();
     if (this.activeHistoryId) {
       void api
         .historyFinish(this.activeHistoryId, code, Date.now() - this.activeStartedAt)
@@ -2588,6 +2708,18 @@ ${dim}[${
       this.integration = true;
       this.emitInputSignals();
     }
+  }
+
+  /**
+   * Betik kabuğa verildi, ilk istem daha gelmedi.
+   *
+   * `integration` o sırada `false` olabiliyor (iddia 5 saniyede çekiliyor) ama
+   * kabuk komut bildirmeyenlerden değil, yalnızca yavaş açılıyor. ÖLÇÜLDÜ:
+   * yüklü makinede dört PowerShell birden açılınca ilk istem 5 saniyeyi geçti;
+   * MCP komutu "bu kabuk bitişi bildirmiyor" diye beklemeden dönüyordu.
+   */
+  get starting(): boolean {
+    return !this.integrationSeen && !this.exited && Date.now() < this.startingUntil;
   }
 
   /** İşaret `INTEGRATION_PROBE_MS` içinde gelmezse iddiayı geri çeker. */
@@ -2755,6 +2887,7 @@ ${dim}[${
          */
         if (parsed.key === "Integration" && parsed.value === "failed") {
           this.integration = false;
+          this.startingUntil = 0;
           this.emitInputSignals();
         }
         break;
@@ -2818,6 +2951,8 @@ ${dim}[${
       // Kapı olarak activeHistoryId kullanamayız: o değer historyAdd yanıtıyla
       // asenkron geliyor, bayrak ise eşzamanlı.
       if (!this.openedForCurrentPrompt) {
+        // Izgaraya yazılan cmd komutu; bloğunu açacak başka işaret gelmeyecek.
+        if (this.enterSnapshot && this.family() === "cmd") this.markBlockRunning(this.enterSnapshot);
         this.beginCommand(this.enterSnapshot, "buffer");
       }
     }, INTEGRATION_GRACE_MS);
@@ -3034,8 +3169,8 @@ ${dim}[${
   /** Geçmişten seçilen komutu istem satırına yazar; çalıştırmak kullanıcıya kalır. */
   insertCommand(command: string, execute: boolean) {
     if (this.exited) return;
-    const text = execute ? `${command}\r` : command;
-    void api.ptyWrite(this.tabId, text).catch(() => {});
+    if (execute) this.submitCommand(command);
+    else this.sendKeys(command);
     this.term.focus();
   }
 
@@ -3056,7 +3191,7 @@ ${dim}[${
    */
   runQuietly(command: string) {
     if (this.exited) return;
-    void api.ptyWrite(this.tabId, `${command}\r`).catch(() => {});
+    this.submitCommand(command);
     this.focusTerminal();
   }
 }

@@ -1267,3 +1267,183 @@ describe("programın yazdığı bağlantı (OSC 8)", () => {
     void s.dispose(true);
   });
 });
+
+/**
+ * MCP komutun bittiğini buradan öğreniyor.
+ *
+ * BİLDİRİLEN: "nterminal mcp ile bağlanıp iş yapıldıktan sonra claude veya codex
+ * işlemin bittiğini anlamıyor gibi veya gecikme var gibi." Ölçülen iki sebep
+ * oturumdaydı: çıktısı kaydırma geçmişini aşan komutun kaydı kayboluyordu, cmd
+ * ise komutun başladığını hiç bildirmiyor.
+ */
+describe("komutu izleme", () => {
+  const ESC = String.fromCharCode(27);
+  const BEL = String.fromCharCode(7);
+  const osc = (yuk: string) => `${ESC}]${yuk}${BEL}`;
+  const istem = (yazi = "$ ") => `${osc("133;A")}${yazi}${osc("133;B")}`;
+  const satirlar = (n: number) => Array.from({ length: n }, (_, i) => `satır ${i + 1}\r\n`).join("");
+
+  async function kur(tabId: string, { kind = "power-shell", scrollback = 1000 } = {}) {
+    h.reset();
+    h.yazilan.length = 0;
+    const { settings } = useStore.getState();
+    const s = new TerminalSession({
+      tabId,
+      groupId: "g1",
+      profileId: "p1",
+      cwd: null,
+      env: {},
+      settings: {
+        ...settings,
+        profiles: [{ id: "p1", kind }] as never,
+        appearance: { ...settings.appearance, scrollback },
+      },
+      windowsBuild: 22000,
+      restoreScrollback: false,
+    });
+    await s.start(null);
+    await flush(s);
+    return {
+      s,
+      /** Kabuğun çıktısı; ayrıştırması bitince dönüyor. */
+      async yaz(metin: string) {
+        h.emit(tabId, metin);
+        await flush(s);
+      },
+      komut: (ad: string) => `${ad}\r\n${osc(`633;E;${ad}`)}${osc("133;C")}`,
+      son: () => s.commandRuns().at(-1),
+      cikti: () => s.commandOutput(s.commandRuns().at(-1)!.id),
+    };
+  }
+
+  it("komut, sonraki istem gelince bitiyor; başlangıç, bitiş ve kapanış haber veriliyor", async () => {
+    const { s, yaz, komut, son, cikti } = await kur("mk1");
+    const haber = vi.fn();
+    const birak = s.onRunChange(haber);
+    await yaz(istem() + komut("npm test"));
+    expect(son()).toMatchObject({ command: "npm test", ended: false });
+    expect(haber).toHaveBeenCalled();
+
+    // Çıkış kodu geldi, istem daha çizilmedi: çıktının sonu belli değil.
+    await yaz(`iki hata\r\n${osc("133;D;2")}`);
+    expect(son()).toMatchObject({ exitCode: 2, ended: false });
+    haber.mockClear();
+    await yaz(istem());
+    expect(haber).toHaveBeenCalled();
+    expect(son()).toMatchObject({ exitCode: 2, ended: true });
+    expect(cikti()).toBe("$ npm test\niki hata");
+
+    haber.mockClear();
+    birak();
+    await yaz(komut("dir"));
+    expect(haber, "bırakılan dinleyici çağrıldı").not.toHaveBeenCalled();
+    s.onRunChange(haber);
+    void s.dispose(true);
+    expect(haber, "kapanan sekmeyi bekleyen haber almadı").toHaveBeenCalled();
+  });
+
+  it("çıktısı kaydırma geçmişini aşan komut kaybolmuyor", async () => {
+    const { s, yaz, komut, son, cikti } = await kur("mk2", { scrollback: 20 });
+    await yaz(istem() + komut("seq"));
+    await yaz(satirlar(200) + osc("133;D;3") + istem());
+    expect(son()).toMatchObject({ command: "seq", exitCode: 3, ended: true });
+    expect(cikti().split("\n").at(-1)).toBe("satır 200");
+    expect(cikti()).not.toContain("satır 1\n");
+    void s.dispose(true);
+  });
+
+  it("ekranı silen komutun çıktısı silmeden sonrası", async () => {
+    const { s, yaz, komut, cikti } = await kur("mk3");
+    await yaz(istem() + komut("eski") + satirlar(40) + osc("133;D;0") + istem());
+    // ConPTY'nin `cls` için yazdığı: satırları boşalt, başa dön, geçmişi sil.
+    const cls = `${ESC}[H${`${ESC}[K\r\n`.repeat(s.term.rows)}${ESC}[H${ESC}[3J`;
+    const altta = `${ESC}[${s.term.rows};1H`;
+    await yaz(komut("cls; dir") + cls + `yeni\r\n${osc("133;D;0")}${altta}${istem()}`);
+    expect(cikti()).toBe("yeni");
+
+    // Geçmişi bırakan `clear` (`ESC[2J`): önceki komutların çıktısı karışmıyor.
+    await yaz(komut("clear; ls") + `${ESC}[H${ESC}[2J` + `en yeni\r\n${osc("133;D;0")}${istem()}`);
+    expect(cikti()).toBe("en yeni");
+    void s.dispose(true);
+  });
+
+  describe("cmd", () => {
+    const cmdIstem = `\r\n${osc("133;D")}${osc("133;A")}C:\\is>${osc("133;B")}`;
+
+    it("başlangıcı bildirmeyen kabukta gönderilen komut işaretleniyor", async () => {
+      const { s, yaz, son, cikti } = await kur("mc1", { kind: "cmd" });
+      const basladi = vi.fn();
+      const bitti = vi.fn();
+      s.setCallbacks({ onCommandStart: basladi, onCommandEnd: bitti });
+      await yaz(cmdIstem);
+      s.submitCommand("dir");
+      expect(h.yazilan.at(-1)).toEqual({ id: "mc1", data: "dir\r" });
+      expect(son()).toMatchObject({ command: "dir", ended: false });
+      expect(s.inputSignals().atPrompt).toBe(false);
+      expect(basladi).toHaveBeenCalledExactlyOnceWith("dir");
+
+      await yaz(`dir\r\nbir dosya\r\n${cmdIstem}`);
+      expect(son()).toMatchObject({ exitCode: null, ended: true });
+      expect(cikti()).toContain("bir dosya");
+      expect(bitti).toHaveBeenCalledExactlyOnceWith("dir", null);
+
+      // Boş Enter komut değil; komut çalışırken gönderilen satır da.
+      s.submitCommand("");
+      expect(basladi).toHaveBeenCalledTimes(1);
+      s.submitCommand("python");
+      s.submitCommand("print(1)");
+      expect(son()).toMatchObject({ command: "python", ended: false });
+      void s.dispose(true);
+    });
+
+    it("öbür kabuklarda başlangıcı yine kabuk bildiriyor", async () => {
+      const { s, yaz } = await kur("mc2");
+      await yaz(istem());
+      s.submitCommand("dir");
+      expect(s.commandRuns()).toEqual([]);
+      expect(s.inputSignals().atPrompt).toBe(true);
+      void s.dispose(true);
+    });
+
+    it("toplu iş dosyasının istemle yazılan satırları komutu bitirmiyor", async () => {
+      const { s, yaz, son, cikti } = await kur("mc3", { kind: "cmd" });
+      await yaz(cmdIstem);
+      s.submitCommand("derle.bat");
+      await yaz("derle.bat\r\n");
+      // Blok sınırından çok satır: süren komutun kaydı düşmemeli.
+      await yaz(Array.from({ length: 120 }, (_, i) => `${cmdIstem}adim ${i}\r\n`).join(""));
+      expect(son()).toMatchObject({ command: "derle.bat", ended: false });
+      await yaz(cmdIstem);
+      expect(son()).toMatchObject({ command: "derle.bat", ended: true });
+      expect(cikti()).toContain("adim 0");
+      expect(cikti()).toContain("adim 119");
+      void s.dispose(true);
+    });
+  });
+
+  it("ilk istemi gecikmiş kabuk hâlâ açılıyor sayılıyor", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      h.reset();
+      h.durum.sessiz = true;
+      const s = session("ma1");
+      await s.start(null);
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(s.inputSignals().integration).toBe(false);
+      expect(s.starting).toBe(true);
+      h.emit("ma1", istem());
+      await vi.advanceTimersByTimeAsync(50);
+      expect(s.starting).toBe(false);
+      void s.dispose(true);
+
+      // İşareti hiç göndermeyen (`sh`) sonsuza kadar beklenmiyor.
+      const sh = session("ma2");
+      await sh.start(null);
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(sh.starting).toBe(false);
+      void sh.dispose(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

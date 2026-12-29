@@ -21,7 +21,7 @@ import { joinDir, sameDir } from "../lib/dirs";
 import { t, tp } from "../lib/i18n";
 import { api, onMcpCall } from "../lib/ipc";
 import { deleteGroupMessage, groupLabel, tabLabel } from "../lib/labels";
-import { buildPorts, type ProjectRow } from "../lib/projects";
+import { buildPorts, isHotReload, type ProjectRow } from "../lib/projects";
 import { canCloseTab, canDeleteGroup } from "../lib/tabs";
 import {
   boardKey,
@@ -32,7 +32,7 @@ import {
   type BoardFolderView,
 } from "../lib/sessionBoard";
 import { SYSTEM_THEME, THEMES } from "../lib/themes";
-import type { TerminalSession } from "../terminal/TerminalSession";
+import type { CommandRun, TerminalSession } from "../terminal/TerminalSession";
 import type { AgentSession, Appearance, Behavior, GitInfo, Group, McpCall, Settings, TabState } from "../types";
 import { useAgents } from "./useAgents";
 import { announcedPorts, serverPorts, usePorts } from "./usePorts";
@@ -55,9 +55,26 @@ import { newId, resolveConfirm, sessions, useStore, type ConfirmRequest } from "
 export const CONFIRM_MS = 40_000;
 /** Bir komut çağrısının onayla birlikte en geç yanıt anı. */
 const CALL_MS = 50_000;
-/** Yeni açılan kabuğun isteme gelmesi için süre. */
+/** Yeni sekmenin kabuğunun doğması, yazılan komutun da başlaması için süre. */
 const PROMPT_MS = 15_000;
 const POLL_MS = 100;
+/** Komutun bitişini oturum haber veriyor; haber kaçarsa bu aralıkla yine bakılıyor. */
+const RECHECK_MS = 1000;
+/** Bitişi bildirmeyen kabukta çıktısı bu kadar susan komutun ekranı dönüyor. */
+const SILENT_MS = 1500;
+/**
+ * cmd'nin istemi bu kadar yerinde kalınca gerçek sayılıyor.
+ *
+ * `@echo off` demeyen toplu iş dosyasının her satırı da istemle yazılıyor ve o
+ * istem hemen geçiliyor. Komuttan sonra bir istem geçilmişse dosya sürüyor
+ * olabilir: yüklü makinede satırın kalanı 250 ms'den geç gelebildi (ölçüldü), o
+ * zaman daha uzun bakılıyor.
+ */
+const SETTLE_MS = 250;
+const BATCH_SETTLE_MS = 2000;
+/** Süren komutun dönen satırları; `wait_command` her turda yeniden okutuyor. */
+const RUN_LINES = 200;
+const WAIT_LINES = 40;
 /** Claude Code 25.000 jetondan uzun yanıtı kesiyor. */
 const MAX_TEXT = 60_000;
 
@@ -98,6 +115,8 @@ const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(r
 function fail(message: string): never {
   throw new Error(message);
 }
+
+const seconds = (value: number | undefined) => value && value * 1000;
 
 function clip(text: string): string {
   return text.length > MAX_TEXT ? `[earlier output omitted]\n${text.slice(-MAX_TEXT)}` : text;
@@ -182,10 +201,10 @@ async function allowFolder(path: string, call: McpCall) {
 
 // ------------------------------------------------------------- terminal
 
-/** Sekmenin çalışan kabuğu; hiç gösterilmemiş sekmeyi öne getirip bekliyor. */
-async function liveSession(tabId: string): Promise<TerminalSession> {
+/** Sekmenin çalışan kabuğu; hiç gösterilmemiş sekmeyi (`show`) öne getirip bekliyor. */
+async function liveSession(tabId: string, show = true): Promise<TerminalSession> {
   tabById(tabId);
-  if (!sessions.get(tabId)) store().setActiveTab(tabId);
+  if (show && !sessions.get(tabId)) store().setActiveTab(tabId);
   const deadline = Date.now() + PROMPT_MS;
   for (;;) {
     const session = sessions.get(tabId);
@@ -201,7 +220,111 @@ function tail(session: TerminalSession, lines: number): string {
   const buffer = session.term.buffer.active;
   let end = buffer.baseY + session.term.rows - 1;
   while (end > 0 && session.isLineBlank(end)) end--;
-  return clip(session.readBlockText(Math.max(0, end - lines + 1), end));
+  return clip(screenText(session.readBlockText(Math.max(0, end - lines + 1), end)));
+}
+
+/** İstem altta tutulurken ekranın üstünde kalan boş satırlar olmadan. */
+const screenText = (text: string) => text.replace(/^\n+/, "");
+
+/** Ekranı okunacak oturum. */
+function shownSession(tabId: string): TerminalSession {
+  tabById(tabId);
+  return sessions.get(tabId) ?? fail("This tab has not been shown yet. Call activate_tab first.");
+}
+
+/** Oturumda bir komut başlayana, bitene ya da süre dolana kadar bekler. */
+function runChange(session: TerminalSession, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      window.clearTimeout(timer);
+      unwatch();
+      resolve();
+    };
+    const timer = window.setTimeout(done, ms);
+    const unwatch = session.onRunChange(done);
+  });
+}
+
+interface Awaited {
+  /** Beklenen komut; daha başlamadıysa `undefined`. */
+  find: (runs: CommandRun[]) => CommandRun | undefined;
+  deadline: number;
+  /** Kabuk komutu alıp da bu ana kadar başlatmazsa beklenmiyor. */
+  startBy?: number;
+  /** Komut bu süre boyunca bir şey yazmazsa bekleyiş bitiyor. */
+  quietMs?: number;
+  /** Süren komutun kaç satırı dönüyor. */
+  lines: number;
+}
+
+/**
+ * Komutun bitmesini bekler; biter bitmez dönüyor.
+ *
+ * BİLDİRİLEN: "nterminal mcp ile bağlanıp iş yapıldıktan sonra claude veya codex
+ * işlemin bittiğini anlamıyor gibi veya gecikme var gibi." Yanıt her durumda ne
+ * yapılacağını da söylüyor: süren komutta istemci ekranı okuyup tahmin etmesin,
+ * yeniden beklesin (`wait_command`).
+ */
+async function outcome(
+  tabId: string,
+  session: TerminalSession,
+  { find, deadline, startBy = Infinity, quietMs = Infinity, lines }: Awaited,
+) {
+  const since = Date.now();
+  /** Komuttan sonraki kaçıncı istem, ne zamandan beri ekranda. */
+  let prompt = { count: -1, at: 0 };
+  for (;;) {
+    if (sessions.get(tabId) !== session || session.exited) {
+      return { status: "shell_ended", note: "The shell of this tab ended before the command did." };
+    }
+    const run = find(session.commandRuns());
+    const now = Date.now();
+    const count = run?.ended ? run.prompts : -1;
+    if (count !== prompt.count) prompt = { count, at: now };
+    const settle = run?.exitCode !== null ? 0 : count > 1 ? BATCH_SETTLE_MS : SETTLE_MS;
+    const endedAt = run?.ended ? prompt.at + settle : Infinity;
+    if (run && now >= endedAt) {
+      return {
+        status: "finished",
+        exit_code: run.exitCode,
+        duration_ms: run.durationMs,
+        ...(run.exitCode === null && { note: "The shell did not report an exit code." }),
+        output: clip(screenText(session.commandOutput(run.id))),
+      };
+    }
+    // Bitişi bildirmeyen kabukta komut hiç görünmüyor.
+    const quietable = run ? !run.ended : !session.integration;
+    const quietAt = quietable ? Math.max(since, session.lastOutputAt) + quietMs : Infinity;
+    if (now >= quietAt) {
+      return {
+        status: "quiet",
+        note: session.integration
+          ? "The program is still running but has stopped printing. It may be waiting for input."
+          : "Nothing more is printed. This shell does not report whether the command has ended.",
+        output: tail(session, lines),
+      };
+    }
+    // Yankısı da gelmediyse kabuk komutu daha okumadı (boğulmuş makine).
+    const read = session.lastOutputAt > since;
+    if (!run && session.integration && (now >= deadline || (read && now >= startBy))) {
+      return {
+        status: "not_started",
+        note: read
+          ? "The shell did not start the command. It is probably waiting for the rest of it, such as a closing quote or bracket. stop_command clears the line."
+          : "The shell has not read the command yet. Check with read_output.",
+        output: tail(session, lines),
+      };
+    }
+    if (now >= deadline) {
+      return {
+        status: "running",
+        note: "Still running. Call wait_command with this tab_id; it returns as soon as the command ends.",
+        output: tail(session, lines),
+      };
+    }
+    const until = Math.min(deadline, endedAt, quietAt, run ? Infinity : startBy, now + RECHECK_MS);
+    await runChange(session, until - now);
+  }
 }
 
 /** Komut yazılmakta olan sekmeler: ikinci komut birincinin satırına karışmasın. */
@@ -209,20 +332,21 @@ const typing = new Set<string>();
 
 function failIfBusy(session: TerminalSession) {
   if (!session.integration) return;
-  if (session.running || session.inputSignals().altScreen) {
-    fail("A command is already running in this tab. Use read_output, send_input or stop_command, or open another tab.");
+  const { atPrompt, altScreen } = session.inputSignals();
+  const passing = atPrompt && session.commandRuns().at(-1)?.ended === false;
+  if (session.running || passing || altScreen) {
+    fail("A command is already running in this tab. Use wait_command, send_input or stop_command, or open another tab.");
   }
 }
 
-async function waitPrompt(session: TerminalSession) {
-  if (!session.integration) return;
-  const deadline = Date.now() + PROMPT_MS;
+async function waitPrompt(session: TerminalSession, deadline: number) {
   while (!session.inputSignals().atPrompt) {
+    // İstemini bildirmeyen kabuk; geç açılan öyle sayılmıyor.
+    if (!session.integration && !session.starting) return;
     failIfBusy(session);
-    if (Date.now() > deadline) fail("The shell is not at a prompt.");
+    if (session.exited) fail("The shell of this tab has ended. Use restart_tab.");
+    if (Date.now() > deadline) fail("The shell of this tab is not at a prompt yet. Try again.");
     await sleep(POLL_MS);
-    // Entegrasyon iddiası çekildi: istem bildirilmeyecek.
-    if (!session.integration) return;
   }
   // Kutu açıkken kullanıcının yazdığı kabuğun satırında değil.
   if (!store().settings.behavior.appInput && session.readInputState().prefix.trim()) {
@@ -250,42 +374,34 @@ const runCommand: Tool = async (args, call) => {
   typing.add(tab.id);
   try {
     const session = await liveSession(tab.id);
-    await waitPrompt(session);
-    const deadline = Math.min(
-      Math.max(Date.now(), started) + (args.timeout_seconds ?? 45) * 1000,
-      started + CALL_MS,
-    );
+    await waitPrompt(session, started + CALL_MS);
+    const deadline = Math.min(Date.now() + (args.timeout_seconds ?? 45) * 1000, started + CALL_MS);
     if (!session.integration) {
       session.sendKeys(`${command}\r`);
-      await sleep(1500);
+      const seen = await outcome(tab.id, session, {
+        find: () => undefined,
+        deadline,
+        quietMs: SILENT_MS,
+        lines: RUN_LINES,
+      });
+      if (seen.status === "shell_ended") return seen;
       return {
         status: "sent",
-        note: "This shell does not report command results. Use read_output to follow it.",
-        output: tail(session, 60),
+        note: "This shell does not report when a command ends. Call wait_command with quiet_seconds to follow it.",
+        output: seen.output,
       };
     }
 
-    const before = new Set(session.snapshotBlocks().map((block) => block.id));
-    session.sendKeys(`${command}\r`);
-    for (;;) {
-      await sleep(POLL_MS);
-      if (sessions.get(tab.id) !== session || session.exited) return { status: "shell_ended" };
-      const block = session.snapshotBlocks().find((item) => !before.has(item.id));
-      // Son: sonraki istem çizildi. `clear` bloğun kendisini siliyor.
-      const done = block && !block.running && (block.endLine !== null || session.inputSignals().atPrompt);
-      if (block && done) {
-        return {
-          status: "finished",
-          exit_code: block.exitCode,
-          duration_ms: block.durationMs,
-          output: clip(session.readBlockText(block.startLine, block.endLine)),
-        };
-      }
-      if (Date.now() > deadline) {
-        const running = session.running || !session.inputSignals().atPrompt;
-        return { status: running ? "running" : "finished", output: tail(session, 200) };
-      }
-    }
+    const before = new Set(session.commandRuns().map(({ id }) => id));
+    session.submitCommand(command);
+    return await outcome(tab.id, session, {
+      find: (runs) => runs.find(({ id }) => !before.has(id)),
+      deadline,
+      // Uzun satırın kabuğa yazılması da sürüyor (yüklü makinede harf başına ~3 ms).
+      startBy: Date.now() + PROMPT_MS + command.length * 5,
+      quietMs: seconds(args.quiet_seconds),
+      lines: RUN_LINES,
+    });
   } finally {
     typing.delete(tab.id);
   }
@@ -451,9 +567,41 @@ export const TOOLS: Record<string, Tool> = {
   },
 
   read_output(args) {
-    tabById(args.tab_id);
-    const session = sessions.get(args.tab_id) ?? fail("This tab has not been shown yet. Call activate_tab first.");
-    return tail(session, args.lines ?? 200);
+    const session = shownSession(args.tab_id);
+    const run = session.commandRuns().at(-1);
+    const status = session.exited
+      ? "shell_ended"
+      : !session.integration && !session.starting
+        ? "unknown"
+        : !run
+          ? "idle"
+          : run.ended
+            ? "finished"
+            : "running";
+    return {
+      status,
+      ...(run && { command: run.command, exit_code: run.exitCode }),
+      output: tail(session, args.lines ?? 200),
+    };
+  },
+
+  async wait_command(args) {
+    const session = shownSession(args.tab_id);
+    const run = session.commandRuns().at(-1);
+    const reports = session.integration || session.starting;
+    if (!reports && !args.quiet_seconds) {
+      fail("This shell does not report when a command ends. Pass quiet_seconds to wait until it stops printing.");
+    }
+    if (reports && !run) return { status: "idle", note: "No command has run in this tab." };
+    return {
+      ...(run && { command: run.command }),
+      ...(await outcome(args.tab_id, session, {
+        find: (runs) => runs.find(({ id }) => id === run?.id),
+        deadline: Date.now() + (args.timeout_seconds ?? 45) * 1000,
+        quietMs: seconds(args.quiet_seconds),
+        lines: WAIT_LINES,
+      })),
+    };
   },
 
   async list_history(args) {
@@ -967,8 +1115,24 @@ export const TOOLS: Record<string, Tool> = {
       code: visible(String(args.text)),
       confirmLabel: t("mcp.allow"),
     });
-    (await liveSession(tab.id)).sendKeys(text);
-    return "Sent.";
+    const session = await liveSession(tab.id);
+    const starts = args.enter !== false && String(args.text).trim();
+    if (!starts || !session.integration || !session.inputSignals().atPrompt) {
+      session.sendKeys(text);
+      return "Sent.";
+    }
+    // İstemdeki Enter komut başlatıyor. Başlaması bekleniyor: hemen ardından
+    // gelen `wait_command` önceki komutun sonucunu almasın.
+    const lastRun = () => session.commandRuns().at(-1)?.id;
+    const before = lastRun();
+    session.submitCommand(String(args.text));
+    const startBy = Date.now() + SILENT_MS;
+    while (lastRun() === before && !session.exited && Date.now() < startBy) {
+      await runChange(session, startBy - Date.now());
+    }
+    return lastRun() === before
+      ? "Sent. The shell has not started it yet; check with read_output."
+      : "Sent. Call wait_command to wait for the command to end.";
   },
 
   async stop_command(args, call) {
@@ -998,6 +1162,7 @@ export const TOOLS: Record<string, Tool> = {
   },
 
   async run_project(args, call) {
+    const started = Date.now();
     const project =
       (await projects()).find(({ path }) => sameDir(path, args.path)) ??
       fail("No such project. Call list_projects.");
@@ -1019,9 +1184,26 @@ export const TOOLS: Record<string, Tool> = {
         confirmLabel: t("confirm.run"),
       });
       const at = { path, groupId: group.id };
+      const before = new Set([...sessions.values()].flatMap((session) => session.commandRuns().map(({ id }) => id)));
       const tabId =
-        args.action === "build" ? build({ ...at, serving }, command) : run(at, command);
-      return { tab_id: tabId ?? fail("The tab could not be opened.") };
+        (args.action === "build" ? build({ ...at, serving }, command) : run(at, command)) ??
+        fail("The tab could not be opened.");
+      if (args.action === "start") return { tab_id: tabId };
+      // `dotnet watch` kendi içinde derliyor; biten bir komut yok.
+      if (serving?.tabId === tabId && isHotReload(serving.command)) {
+        return { tab_id: tabId, status: "running", note: "Asked the running watcher to rebuild. Follow it with read_output." };
+      }
+      const deadline = started + CALL_MS;
+      return {
+        tab_id: tabId,
+        ...(await outcome(tabId, await liveSession(tabId, false), {
+          // Durdurulan sunucu eski komut; ilk yeni komut derleme.
+          find: (runs) => runs.find(({ id }) => !before.has(id)),
+          deadline,
+          startBy: deadline,
+          lines: RUN_LINES,
+        })),
+      };
     }
 
     const { tabId, command } = serving ?? building ?? fail("Nothing is running in this project.");

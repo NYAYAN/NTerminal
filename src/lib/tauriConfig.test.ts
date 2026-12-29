@@ -87,7 +87,7 @@ const PLATFORMLAR = readdirSync(join(process.cwd(), "src-tauri"))
  * eskimiş bir değeri susturmanın yolu değil.
  */
 const PLATFORM_FARKI: Record<string, readonly string[]> = {
-  macos: ["decorations", "titleBarStyle", "hiddenTitle"],
+  macos: ["decorations", "titleBarStyle", "hiddenTitle", "backgroundThrottling"],
 };
 
 /** Her platformun BİRLEŞMİŞ hâli; temel dosyada bir değerin olması o platformda olduğunu göstermiyor. */
@@ -123,6 +123,15 @@ describe("tauri yapılandırması", () => {
       for (const window of config.app.windows) {
         expect(window.preventOverflow, `${file} → ${window.label}`).toBe(true);
       }
+    }
+  });
+
+  it("macOS gizli pencereyi askıya almıyor", () => {
+    // Varsayılanda beş dakika gizli kalan sayfa duruyor; MCP çağrılarını sayfa
+    // yanıtlıyor. Windows ve Linux'ta ayarın karşılığı yok.
+    const mac = HEPSI.find(({ file }) => file === "tauri.macos.conf.json")!;
+    for (const window of mac.config.app.windows) {
+      expect((window as { backgroundThrottling?: string }).backgroundThrottling).toBe("disabled");
     }
   });
 

@@ -1010,13 +1010,16 @@ fn apply_integration(
             // ~/.bash_profile) atlanir. Betik onlari KENDISI yukluyor - bkz.
             // nterminal.sh, bolum 1.
             args.retain(|a| a != "--login" && a != "-l");
-            args.push("--init-file".into());
             // Git Bash yolu MSYS bicimine cevirmek zorunda (`/c/...`); mac ve
             // Linux'ta yol zaten POSIX bicimde.
             #[cfg(windows)]
-            args.push(unix_style_path(&script));
+            let path = unix_style_path(&script);
             #[cfg(not(windows))]
-            args.push(script.to_string_lossy().to_string());
+            let path = script.to_string_lossy().to_string();
+            // BASA: bash uzun secenekleri kisalardan once istiyor. Git Bash
+            // profilinin `-i`si onde kalinca kabuk "--: invalid option" deyip
+            // hic acilmiyordu.
+            args.splice(0..0, ["--init-file".into(), path]);
             if !args.iter().any(|a| a == "-i") {
                 args.push("-i".into());
             }

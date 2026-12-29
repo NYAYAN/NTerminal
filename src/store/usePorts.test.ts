@@ -94,7 +94,7 @@ function terminal(id: string, patch: { typed?: string; integration?: boolean } =
     inputSignals: () => ({ atPrompt: !useStore.getState().running[id], integration: true, altScreen: false }),
     readInputState: () => ({ prefix: patch.typed ?? "", full: "", hintTail: false }),
     readBlockText: () => fake.line,
-    snapshotBlocks: () => [{ exitCode: fake.exitCode }],
+    commandRuns: () => [{ exitCode: fake.exitCode }],
     insertCommand: vi.fn((command: string) => begin(id, command)),
     sendKeys: vi.fn((_keys: string) => fake.onInterrupt()),
   };

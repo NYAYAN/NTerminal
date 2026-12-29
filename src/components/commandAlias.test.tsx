@@ -111,6 +111,7 @@ beforeEach(() => {
   changeDir.mockClear();
   sessions.set(TAB, {
     sendKeys,
+    submitCommand: (command: string) => sendKeys(`${command}\r`),
     focus: vi.fn(),
     setAppInput: vi.fn(),
     inputSignals,

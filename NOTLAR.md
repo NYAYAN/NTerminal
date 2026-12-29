@@ -2478,6 +2478,29 @@ Kullanımı ve izinler `docs/ozellikler.md`de. Kod: `mcp.rs` (kapı), `mcp_tools
 - **Alt gruplar** (0.4.25): `create_session_group`ta `parent_id`,
   `list_session_folders`ta grubun `parent_id`si. Aynı ad kuralı artık aynı YERE bakıyor:
   iki grubun altında da "Taslak" olabilir.
+- **Komutun bittiği anlaşılmıyordu** (0.4.29'dan sonra). BİLDİRİLEN: "nterminal mcp ile
+  bağlanıp iş yapıldıktan sonra claude veya codex işlemin bittiğini anlamıyor gibi ve ya
+  gecikme var gibi." Kısa bir PowerShell komutunda yanıt zaten bitişten 0,1-0,2 saniye
+  sonra geliyordu; sebepler başka durumlardaydı:
+  - `cmd` komutun başladığını bildirmiyor, sonraki istem hiçbir komutun sonu
+    sayılmıyordu: 0,8 saniyelik komuta yanıt 45 saniye sonra geldi. Başlangıcı artık
+    komutu gönderen uygulama işaretliyor (`submitCommand`; kutu ve Portlar da oradan).
+  - Çıktısı kaydırma geçmişini aşan komutun kaydı eleniyordu, süre dolana kadar
+    beklendi (`commandRuns`).
+  - İlk istemi 5 saniyeden geç gelen kabuk (yüklü makine) bitişi bildirmeyenlerden
+    sayılıyor, sonuç hiç beklenmiyordu (`starting`).
+  - 45 saniyeyi geçen komutun bitişini öğrenmenin yolu yoktu: `wait_command`. Sınır
+    istemcilerden: Codex ve Claude Code bir isteği varsayılan 60 saniyede bırakıyor.
+  - macOS gizli pencerenin sayfasını beş dakikada askıya alıyor, çağrıları ise sayfa
+    yanıtlıyor: `tauri.macos.conf.json`da `backgroundThrottling: "disabled"`. Tauri
+    belgesinden, denenmedi; macOS 14'ten önce etkisi yok.
+- **`cmd` her satırda istem yazabiliyor:** `@echo off` demeyen toplu iş dosyasında işaretler
+  her satırda geliyor. MCP bitişi, imleç istemin satırındaysa (`waitsAtPrompt`) ve
+  istem orada kaldıysa kabul ediyor; böyle bir dosyada yanıt bitişten 2 saniye sonra.
+  Kutuya aynı bekleme KONMADI: işaretlerin sırası eski Windows'larda oynayabiliyor ve
+  kutu "çalışıyor"da kalırdı.
+- **Git Bash sekmesi hiç açılmıyordu;** ölçerken çıktı. bash uzun seçenekleri kısalardan
+  önce istiyor, `--init-file` sona ekleniyordu (`pty.rs`).
 
 **Doğrulama.** `mcp_tests.rs`, `mcpTools.test.ts`, `mcpPanel.test.tsx`,
 `ConfirmDialog.test.tsx`. Windows'ta gerçek pencerede, ayrı veri klasörüyle: Claude
@@ -2972,15 +2995,19 @@ Bkz. §1.41.
   yıldızlıyor, kabuğun dosyasına karışmıyor. Çare token'ı yenilemek.
 - **`run_command` tek satır.** Çok satırlı komut için kabukların yapıştırma kipi
   ayrı ayrı denenmeli.
-- **`cmd`de sonuç gelmiyor**, komut sonu bildirilmiyor (§ kabuk entegrasyonu).
+- **`cmd` çıkış kodu vermiyor.** `@echo off` demeyen toplu iş dosyasında da komut kutusu
+  ilk satırda geri geliyor, dosya sürerken (bkz. §1.41).
+- **`wait_command` gerçek bir Claude Code ya da Codex sohbetinde denenmedi**, yalnızca
+  aynı HTTP üzerinden.
 - **macOS ve Linux'ta denenmedi.**
 
 ### 2.12 Portlar ve projelerin açık uçları
 
 Bkz. §1.43.
 
-- **Komutunu bildirmeyen kabukta** (`cmd`) yeniden başlat yok: komutun çalıştığı
-  bilinmiyor. Durdurmak da Ctrl+C ile değil, portu açan süreci kapatarak.
+- **Komutunu bildirmeyen kabukta** (fish, özel profil) yeniden başlat yok: komutun
+  çalıştığı bilinmiyor. Durdurmak da Ctrl+C ile değil, portu açan süreci kapatarak.
+  `cmd`de ikisi de çalışıyor (bkz. §1.41).
 - **Hot Reload yalnızca .NET'te.** Desteklenmeyen bir değişiklikte `dotnet watch`
   sekmesinde yeniden başlatmayı soruyor; sayfa bu soruyu yanıtlamıyor.
 - **Maven ve Gradle'da** yalnızca Spring Boot, Quarkus ve `application` eklentisi

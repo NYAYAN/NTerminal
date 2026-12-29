@@ -193,7 +193,7 @@ export const usePorts = create<PortsState>((set, get) => ({
 
 /** Biten derlemenin sonucunu projeye yazar; başarılıysa `true`. */
 function recordBuild(tabId: string, path: string): boolean {
-  const code = terminals.get(tabId)?.snapshotBlocks().at(-1)?.exitCode;
+  const code = terminals.get(tabId)?.commandRuns().at(-1)?.exitCode;
   if (typeof code !== "number") return false;
   const { built } = usePorts.getState();
   usePorts.setState({ built: { ...built, [path]: { ok: code === 0, at: Date.now() } } });

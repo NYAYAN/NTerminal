@@ -4,6 +4,8 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { CommandRun } from "../terminal/TerminalSession";
+
 /**
  * MCP araçlarının arayüz yarısı: geri alınamaz iş onaysız olmuyor, ayar aracı
  * kendi frenini kaldıramıyor, ortam değerleri dışarı çıkmıyor.
@@ -424,6 +426,50 @@ describe("session grupları", () => {
   });
 });
 
+/** Entegrasyonlu bir kabuk; komut `finish` çağrılınca bitiyor. */
+function shell(patch = {}, id = "t1") {
+  const runs: CommandRun[] = [];
+  const watchers = new Set<() => void>();
+  const session = {
+    pid: 1, exited: false, running: false, integration: true, starting: false, lastOutputAt: 0, cwd: `C:/work/${id}`,
+    term: { rows: 5, buffer: { active: { baseY: 0 } } },
+    isLineBlank: () => false,
+    readBlockText: () => "ekran",
+    commandRuns: () => runs.map((run) => ({ ...run })),
+    commandOutput: (run: string) => `çıktı ${run}`,
+    runPorts: () => [],
+    onRunChange: (watch: () => void) => {
+      watchers.add(watch);
+      return () => void watchers.delete(watch);
+    },
+    inputSignals: () => ({ atPrompt: !session.running, altScreen: false }),
+    readInputState: () => ({ prefix: "" }),
+    sendKeys: vi.fn(),
+    submitCommand: vi.fn((command: string) => session.begin(command)),
+    begin(command: string) {
+      session.running = true;
+      runs.push({ id: `${id}:${runs.length}`, command, exitCode: null, durationMs: null, ended: false, prompts: 0 });
+      session.changed();
+    },
+    finish(exitCode: number | null, ended = true, prompts = 1) {
+      session.running = false;
+      Object.assign(runs.at(-1)!, { exitCode, durationMs: 5, ended, prompts });
+      session.changed();
+    },
+    changed: () => [...watchers].forEach((watch) => watch()),
+    ...patch,
+  };
+  sessions.set(id, session as never);
+  return session;
+}
+
+/** Çağrıyı başlatır; `now()` yanıtı, gelmediyse `null`. */
+function start(tool: string, args: Record<string, unknown>) {
+  let answer: { ok: boolean; text: string } | null = null;
+  void call(tool, args).then((r) => (answer = r));
+  return { now: () => answer && (answer.ok ? JSON.parse(answer.text) : answer.text) };
+}
+
 describe("portlar ve projeler", () => {
   const PATH = "C:/work/t1";
   const run = vi.fn(() => "t9");
@@ -479,56 +525,197 @@ describe("portlar ve projeler", () => {
     expect(await call("run_project", { path: PATH, action: "stop" })).toEqual({ ok: true, text: "Stopped." });
     expect(stop).toHaveBeenCalledExactlyOnceWith("t1");
   });
+
+  it("derlemenin sonucu bekleniyor; durdurulan sunucunun komutu sonuç sayılmıyor", async () => {
+    const session = shell();
+    session.begin("npm run start");
+    useStore.setState({ running: { t1: true } });
+    store().updateTab("t1", { lastCommand: "npm run start" });
+    const build = vi.fn(() => "t1");
+    usePorts.setState({ build });
+    const done = start("run_project", { path: PATH, action: "build" });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(build).toHaveBeenCalledTimes(1);
+    session.finish(1);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(done.now()).toBeNull();
+    session.begin("npm run build");
+    session.finish(0);
+    await tick();
+    expect(done.now()).toMatchObject({ tab_id: "t1", status: "finished", exit_code: 0, output: "çıktı t1:1" });
+  });
 });
 
 describe("komut", () => {
-  /** Entegrasyonlu bir kabuk; komut `finish` çağrılınca bitiyor. */
-  function shell(patch = {}) {
-    const blocks: { id: string; startLine: number; endLine: number | null; running: boolean; exitCode: number | null; durationMs: number }[] = [];
-    const session = {
-      pid: 1, exited: false, running: false, integration: true, cwd: "C:/work/t1",
-      term: { rows: 5, buffer: { active: { baseY: 0 } } },
-      isLineBlank: () => false,
-      readBlockText: (from: number, to: number | null) => `satır ${from}-${to}`,
-      snapshotBlocks: () => blocks,
-      inputSignals: () => ({ atPrompt: !session.running, altScreen: false }),
-      readInputState: () => ({ prefix: "" }),
-      sendKeys: vi.fn((data: string) => {
-        if (!data.endsWith("\r")) return;
-        session.running = true;
-        blocks.push({ id: `b${blocks.length}`, startLine: 3, endLine: null, running: true, exitCode: null, durationMs: 0 });
-      }),
-      finish: (exitCode: number) => {
-        session.running = false;
-        Object.assign(blocks.at(-1)!, { running: false, exitCode, endLine: 7 });
-      },
-      ...patch,
-    };
-    sessions.set("t1", session as never);
-    return session;
-  }
-
-  it("çıktıyı ve çıkış kodunu dönüyor", async () => {
+  /*
+   * BİLDİRİLEN: "nterminal mcp ile bağlanıp iş yapıldıktan sonra claude veya
+   * codex işlemin bittiğini anlamıyor gibi veya gecikme var gibi."
+   */
+  it("komut biter bitmez çıktıyı ve çıkış kodunu dönüyor", async () => {
     const session = shell();
-    const done = call("run_command", { tab_id: "t1", command: "npm test" });
-    await vi.advanceTimersByTimeAsync(300);
-    expect(session.sendKeys).toHaveBeenCalledWith("npm test\r");
+    const done = start("run_command", { tab_id: "t1", command: "npm test" });
+    await tick();
+    expect(session.submitCommand).toHaveBeenCalledExactlyOnceWith("npm test");
+    expect(done.now()).toBeNull();
     session.finish(2);
-    await vi.advanceTimersByTimeAsync(200);
-    expect(JSON.parse((await done).text)).toMatchObject({ status: "finished", exit_code: 2, output: "satır 3-7" });
+    await tick();
+    expect(done.now()).toEqual({ status: "finished", exit_code: 2, duration_ms: 5, output: "çıktı t1:0" });
   });
 
-  it("süren komutu istemcinin zaman aşımından önce bildiriyor", async () => {
-    shell();
-    const done = call("run_command", { tab_id: "t1", command: "npm start" });
+  it("süren komutu istemcinin zaman aşımından önce bildiriyor; bitişini wait_command veriyor", async () => {
+    const session = shell();
+    const first = start("run_command", { tab_id: "t1", command: "npm start" });
     await vi.advanceTimersByTimeAsync(46_000);
-    expect(JSON.parse((await done).text).status).toBe("running");
+    expect(first.now()).toMatchObject({ status: "running", note: expect.stringContaining("wait_command") });
+
+    const second = start("wait_command", { tab_id: "t1" });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(second.now()).toBeNull();
+    session.finish(0);
+    await tick();
+    const finished = { status: "finished", command: "npm start", exit_code: 0 };
+    expect(second.now()).toMatchObject(finished);
+    // Bitmiş komut beklenmiyor.
+    const third = start("wait_command", { tab_id: "t1" });
+    await tick();
+    expect(third.now()).toMatchObject(finished);
+  });
+
+  it("wait_command süresi dolunca yeniden çağrılmayı istiyor", async () => {
+    shell().begin("npm start");
+    const waiting = start("wait_command", { tab_id: "t1", timeout_seconds: 3 });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(waiting.now()).toMatchObject({ status: "running", command: "npm start" });
+  });
+
+  it("quiet_seconds: bitmeyen program susunca dönüyor, yazdıkça bekliyor", async () => {
+    const session = shell();
+    session.begin("ssh sunucu");
+    const waiting = start("wait_command", { tab_id: "t1", quiet_seconds: 2 });
+    await vi.advanceTimersByTimeAsync(1500);
+    session.lastOutputAt = Date.now();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(waiting.now()).toBeNull();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(waiting.now()).toMatchObject({ status: "quiet", output: "ekran" });
+  });
+
+  it("çıkış kodu bildirmeyen kabukta bitiş doğrulanıyor: toplu iş dosyasının satırı istem değil", async () => {
+    const session = shell();
+    const done = start("run_command", { tab_id: "t1", command: "derle.bat" });
+    await tick();
+    session.finish(null);
+    // Satırın kalanı işaretlerin hemen arkasından geliyor.
+    await vi.advanceTimersByTimeAsync(20);
+    session.finish(null, false);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(done.now()).toBeNull();
+    // Yüklü makine: sonraki satırın kalanı 250 ms'den geç geliyor, ardından bir istem daha.
+    session.finish(null, true, 2);
+    await vi.advanceTimersByTimeAsync(1500);
+    session.finish(null, true, 3);
+    await vi.advanceTimersByTimeAsync(1990);
+    expect(done.now()).toBeNull();
+    // Son istemden sayılıyor; ona kadar geçen süre üstüne eklenmiyor.
+    await vi.advanceTimersByTimeAsync(20);
+    expect(done.now()).toMatchObject({ status: "finished", exit_code: null, note: expect.any(String) });
+  });
+
+  it("durmadan istem yazan toplu iş dosyası süreyi aşmıyor", async () => {
+    const session = shell();
+    // İstemde beklerken susması da "program sustu" değil (`quiet_seconds`).
+    const done = start("run_command", { tab_id: "t1", command: "uzun.bat", timeout_seconds: 10, quiet_seconds: 1 });
+    await tick();
+    for (let prompts = 2; prompts <= 7; prompts++) {
+      session.finish(null, true, prompts);
+      await vi.advanceTimersByTimeAsync(1500);
+    }
+    expect(done.now()).toBeNull();
+    session.finish(null, true, 8);
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(done.now()).toMatchObject({ status: "running", note: expect.stringContaining("wait_command") });
+  });
+
+  it("kabuğun başlatmadığı komut için sonuna kadar beklemiyor", async () => {
+    const session = shell({ submitCommand: vi.fn() });
+    const done = start("run_command", { tab_id: "t1", command: 'echo "a' });
+    // Yankı gelmediyse kabuk komutu okumadı bile: bekleniyor.
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(done.now()).toBeNull();
+    session.lastOutputAt = Date.now();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(done.now()).toMatchObject({ status: "not_started", note: expect.stringContaining("quote") });
+  });
+
+  it("komut sürerken kapanan kabuğu bildiriyor", async () => {
+    const session = shell();
+    const done = start("run_command", { tab_id: "t1", command: "exit" });
+    await tick();
+    session.exited = true;
+    session.changed();
+    await tick();
+    expect(done.now()).toMatchObject({ status: "shell_ended" });
+  });
+
+  it("geç açılan kabuk, bitişi bildirmeyen kabuk sayılmıyor", async () => {
+    // Yüklü makinede ilk istem 5 saniyeyi geçiyor, iddia o sırada çekilmiş oluyor.
+    const session = shell({ integration: false, starting: true, inputSignals: () => ({ atPrompt: session.integration, altScreen: false }) });
+    const done = start("run_command", { tab_id: "t1", command: "npm test" });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(session.submitCommand).not.toHaveBeenCalled();
+    Object.assign(session, { integration: true, starting: false });
+    await vi.advanceTimersByTimeAsync(200);
+    expect(session.submitCommand).toHaveBeenCalledTimes(1);
+    session.finish(0);
+    await tick();
+    expect(done.now()).toMatchObject({ status: "finished", exit_code: 0 });
+  });
+
+  it("bitişi bildirmeyen kabukta ekran susunca dönüyor; beklemek quiet_seconds istiyor", async () => {
+    const session = shell({ integration: false });
+    const done = start("run_command", { tab_id: "t1", command: "ls" });
+    await vi.advanceTimersByTimeAsync(1600);
+    expect(session.sendKeys).toHaveBeenCalledWith("ls\r");
+    expect(done.now()).toMatchObject({ status: "sent", output: "ekran" });
+    expect(await call("wait_command", { tab_id: "t1" })).toMatchObject({ ok: false, text: expect.stringContaining("quiet_seconds") });
+    const waiting = start("wait_command", { tab_id: "t1", quiet_seconds: 1 });
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(waiting.now()).toMatchObject({ status: "quiet" });
+  });
+
+  it("read_output komutun sürüp sürmediğini de söylüyor", async () => {
+    const session = shell();
+    const state = async () => JSON.parse((await call("read_output", { tab_id: "t1" })).text);
+    expect(await state()).toEqual({ status: "idle", output: "ekran" });
+    expect(JSON.parse((await call("wait_command", { tab_id: "t1" })).text).status).toBe("idle");
+    session.begin("npm test");
+    expect(await state()).toMatchObject({ status: "running", command: "npm test" });
+    session.finish(1);
+    expect(await state()).toMatchObject({ status: "finished", exit_code: 1 });
+  });
+
+  it("send_input istemde komut başlatıyor, çalışan programa yalnızca yazıyor", async () => {
+    const session = shell();
+    expect((await call("send_input", { tab_id: "t1", text: "python" })).text).toContain("wait_command");
+    expect(session.submitCommand).toHaveBeenCalledExactlyOnceWith("python");
+    expect(await call("send_input", { tab_id: "t1", text: "print(1)" })).toEqual({ ok: true, text: "Sent." });
+    expect(session.sendKeys).toHaveBeenCalledExactlyOnceWith("print(1)\r");
+    session.finish(0);
+    expect((await call("send_input", { tab_id: "t1", text: "" })).text).toBe("Sent.");
+    expect(session.submitCommand).toHaveBeenCalledTimes(1);
+
+    const unfinished = shell({ submitCommand: vi.fn() });
+    let text = "";
+    void call("send_input", { tab_id: "t1", text: "cat <<SON" }).then((r) => (text = r.text));
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(unfinished.submitCommand).toHaveBeenCalledTimes(1);
+    expect(text).toContain("not started");
   });
 
   it("çalışan komutun üstüne yazmıyor", async () => {
     const session = shell({ running: true });
     expect((await call("run_command", { tab_id: "t1", command: "dir" })).ok).toBe(false);
-    expect(session.sendKeys).not.toHaveBeenCalled();
+    expect(session.submitCommand).not.toHaveBeenCalled();
   });
 
   it("meşgul sekmedeki komutu kullanıcıya sormadan reddediyor", async () => {
@@ -540,18 +727,18 @@ describe("komut", () => {
   });
 
   it("aynı anda gelen ikinci komut birincinin satırına karışmıyor", async () => {
-    const session = shell({ sendKeys: vi.fn() });
+    const session = shell({ submitCommand: vi.fn() });
     void call("run_command", { tab_id: "t1", command: "a" });
     await tick();
     expect((await call("run_command", { tab_id: "t1", command: "b" })).ok).toBe(false);
-    expect(session.sendKeys).toHaveBeenCalledTimes(1);
+    expect(session.submitCommand).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(60_000);
   });
 
   it("satır sonu taşıyan komut reddediliyor", async () => {
     const session = shell();
     expect((await call("run_command", { tab_id: "t1", command: "dir\rdel x" })).ok).toBe(false);
-    expect(session.sendKeys).not.toHaveBeenCalled();
+    expect(session.submitCommand).not.toHaveBeenCalled();
   });
 
   it("'her seferinde sor' komutu olduğu gibi gösteriyor; red çalıştırmıyor", async () => {
@@ -561,7 +748,7 @@ describe("komut", () => {
     expect(store().ui.confirm).toMatchObject({ code: "rm -rf x", guarded: true });
     resolveConfirm(store().ui.confirm!.id, false);
     expect((await done).ok).toBe(false);
-    expect(session.sendKeys).not.toHaveBeenCalled();
+    expect(session.submitCommand).not.toHaveBeenCalled();
   });
 
   it("gönderilen metindeki gizli karakterler onayda görünüyor", async () => {

@@ -795,7 +795,7 @@ export function CommandInput() {
       const text = aliasHit ? aliasHit.text : value;
       // Boş satırda Enter da kabuğa gitmeli: kullanıcı istemi tazelemek
       // isteyebilir, kabuk da yeni bir istem çiziyor.
-      send(`${text}\r`);
+      sessions.get(tabId)?.submitCommand(text);
       setValue("");
       store.closeSuggestions();
       if (aliasHit) void store.markFavoriteUsed(aliasHit.favorite.id);

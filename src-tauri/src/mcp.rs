@@ -62,7 +62,9 @@ const META_SERVER: &str = "io.modelcontextprotocol/serverInfo";
 
 const INSTRUCTIONS: &str = "Controls the running N-Terminal app: groups, tabs, commands, terminal \
 output, history, favorites, git, files, AI sessions and settings. Call get_state first to get \
-group and tab ids. Some actions ask the user for confirmation in the app and can be declined.";
+group and tab ids. run_command and wait_command return as soon as the command ends; while the \
+status is running, call wait_command again instead of polling. Some actions ask the user for \
+confirmation in the app and can be declined.";
 
 // ------------------------------------------------------------------ kayit
 
@@ -529,7 +531,7 @@ impl Shared {
         match outcome {
             Ok(outcome) => outcome,
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                Err("N-Terminal did not finish in time. The action may still be running; check with get_state.".into())
+                Err("N-Terminal did not finish in time. The action may still be running; check with get_state or wait_command.".into())
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => Err("The MCP server was stopped.".into()),
         }

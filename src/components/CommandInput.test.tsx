@@ -130,6 +130,7 @@ beforeEach(() => {
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
   sessions.set(TAB, {
     sendKeys,
+    submitCommand: (command: string) => sendKeys(`${command}\r`),
     sendKey,
     focus,
     setAppInput,

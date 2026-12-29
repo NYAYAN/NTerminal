@@ -291,8 +291,10 @@ fn bash_login_argumani_kaldirilir() {
 
     assert!(!args.contains(&"--login".to_string()), "--login kaldirilmali");
     assert!(!args.contains(&"-l".to_string()), "-l de kaldirilmali");
-    let pos = args.iter().position(|a| a == "--init-file").expect("--init-file yok");
-    assert!(args[pos + 1].starts_with("/"), "betik yolu POSIX bicimde olmali");
+    // BASTA olmali: bash uzun secenegi kisadan sonra gorunce ("-i --init-file")
+    // "--: invalid option" deyip cikiyor, Git Bash sekmesi hic acilmiyordu.
+    assert_eq!(args[0], "--init-file");
+    assert!(args[1].starts_with("/"), "betik yolu POSIX bicimde olmali");
     assert_eq!(args.iter().filter(|a| *a == "-i").count(), 1, "-i tekrarlanmamali");
     let _ = std::fs::remove_dir_all(dir);
 }
