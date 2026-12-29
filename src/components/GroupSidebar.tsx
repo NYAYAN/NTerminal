@@ -238,31 +238,36 @@ export function GroupSidebar() {
   /**
    * Kenar çubuğunun BOŞ yerine sağ tık.
    *
-   * Buraya kadar yeni bir sekme açmanın yolu bir grubun içindeki "+" idi:
-   * önce bir grup seçmek, sonra onun satırını bulmak gerekiyordu. Oysa çoğu
-   * zaman istenen tek şey "bir sekme daha" — hangi gruba gideceği sorusu
-   * kullanıcının değil uygulamanın işi, o yüzden burası soruyu hiç sormuyor ve
-   * ETKİN gruba açıyor.
+   * Boşluğun neye ait olduğu tasarıma göre değişiyor, yeni sekmenin yeri de:
+   *
+   *  - Kokpit'te sütun yalnızca ETKİN grubu gösteriyor; boşluk o grubun içi.
+   *    BİLDİRİLEN: "sağ tıkla yeni sekme diyip tıklarsam farklı bir grupta yeni
+   *    sekme açıyor." Sekme "Gruplanmamış"a gidiyor ve görünüm oraya atlıyordu.
+   *  - Öbür tasarımlarda bütün gruplar listede; boşluk hepsinin dışında ve
+   *    sekme GRUBA BAĞLI DEĞİL. Etkin gruba eklemek ilk hâliydi ve istenen bu
+   *    değildi: "her zaman bir grup seçili olduğu için sağ tıklayıp sekme ekle
+   *    dediğimde seçili gruba ekleniyor". Gruba eklemenin yolu grubun kendi "+"
+   *    düğmesi ve satır menüsü.
+   *
+   * Gruplanmamış sekme Kokpit'te kendi adıyla ayrı bir satır: "Gruplanmamış"
+   * grubu yokken onu kurmanın orada başka yolu yok.
    *
    * Grup ve sekme satırlarının kendi menüleri var; onlar `menu.open` içinde
    * olayı durdurduğu için buraya ulaşmıyor.
    */
   const sidebarMenu = (): MenuEntry[] => [
     {
-      // Sekme GRUBA BAĞLI DEĞİL. Etkin gruba eklemek ilk hâliydi ve istenen bu
-      // değildi: "her zaman bir grup seçili olduğu için sağ tıklayıp sekme
-      // ekle dediğimde seçili gruba ekleniyor". Gruba eklemenin yolu duruyor
-      // — grubun kendi "+" düğmesi ve satır menüsü.
-      //
-      // Etiket bunu ANLATMIYOR, yalnızca "Yeni sekme" diyor: menü kenar
-      // çubuğunun boşluğuna ait, yani zaten bir grubun dışındasınız. Parantez
-      // içinde açıklama eklemek, gruba ekleyen ötekiyle yan yana durmadığı
-      // için karşılıksız bir uyarı olurdu.
       kind: "item",
       label: t("menu.newTab"),
       hint: key("newTab"),
-      run: () => store().addLooseTab(),
+      run: () => {
+        if (kokpit && activeGroup) store().addTab({ groupId: activeGroup.id });
+        else store().addLooseTab();
+      },
     },
+    ...(kokpit
+      ? [{ kind: "item" as const, label: t("menu.newLooseTab"), run: () => store().addLooseTab() }]
+      : []),
     {
       kind: "item",
       label: t("menu.newGroup"),

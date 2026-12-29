@@ -42,7 +42,9 @@ geri getirir. Durum ayarda tutuluyor, yani uygulama onu hatırlıyor.
 çubuğunun **boş yerine sağ tık** → *Yeni sekme*; sekme
 listenin en üstünde, başlıksız düz bir bölümde açılıyor — tıpkı bir dosya
 yöneticisinde köke bırakılmış dosyalar gibi. Aynı menüde yeni grup, tümünü
-daraltma ve favori süzgeci de var.
+daraltma ve favori süzgeci de var. Kokpit'te sütun tek bir grubu gösterdiği için
+*Yeni sekme* o gruba açılıyor; gruba bağlı olmayan sekme aynı menünün
+*Gruplanmamış sekme* satırı.
 
 Bölümün başlığı YOK ve bu bilinçli: başlık bir grubun kimliği (ad, renk,
 yıldız, katlama oku, sayı) ve "gruplanmamış" yazan bir başlık koymak onu yine

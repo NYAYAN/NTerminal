@@ -505,6 +505,12 @@ describe("Kokpit rayı: sürükle-bırak", () => {
 // ------------------------------------------------- kenar çubuğu, aynı liste
 
 describe("Kokpit'te sekme sütununun boş yerine sağ tık", () => {
+  const openMenu = (container: HTMLElement) => {
+    useStore.setState((s) => ({ settings: { ...s.settings, defaultProfileId: "p1" } }));
+    fireEvent.contextMenu(container.querySelector(".sidebar")!);
+  };
+  const looseTabs = () => useStore.getState().groups.find((g) => g.ungrouped)?.tabs.length ?? 0;
+
   /*
    * BİLDİRİLEN: "kokpit görünümde grupları daralt, yalnızca favori gruplar
    * sağ tıklayınca geliyor. Bunlara tıklayınca da bir şey yapmıyor." Sütun
@@ -514,14 +520,39 @@ describe("Kokpit'te sekme sütununun boş yerine sağ tık", () => {
     seed([group("g1"), group("g2")], "kokpit");
     const { container } = render(<GroupSidebar />);
     fireEvent.contextMenu(container.querySelector(".sidebar")!);
-    expect(menuLabels()).toEqual(["Yeni sekme", "Yeni grup"]);
+    expect(menuLabels()).toEqual(["Yeni sekme", "Gruplanmamış sekme", "Yeni grup"]);
+  });
+
+  /*
+   * BİLDİRİLEN: "sağ tıkla yeni sekme diyip tıklarsam farklı bir grupta yeni
+   * sekme açıyor." Sütunda yalnızca etkin grup varken sekme "Gruplanmamış"a
+   * gidiyor, görünüm de oraya atlıyordu.
+   */
+  it("Kokpit'te yeni sekme görünen grupta açılıyor; gruplanmamış olan kendi satırında", () => {
+    seed([group("g1"), group("g2")], "kokpit");
+    useStore.setState({ activeGroupId: "g2" });
+    const { container } = render(<GroupSidebar />);
+    openMenu(container);
+    fireEvent.click(menuItem("Yeni sekme"));
+    expect(byId("g2").tabs).toHaveLength(2);
+    expect(useStore.getState().activeGroupId).toBe("g2");
+    expect(looseTabs()).toBe(0);
+
+    openMenu(container);
+    fireEvent.click(menuItem("Gruplanmamış sekme"));
+    expect(looseTabs()).toBe(1);
+    expect(byId("g2").tabs).toHaveLength(2);
   });
 
   it("öbür tasarımlarda katlama ve favori süzgeci duruyor", () => {
     seed([group("g1"), group("g2")], "premium");
     const { container } = render(<GroupSidebar />);
-    fireEvent.contextMenu(container.querySelector(".sidebar")!);
+    openMenu(container);
     expect(menuLabels()).toEqual(["Yeni sekme", "Yeni grup", "Grupları daralt", "Yalnızca favori gruplar"]);
+    // Bütün gruplar listede: boşluk hiçbirinin değil, sekme gruba girmiyor.
+    fireEvent.click(menuItem("Yeni sekme"));
+    expect(byId("g1").tabs).toHaveLength(1);
+    expect(looseTabs()).toBe(1);
   });
 });
 

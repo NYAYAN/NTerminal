@@ -228,7 +228,10 @@ işaretleniyor ve kenar çubuğunda **başlıksız düz bir liste** olarak, en �
 çiziliyor. Kova talep üzerine kuruluyor (`addLooseTab`), son sekmesi kapanınca
 kayboluyor, süzgeçten muaf ve en üstte sabit. Adı çeviriden geliyor
 (`groupLabel`), çünkü kullanıcının koyduğu bir ad değil.
-Testler: `store/looseTab.test.ts`, `lib/tabs.test.ts`.
+Kokpit ayrı: sütun yalnızca etkin grubu gösteriyor, boşluk o grubun içi. BİLDİRİLEN:
+"sağ tıkla yeni sekme diyip tıklarsam farklı bir grupta yeni sekme açıyor." Orada *Yeni
+sekme* etkin gruba açılıyor, gruplanmamış sekme menünün kendi satırı.
+Testler: `store/looseTab.test.ts`, `lib/tabs.test.ts`, `components/groupRail.test.tsx`.
 
 **"Gösterilecek fark yok" — iki git kuralının ayrışması.** `status --porcelain`
 yolları her zaman depo KÖKÜNE göre veriyor; `diff -- <yol>` ise pathspec'i

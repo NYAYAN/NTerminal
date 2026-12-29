@@ -855,6 +855,7 @@ export const MESSAGES = {
 
   // ---------------------------------------------------------- sekme menüsü
   "menu.newTab": ["Yeni sekme", "New tab"],
+  "menu.newLooseTab": ["Gruplanmamış sekme", "Ungrouped tab"],
   "menu.newGroup": ["Yeni grup", "New group"],
   "menu.editProfiles": ["Profilleri düzenle…", "Edit profiles…"],
   "menu.rename": ["Adı değiştir…", "Rename…"],
