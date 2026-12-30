@@ -7784,23 +7784,28 @@ button.pop-group {
 .ctx-menu {
   position: fixed;
   z-index: 301;
-  min-width: 208px;
+  min-width: 168px;
   max-width: 320px;
-  padding: 4px;
+  padding: 3px;
   background: var(--surface-alt);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
 }
 
+/* Satir SIKI: tek olcu butun menulerde. Bir ara yalnizca Portlar'in menusu
+   sikiydi, sag tik menuleri 32px satirla aciliyordu. `min-height: 0` temel
+   dugmenin 26px tabanini kaldiriyor. */
 .ctx-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
-  padding: 5px 8px;
-  border-radius: 5px;
-  font-size: 0.9615rem;
+  min-height: 0;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.8846rem;
+  line-height: 1.55;
   text-align: left;
 }
 
@@ -7837,6 +7842,13 @@ button.pop-group {
   background: color-mix(in srgb, var(--err) 20%, transparent);
 }
 
+/* Odak halkasi ICERIDE: temel dugmenin 4px disari tasan halkasi sikisik
+   satirda komsu satirin yazisini ve menunun kenarini ortuyordu. `:root`,
+   Premium'un dugme halkasini da geciyor. */
+:root .ctx-menu .ctx-item:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
 .ctx-mark {
   flex: none;
   width: 12px;
@@ -7852,30 +7864,6 @@ button.pop-group {
   white-space: nowrap;
 }
 
-/* Sıkı menü. `:root` Premium'un satır boşluğunu da geçiyor. */
-:root .ctx-menu.compact {
-  min-width: 168px;
-  padding: 3px;
-}
-
-:root .ctx-menu.compact .ctx-item {
-  gap: 6px;
-  min-height: 0;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 0.8846rem;
-  line-height: 1.55;
-}
-
-/* İşaret sütunu boş: bu menülerde seçim satırı yok. */
-.ctx-menu.compact .ctx-mark {
-  display: none;
-}
-
-:root .ctx-menu.compact .ctx-sep {
-  margin: 3px 6px;
-}
-
 /* Bilgi satiri: `.ctx-item` ile ayni izgara, ama dugme degil.
    Vurgu ve imlec yok - tiklanacak bir sey oldugunu soylememeli. */
 .ctx-info {
@@ -7884,6 +7872,7 @@ button.pop-group {
 
 .ctx-hint {
   flex: none;
+  margin-left: 8px;
   color: var(--text-dim);
   font-family: var(--mono-font);
   font-size: 0.8077rem;
@@ -7905,7 +7894,7 @@ button.pop-group {
 
 .ctx-sep {
   height: 1px;
-  margin: 4px 6px;
+  margin: 3px 6px;
   background: var(--border);
 }
 

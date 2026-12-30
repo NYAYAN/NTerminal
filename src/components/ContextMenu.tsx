@@ -50,12 +50,9 @@ const EDGE_GAP = 6;
 export function ContextMenu({
   state,
   onClose,
-  compact = false,
 }: {
   state: ContextMenuState;
   onClose: () => void;
-  /** Sıkı satırlar: komut taşıyan menüler. */
-  compact?: boolean;
 }) {
   /*
    * Klavye: menü açılınca odak ilk satırda, kapanınca açıldığı yere dönüyor.
@@ -100,7 +97,7 @@ export function ContextMenu({
   return (
     <>
       <div className="menu-backdrop" onMouseDown={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }} />
-      <MenuPanel entries={state.entries} pos={state} onClose={onClose} compact={compact} />
+      <MenuPanel entries={state.entries} pos={state} onClose={onClose} />
     </>
   );
 }
@@ -119,19 +116,20 @@ function MenuPanel({
   pos,
   onClose,
   onBack,
-  compact,
 }: {
   entries: MenuEntry[];
-  pos: { x: number; y: number };
+  /** `flip`: sağa sığmayınca menünün SAĞ kenarının geleceği yer (alt menü). */
+  pos: { x: number; y: number; flip?: number };
   onClose: () => void;
   /** Alt menüde sol ok: üst menüye dön (alt menüyü kapat, satırı odakla). */
   onBack?: () => void;
-  compact: boolean;
 }) {
   // Açık alt menünün girdi sırası ve konumu.
-  const [open, setOpen] = useState<{ index: number; x: number; y: number; flip: boolean } | null>(
+  const [open, setOpen] = useState<{ index: number; x: number; y: number; flip: number } | null>(
     null,
   );
+  // İşaret sütunu yalnızca seçim satırı olan menüde yer tutuyor.
+  const marks = entries.some((entry) => entry.kind === "check");
   const timer = useRef<number | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
 
@@ -141,11 +139,12 @@ function MenuPanel({
     if (!rect) return;
     const fit = (value: number, size: number, room: number) =>
       Math.max(EDGE_GAP, Math.min(value, room - size - EDGE_GAP));
+    const flips = pos.flip !== undefined && pos.x + rect.width > window.innerWidth - EDGE_GAP;
     setAt({
-      x: fit(pos.x, rect.width, window.innerWidth),
+      x: fit(flips ? pos.flip! - rect.width : pos.x, rect.width, window.innerWidth),
       y: fit(pos.y, rect.height, window.innerHeight),
     });
-  }, [pos.x, pos.y, entries]);
+  }, [pos.x, pos.y, pos.flip, entries]);
 
   useEffect(
     () => () => {
@@ -162,16 +161,13 @@ function MenuPanel({
       const panel = panelRef.current;
       if (!panel) return;
       const panelRect = panel.getBoundingClientRect();
-      const rowRect = row.getBoundingClientRect();
-      // Sağda yer yoksa sola aç: sabit bir tahmini genişlikle karar veriyoruz,
-      // gerçek genişlik ölçülene kadar menü zaten çizilmemiş olurdu.
-      const estimated = 220;
-      const flip = panelRect.right + estimated > window.innerWidth - EDGE_GAP;
+      // Sağda yer yoksa sola açılıyor; kararı alt menü kendi genişliğini ölçünce
+      // veriyor. Tahmini genişlikle açılınca iki menünün arası boş kalıyordu.
       setOpen({
         index,
-        x: flip ? panelRect.left - estimated + 4 : panelRect.right - 4,
-        y: rowRect.top - 4,
-        flip,
+        x: panelRect.right - 4,
+        y: row.getBoundingClientRect().top - 4,
+        flip: panelRect.left + 4,
       });
     }, SUBMENU_OPEN_DELAY);
   };
@@ -240,7 +236,7 @@ function MenuPanel({
   return (
     <>
       <div
-        className={compact ? "ctx-menu compact" : "ctx-menu"}
+        className="ctx-menu"
         role="menu"
         // Esc menünün: arkadaki pencereyi ya da sayfayı da kapatmasın.
         data-owns-escape=""
@@ -262,7 +258,7 @@ function MenuPanel({
              */
             return (
               <div className="ctx-item ctx-info" key={index} title={entry.title}>
-                <span className="ctx-mark" />
+                {marks && <span className="ctx-mark" />}
                 <span className="ctx-label">{entry.label}</span>
                 {entry.value && <span className="ctx-hint">{entry.value}</span>}
               </div>
@@ -305,7 +301,7 @@ function MenuPanel({
                   else scheduleOpen(index, e.currentTarget);
                 }}
               >
-                <span className="ctx-mark" />
+                {marks && <span className="ctx-mark" />}
                 <span className="ctx-label">{entry.label}</span>
                 <span className="ctx-sub-arrow">
                   <ChevronIcon open={false} size={11} />
@@ -346,7 +342,7 @@ function MenuPanel({
                 onClose();
               }}
             >
-              <span className="ctx-mark" />
+              {marks && <span className="ctx-mark" />}
               <span className="ctx-label">{entry.label}</span>
               {entry.hint && <span className="ctx-hint">{entry.hint}</span>}
             </button>
@@ -364,8 +360,7 @@ function MenuPanel({
         >
           <MenuPanel
             entries={openEntry.entries}
-            pos={{ x: open.x, y: open.y }}
-            compact={compact}
+            pos={open}
             onClose={onClose}
             onBack={() => {
               closeSub();

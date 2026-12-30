@@ -274,7 +274,7 @@ export function PortsPage() {
           )}
         </div>
       </section>
-      {menu.state && <ContextMenu state={menu.state} onClose={menu.close} compact />}
+      {menu.state && <ContextMenu state={menu.state} onClose={menu.close} />}
     </>
   );
 }

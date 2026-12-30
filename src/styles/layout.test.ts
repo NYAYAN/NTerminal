@@ -631,6 +631,30 @@ describe("düğme hizalaması", () => {
   });
 });
 
+/** İSTEK: "sağ tıkladığımızda açılan menü compact olabilir mi". */
+describe("sağ tık menüsü", () => {
+  it("satır sıkı ve ölçüsü tek yerde: görünüşler büyütmüyor", () => {
+    expect(paddingOf(".ctx-item")).toBe("2px 8px");
+    expect(ruleBody(".ctx-item"), "temel düğmenin 26px tabanı geri gelir").toMatch(
+      /min-height:\s*0;/,
+    );
+    for (const name of ["premium", "kokpit"]) {
+      const css = readFileSync(join(process.cwd(), `src/styles/${name}.css`), "utf8").replace(
+        /\/\*[\s\S]*?\*\//g,
+        "",
+      );
+      for (const [, selector, body] of css.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
+        if (!/\.ctx-(menu|item|sep)\b/.test(selector)) continue;
+        expect(body, `${name}.css: ${selector.trim()}`).not.toMatch(/padding|margin|height|font/);
+      }
+    }
+  });
+
+  it("odak halkası satırın içinde: dışarı taşan komşu satırı örtüyordu", () => {
+    expect(ruleBody(":root .ctx-menu .ctx-item:focus-visible")).toMatch(/box-shadow:\s*inset/);
+  });
+});
+
 /**
  * Ayar penceresinin izgara hizası.
  *

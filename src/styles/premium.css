@@ -847,18 +847,17 @@
   box-shadow: var(--shadow-lg);
 }
 
+/* Satir olcusu temel kuralda; burada yalnizca kose ve cizgi rengi. Ic kose dis
+   koseyle es merkezli: 10 - 1 (kenar) - 3 (dolgu) = 6. */
 :root[data-design="premium"] .ctx-menu {
-  padding: 5px;
-  border-radius: 12px;
+  border-radius: 10px;
 }
 
 :root[data-design="premium"] .ctx-item {
-  padding: 6px 9px;
-  border-radius: 8px;
+  border-radius: 6px;
 }
 
 :root[data-design="premium"] .ctx-sep {
-  margin: 5px 8px;
   background: var(--hairline);
 }
 

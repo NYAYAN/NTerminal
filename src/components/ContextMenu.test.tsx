@@ -71,6 +71,19 @@ describe("bağlam menüsü", () => {
     expect(container.querySelector(".ctx-mark")!.textContent).toBe("");
   });
 
+  it("işaret sütunu yalnızca seçim satırı olan menüde yer tutuyor", () => {
+    const item: MenuEntry = { kind: "item", label: "Eylem", run: () => {} };
+    const marks = (entries: MenuEntry[]) => {
+      const { container, unmount } = menu(entries);
+      const found = [...container.querySelectorAll(".ctx-mark")].map((el) => el.textContent);
+      unmount();
+      return found;
+    };
+    expect(marks([item])).toEqual([]);
+    const check: MenuEntry = { kind: "check", label: "Seçenek", checked: true, run: () => {} };
+    expect(marks([item, check]), "yazılar hizalanmaz").toEqual(["", "✓"]);
+  });
+
   it("eylem çalışıyor ve menü kapanıyor", () => {
     const run = vi.fn();
     const onClose = vi.fn();
@@ -195,6 +208,26 @@ describe("alt menü", () => {
       );
       const fits = `${window.innerHeight - 160 - 6}px`;
       expect(tops).toEqual([fits, fits]);
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
+  it("sağa sığmayan alt menü üst menünün soluna bitişiyor", async () => {
+    // Yeri tahmini bir genişlikle hesaplanınca iki menünün arası boş kalıyordu.
+    const left = window.innerWidth - 206;
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.closest(".ctx-sub-wrap")) return new DOMRect(0, 40, 170, 60);
+        return new DOMRect(left, 40, 200, 160);
+      });
+    try {
+      const { container } = menu([groups]);
+      fireEvent.mouseEnter(container.querySelector(".ctx-item.has-sub")!);
+      await settle();
+      const sub = container.querySelector<HTMLElement>(".ctx-sub-wrap .ctx-menu")!;
+      expect(sub.style.left).toBe(`${left + 4 - 170}px`);
     } finally {
       rect.mockRestore();
     }

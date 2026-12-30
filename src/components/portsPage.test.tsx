@@ -455,13 +455,12 @@ describe("projeler", () => {
   });
 
   /** İSTEK: "başlat derle gibi komutlar var, bunlar çok büyük compact olmalı". */
-  it("⋯ menüsü sıkı: her iş tek satır, komutu yanında; kalanı alt menüde", async () => {
+  it("⋯ menüsü: her iş tek satır, komutu yanında; kalanı alt menüde", async () => {
     h.ports = [];
     h.projects[1].commands = ["dotnet run", "dotnet watch", "dotnet build", "dotnet publish"];
     useStore.setState({ running: {} });
     const { run } = await page();
     fireEvent.click(button(row("Api"), "Diğer işlemler"));
-    expect(document.querySelector(".ctx-menu.compact")).not.toBe(null);
     expect(menu()).toEqual([
       ...["Başlat", "Hot Reload", "Derle", "Diğer komutlar"],
       ...["Klasöründe sekme aç", "Klasörü aç"],

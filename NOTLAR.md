@@ -2512,7 +2512,7 @@ yazılan token veri klasöründe yalnızca `mcp.json`da kaldı.
 giriş yoktu), `open_session` ile gerçek bir session (yalnızca olmayan kimlik),
 PowerShell dışındaki kabuklar, macOS ve Linux.
 
-### 1.42 Ayarlar penceresi sıkılaştı (Premium ve Kokpit)
+### 1.42 Ayarlar penceresi ve sağ tık menüleri sıkılaştı
 
 **İSTEK:** "Ayarlar tasarımını daha da profesyonel compact hale getirmek mümkün mü",
 "Renkli simgeler kalsın", "Bağlantı komutu kopyala, yenile gibi butonlar … büyük
@@ -2526,6 +2526,12 @@ düğmeler alt çubuktakilerden küçük. Klasik değişmedi.
   Türkçe seçenek kesiliyordu. Yeni uzun seçenek eklenirse yeniden ölçülmeli.
 - **Doğrulama.** Başsız tarayıcıda, sahte arka uçla: on bir bölüm iki dilde (taşma ve
   kesilen metin ölçüldü), Premium açık tema ve Klasik örnekle. **Denenmedi:** macOS.
+- **Sağ tık menüleri üç tasarımda da sıkı** (İSTEK: "sağ tıkladığımızda açılan menü
+  compact olabilir mi"): satır 32'den 25 px'e indi. Ölçü yalnızca `.ctx-item`te; Premium
+  köşeyle çizgi rengini veriyor. İşaret sütunu yalnızca seçim satırı olan menüde. Odak
+  halkası satırın içinde: dışarı taşanı komşu satırı örtüyordu. Sağa sığmayan alt menü
+  kendi genişliğini ölçüp üst menüye bitişiyor; tahmini genişlikle arada boşluk
+  kalıyordu. Gerçek pencerede üç tasarımda, açık ve koyu temada ölçüldü.
 
 ### 1.43 Portlar ve projeler
 
@@ -2584,7 +2590,7 @@ Kullanımı `docs/ozellikler.md`de. Kod: `ports.rs`, `projects.rs`, `winproc.rs`
   yapamıyorum"). `buildNeedsStop`: aynı aracın aynı ayarla (`-c Release`) çıktısı kilitli.
   Durdur, derle, başlat sunucunun sekmesinde (`rebuild`), satır yerinden oynamıyor.
   `dotnet watch` çalışırken durdurulmuyor, Ctrl+R gönderiliyor.
-- **Menü sıkı** (`ContextMenu` `compact`): iş başına bir satır, komutu yanında.
+- **Menüde iş başına bir satır**, komutu yanında.
 - **İkinci Ctrl+C yalnızca soruya.** `ng.cmd` gibi toplu iş dosyası "Terminate batch
   job (Y/N)?" sorup bekliyor (Windows'ta ölçüldü). Körlemesine ikinci bir Ctrl+C
   `docker compose`da "zorla kapat" demek, o yüzden imlecin satırına bakılıyor; harfler
