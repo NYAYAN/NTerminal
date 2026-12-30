@@ -23,12 +23,14 @@ import type { TabState } from "../types";
 import { ContextMenu, useContextMenu, type MenuEntry } from "./ContextMenu";
 import {
   ArrowIcon,
+  BellIcon,
   ChevronIcon,
   ClaudeIcon,
   PanesViewIcon,
   PlusIcon,
   TabsViewIcon,
 } from "./Icons";
+import { tabNotices } from "./noticeMenu";
 import { SidebarToggle } from "./SidebarToggle";
 
 export function TabBar() {
@@ -250,6 +252,7 @@ export function TabBar() {
         label: t(isLocked(tab) ? "menu.unlock" : "menu.lock"),
         run: () => store().toggleTabLock(tab.id),
       },
+      tabNotices(group, tab),
       { kind: "separator" },
       { kind: "item", label: t("common.restartShell"), run: () => void store().restartTab(tab.id) },
       ...(tab.cwd
@@ -421,6 +424,12 @@ export function TabBar() {
               )}
               {session?.integration === false && !exited[tab.id] && (
                 <span className="tab-dot warn" title={t("tab.noIntegration")} />
+              )}
+
+              {tab.muted && (
+                <span className="muted-mark" title={t("notify.tabOff")}>
+                  <BellIcon off size={11} />
+                </span>
               )}
 
               {/* Kilit gostergesi bilincli olarak TIKLANAMAZ.

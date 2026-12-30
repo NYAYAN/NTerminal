@@ -315,6 +315,7 @@ fn default_group(settings: &Settings) -> Group {
         has_scrollback: false,
         last_command: None,
         locked: false,
+        muted: false,
     };
     Group {
         id: new_id("grp"),
@@ -323,6 +324,7 @@ fn default_group(settings: &Settings) -> Group {
         icon: Some("terminal".into()),
         collapsed: false,
         favorite: false,
+        muted: false,
         // Ilk grup gercek bir grup: adi ve rengi var. Gruplanmamis kova
         // yalnizca kullanici isteyince kuruluyor (bkz. arayuzdeki
         // `addLooseTab`).

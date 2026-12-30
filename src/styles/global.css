@@ -4674,6 +4674,14 @@ p.ports-empty {
   cursor: default;
 }
 
+/* Bildirimleri kapalı sekme ya da grup; açmanın yeri sağ tık menüsü. */
+.muted-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-dim);
+}
+
 .tab-rename {
   flex: 1;
   min-width: 0;

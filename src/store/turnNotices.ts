@@ -3,7 +3,7 @@ import { baseName } from "../lib/format";
 import { t } from "../lib/i18n";
 import { api, onNoticeClick, onTurnEnded } from "../lib/ipc";
 import { groupLabel, tabLabel } from "../lib/labels";
-import type { TurnEnded } from "../types";
+import type { Group, TabState, TurnEnded } from "../types";
 import { useAgents } from "./useAgents";
 import { useStore } from "./useStore";
 
@@ -41,12 +41,17 @@ function find(tabId: string) {
   return null;
 }
 
+/** Zil, grup ve sekme: biri kapalıysa bildirim yok. */
+function silenced({ tab, group }: { tab: TabState; group: Group }): boolean {
+  return !useStore.getState().settings.behavior.notifyClaudeDone || !!group.muted || !!tab.muted;
+}
+
 async function announce({ tabId, sessionId }: TurnEnded) {
   if (looking(tabId)) return;
   // Claude session'ın adını turun içinde veriyor; eldeki liste ondan eski.
   await useAgents.getState().refresh();
   const at = find(tabId);
-  if (!at || looking(tabId)) return;
+  if (!at || silenced(at) || looking(tabId)) return;
 
   const { meta, scan } = useAgents.getState();
   const key = agentKey({ tool: "claude", id: sessionId });

@@ -862,6 +862,14 @@ export const MESSAGES = {
   "menu.resetName": ["Adı sıfırla", "Reset name"],
   "menu.lock": ["Kilitle", "Lock"],
   "menu.unlock": ["Kilidi aç", "Unlock"],
+  // Zilde de aynı iki metin: "claude kelimesi olmasın ama bildirim/aç kapa yazsa yeterli".
+  "menu.noticesOff": ["Bildirimleri kapat", "Turn off notifications"],
+  "menu.noticesOn": ["Bildirimleri aç", "Turn on notifications"],
+  "menu.noticesAllOff": ["Bildirimleri aç (hepsi kapalı)", "Turn on notifications (all are off)"],
+  "menu.noticesGroupOff": [
+    "Bildirimleri aç (grupta kapalı)",
+    "Turn on notifications (off for the group)",
+  ],
   "menu.moveToGroup": ["Gruba taşı", "Move to group"],
   "menu.closeTab": ["Sekmeyi kapat", "Close tab"],
   "menu.closeTabLocked": ["Sekmeyi kapat (kilitli)", "Close tab (locked)"],
@@ -1876,17 +1884,16 @@ export const MESSAGES = {
   "settings.screenOutput": ["Ekran çıktısı", "Screen output"],
   "settings.newTabs": ["Yeni sekmeler", "New tabs"],
   "settings.notices": ["Bildirimler", "Notifications"],
-  "settings.notifyClaudeDone": [
-    "Claude işini bitirince bildir",
-    "Notify when Claude finishes",
-  ],
+  "settings.notifyClaudeDone": ["Bildirimleri göster", "Show notifications"],
   "settings.notifyClaudeDoneHint": [
-    "Bir sekmedeki Claude Code yanıtını bitirince işletim sistemi bildirimi çıkar; tıklayınca o sekme açılır. Zaten o sekmeye bakıyorsanız çıkmaz. SSH ve WSL içindeki Claude bunu bildiremiyor.",
-    "Shows a system notification when Claude Code finishes its reply in a tab; clicking it opens that tab. Nothing appears for the tab you are already looking at. Claude running over SSH or in WSL cannot be detected.",
+    "Bir sekmedeki Claude Code yanıtını bitirince işletim sistemi bildirimi çıkar; tıklayınca o sekme açılır. Zaten o sekmeye bakıyorsanız çıkmaz. Soldaki zil de aynı ayar; tek bir sekme ya da grup için sağ tıklayın. SSH ve WSL içindeki Claude bunu bildiremiyor.",
+    "Shows a system notification when Claude Code finishes its reply in a tab; clicking it opens that tab. Nothing appears for the tab you are already looking at. The bell on the left is the same setting; right-click a tab or group to change just that one. Claude running over SSH or in WSL cannot be detected.",
   ],
   // Bildirimin kendisi; başlığın yerini işletim sistemi belirliyor ve kırpıyor,
   // o yüzden sekmenin adı başta.
   "notify.claudeDone": ["{tab}: Claude bitirdi", "{tab}: Claude is done"],
+  "notify.tabOff": ["Sekmenin bildirimleri kapalı", "Notifications are off for this tab"],
+  "notify.groupOff": ["Grubun bildirimleri kapalı", "Notifications are off for this group"],
   "settings.makeDefault": ["Varsayılan yap", "Make default"],
   "settings.isDefault": ["Yeni sekmeler bu profille açılıyor", "New tabs open with this profile"],
   // Kısayollar bölümünün alt başlıkları (`keys.ts` ACTION_GROUPS).

@@ -392,7 +392,9 @@ pub struct Behavior {
     /// olmadan yapilan bir istek olmamali. Varsayilan acik - guncellemeyi
     /// kacirmak, istegin kendisinden buyuk bir maliyet.
     pub check_updates: bool,
-    /// Bir sekmedeki Claude Code turunu bitirince isletim sistemi bildirimi.
+    /// Isletim sistemi bildirimlerinin hepsi (gruplar seridindeki zil). Adi
+    /// tek bildirimin "Claude bitirdi" oldugu surumden; kayitli ayar
+    /// bozulmasin diye degismedi.
     ///
     /// Varsayilan acik: istegin kendisi bu, ve bakilan sekme icin zaten
     /// gosterilmiyor.
@@ -667,6 +669,9 @@ pub struct TabState {
     /// kapatmak icin once kilidin kaldirilmasi gerekiyor.
     #[serde(default)]
     pub locked: bool,
+    /// Bu sekmenin bildirimleri kapali.
+    #[serde(default)]
+    pub muted: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -683,6 +688,9 @@ pub struct Group {
     /// Favori grup. Kenar cubugunda suzgec acikken yalnizca bunlar listelenir.
     #[serde(default)]
     pub favorite: bool,
+    /// Gruptaki sekmelerin bildirimleri kapali, sonradan acilanlarin da.
+    #[serde(default)]
+    pub muted: bool,
     /// GRUPLANMAMIS sekmelerin kovasi.
     ///
     /// Sekmeler modelde her zaman bir grubun icinde; degistirmek "sekme

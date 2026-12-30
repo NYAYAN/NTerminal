@@ -22,8 +22,10 @@ import { AgentSessions } from "./AgentSessions";
 import { ContextMenu, useContextMenu, type MenuEntry } from "./ContextMenu";
 import { GroupColorPicker } from "./GroupColorPicker";
 import { groupMenu } from "./groupMenu";
+import { noticesLabel } from "./noticeMenu";
 import { tabMenu } from "./tabMenu";
 import {
+  BellIcon,
   ChevronIcon,
   ClaudeIcon,
   CollapseAllIcon,
@@ -50,6 +52,7 @@ export function GroupSidebar() {
   const themeId = useStore((s) => s.settings.appearance.theme);
   const sidebarWidth = useStore((s) => s.settings.appearance.sidebarWidth);
   const onlyFavorites = useStore((s) => s.settings.behavior.showOnlyFavoriteGroups);
+  const noticesOn = useStore((s) => s.settings.behavior.notifyClaudeDone);
   const kokpit = useStore((s) => s.settings.appearance.design === "kokpit");
   const portsOpen = useStore((s) => s.ui.page === "ports");
   const patchAppearance = useStore((s) => s.patchAppearance);
@@ -324,6 +327,13 @@ export function GroupSidebar() {
             <PortsIcon size={14} />
           </button>
           <button
+            className={noticesOn ? "icon-btn on" : "icon-btn"}
+            title={noticesLabel(noticesOn)}
+            onClick={() => void patchBehavior({ notifyClaudeDone: !noticesOn })}
+          >
+            <BellIcon off={!noticesOn} size={14} />
+          </button>
+          <button
             className={onlyFavorites ? "icon-btn on" : "icon-btn"}
             title={
               onlyFavorites
@@ -443,6 +453,11 @@ export function GroupSidebar() {
                       </span>
                     )}
                     <span className="group-name">{group.name}</span>
+                    {group.muted && (
+                      <span className="muted-mark" title={t("notify.groupOff")}>
+                        <BellIcon off size={12} />
+                      </span>
+                    )}
                     {groupRunning && (
                       <span className="tab-dot busy" title={t("group.busy")} />
                     )}
@@ -601,6 +616,11 @@ export function GroupSidebar() {
                           </span>
                         )}
 
+                        {tab.muted && (
+                          <span className="muted-mark" title={t("notify.tabOff")}>
+                            <BellIcon off size={12} />
+                          </span>
+                        )}
                         {running[tab.id] && <span className="tab-dot busy" />}
                         {exited[tab.id] && !running[tab.id] && <span className="tab-dot dead" />}
                         {/* Tıklanamaz gösterge - bkz. TabBar'daki açıklama. */}

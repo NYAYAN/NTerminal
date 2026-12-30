@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CommandRun } from "../terminal/TerminalSession";
+import type { Group } from "../types";
 
 /**
  * MCP araçlarının arayüz yarısı: geri alınamaz iş onaysız olmuyor, ayar aracı
@@ -206,6 +207,14 @@ describe("durum ve ayarlar", () => {
     const { text } = await call("get_state");
     expect(text).toContain("API_KEY");
     expect(text).not.toContain("cok-gizli");
+  });
+
+  it("sekmenin ve grubun bildirimi kapatılabiliyor, durumda görünüyor", async () => {
+    await call("update_tab", { tab_id: "t1", muted: true });
+    await call("update_group", { group_id: "g2", muted: true });
+    const { groups } = JSON.parse((await call("get_state")).text) as { groups: Group[] };
+    expect(groups.map((g) => g.muted)).toEqual([false, true]);
+    expect(groups[0].tabs.map((t) => t.muted)).toEqual([true, false]);
   });
 
   it("profillerin yolu ve ortamı ayar yanıtında yok", async () => {

@@ -229,6 +229,31 @@ fn duzen_sicramali_kucullurse_onceki_hal_saklaniyor() {
     let _ = std::fs::remove_dir_all(&paths.root);
 }
 
+/// Kapatilan bildirimler yeniden acilinca da kapali. Alani hic bilmeyen eski
+/// kayit ise oldugu gibi, bildirimleri acik yukleniyor.
+#[test]
+fn kapatilan_bildirim_kayitta_kaliyor() {
+    let paths = temp_paths("bildirim");
+    let settings = Settings::default();
+    let mut ws = load_workspace(&paths, &settings);
+    ws.groups[0].muted = true;
+    ws.groups[0].tabs[0].muted = true;
+    save_workspace(&paths, &ws).unwrap();
+    let sonra = load_workspace(&paths, &settings);
+    assert!(sonra.groups[0].muted && sonra.groups[0].tabs[0].muted);
+
+    let mut eski = serde_json::to_value(&ws).unwrap();
+    let grup = eski["groups"][0].as_object_mut().unwrap();
+    grup.remove("muted").unwrap();
+    grup["tabs"][0].as_object_mut().unwrap().remove("muted").unwrap();
+    std::fs::write(paths.workspace_file(), eski.to_string()).unwrap();
+    let sonra = load_workspace(&paths, &settings);
+    assert_eq!(sonra.groups[0].tabs[0].id, ws.groups[0].tabs[0].id, "eski kayit okunamadi");
+    assert!(!sonra.groups[0].muted && !sonra.groups[0].tabs[0].muted);
+
+    let _ = std::fs::remove_dir_all(&paths.root);
+}
+
 /// Siradan duzenleme yedek uretmemeli: her seferinde yedeklersek yedek de
 /// kisa surede ayni kayba ugrar.
 #[test]

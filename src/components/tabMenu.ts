@@ -5,6 +5,7 @@ import { isLocked } from "../lib/tabs";
 import { useStore } from "../store/useStore";
 import type { Group, TabState } from "../types";
 import type { MenuEntry } from "./ContextMenu";
+import { tabNotices } from "./noticeMenu";
 
 /**
  * Dikey bir sekme listesindeki satırın sağ tık menüsü.
@@ -56,6 +57,7 @@ export function tabMenu(
       label: t(isLocked(tab) ? "menu.unlock" : "menu.lock"),
       run: () => store().toggleTabLock(tab.id),
     },
+    tabNotices(group, tab),
     { kind: "separator" },
     { kind: "item", label: t("common.restartShell"), run: () => void store().restartTab(tab.id) },
     ...(tab.cwd

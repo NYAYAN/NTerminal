@@ -157,7 +157,7 @@
   {
     "name": "update_group",
     "permission": "write",
-    "description": "Rename a group or change its color (#rrggbb), default folder, collapsed or favorite state.",
+    "description": "Rename a group or change its color (#rrggbb), default folder, collapsed or favorite state, or mute the notifications of its tabs.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -166,7 +166,8 @@
         "color": { "type": "string" },
         "default_cwd": { "type": "string" },
         "collapsed": { "type": "boolean" },
-        "favorite": { "type": "boolean" }
+        "favorite": { "type": "boolean" },
+        "muted": { "type": "boolean" }
       },
       "required": ["group_id"]
     }
@@ -199,13 +200,14 @@
   {
     "name": "update_tab",
     "permission": "write",
-    "description": "Rename a tab, lock or unlock it, or move it to another group or position.",
+    "description": "Rename a tab, lock or unlock it, mute its notifications, or move it to another group or position.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "tab_id": { "type": "string" },
         "name": { "type": "string", "description": "Empty text returns to the automatic name." },
         "locked": { "type": "boolean" },
+        "muted": { "type": "boolean" },
         "group_id": { "type": "string" },
         "index": { "type": "integer", "minimum": 0 }
       },

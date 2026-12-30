@@ -549,6 +549,7 @@ export const TOOLS: Record<string, Tool> = {
         default_cwd: group.defaultCwd,
         // Yalnızca adlar: değerler anahtar ve parola taşıyabiliyor.
         env_names: Object.keys(group.env),
+        muted: !!group.muted,
         tabs: group.tabs.map((tab) => {
           const cwd = folderOf(tab);
           return {
@@ -560,6 +561,7 @@ export const TOOLS: Record<string, Tool> = {
             running: !!running[tab.id],
             last_command: tab.lastCommand,
             locked: tab.locked,
+            muted: !!tab.muted,
           };
         }),
       })),
@@ -897,6 +899,7 @@ export const TOOLS: Record<string, Tool> = {
     if (args.color !== undefined) patch.color = HEX.test(args.color) ? args.color : fail("Color must be #rrggbb.");
     if (args.collapsed !== undefined) patch.collapsed = args.collapsed;
     if (args.favorite !== undefined) patch.favorite = args.favorite;
+    if (args.muted !== undefined) patch.muted = args.muted;
     if (args.default_cwd !== undefined) {
       if (args.default_cwd) await allowFolder(args.default_cwd, call);
       patch.defaultCwd = args.default_cwd || null;
@@ -938,6 +941,7 @@ export const TOOLS: Record<string, Tool> = {
     if (args.group_id) groupById(args.group_id);
     if (args.name !== undefined) store().updateTab(tab.id, { customTitle: String(args.name).trim() || null });
     if (args.locked !== undefined && args.locked !== tab.locked) store().toggleTabLock(tab.id);
+    if (args.muted !== undefined) store().updateTab(tab.id, { muted: args.muted });
     if (args.group_id || args.index !== undefined) {
       const current = store().groups.find((g) => g.tabs.some((item) => item.id === tab.id));
       const target = groupById(args.group_id ?? current?.id);

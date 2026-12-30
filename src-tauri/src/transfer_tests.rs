@@ -155,6 +155,7 @@ fn group(id: &str, name: &str) -> Group {
         icon: None,
         collapsed: false,
         favorite: false,
+        muted: false,
         ungrouped: false,
         default_profile_id: None,
         default_cwd: None,
@@ -171,6 +172,7 @@ fn group(id: &str, name: &str) -> Group {
             has_scrollback: false,
             last_command: None,
             locked: false,
+            muted: false,
         }],
     }
 }
@@ -442,6 +444,7 @@ fn grup_sekmelerle(id: &str, name: &str, tab_ids: &[&str]) -> Group {
             has_scrollback: false,
             last_command: None,
             locked: false,
+            muted: false,
         })
         .collect();
     g.active_tab_id = tab_ids.first().map(|t| (*t).to_string());

@@ -3,6 +3,7 @@ import { canDeleteGroup, lockedTabs } from "../lib/tabs";
 import { useStore } from "../store/useStore";
 import type { Group } from "../types";
 import type { MenuEntry } from "./ContextMenu";
+import { groupNotices } from "./noticeMenu";
 
 /**
  * Bir grubun sağ tık menüsü.
@@ -67,6 +68,7 @@ export function groupMenu(
       run: () => store().toggleGroupFavorite(group.id),
     },
     { kind: "item", label: t("group.changeColor"), run: options.changeColor },
+    groupNotices(group),
     {
       kind: "item",
       label: t("group.settings"),

@@ -80,8 +80,12 @@ kapanır.
   bildirim Bildirim Merkezi'nde kalır.
 - Claude izin ya da yanıt beklerken bildirim çıkmaz, yalnızca iş bitince.
 - SSH ve WSL içindeki Claude tanınmaz. Bir saniyeden kısa süren yanıt kaçabilir.
-- *Ayarlar › Oturum › Bildirimler*'den kapatılır. macOS ilk bildirimde izin sorar.
-  Linux'ta bildirim yok.
+- **Açıp kapatmak.** Soldaki zil hepsini birden kapatır (*Ayarlar › Oturum ›
+  Bildirimler*'deki ayarın aynısı). Tek bir sekme ya da grup için sağ tık →
+  *Bildirimleri kapat*; adının yanında üstü çizili zil durur. Kapalı gruba sonradan
+  açılan sekmeler de bildirmez. Zil kapalıyken ya da grup kapalıyken sekmenin satırı
+  sönüktür. Tercihler yeniden açılınca korunur.
+- macOS ilk bildirimde izin sorar. Linux'ta bildirim yok.
 
 **Sessions.** Sekmelerin altında, kenar çubuğunun en altında etkin grubun AI
 sessionları listelenir (sekmeler grup bölmesinde ağaç olarak duruyorsa ağacın
@@ -1156,7 +1160,7 @@ Varsayılan konum `%APPDATA%\NTerminal`:
 | Dosya | İçerik |
 |---|---|
 | `settings.json` | Görünüm, davranış, kabuk profilleri, kısayollar |
-| `workspace.json` | Gruplar (favori işareti dahil), sekmeler, kilit durumu, çalışma dizinleri |
+| `workspace.json` | Gruplar (favori işareti dahil), sekmeler, kilit durumu, kapatılan bildirimler, çalışma dizinleri |
 | `history.jsonl` | Komut geçmişi (append-only günlük) |
 | `favorites.json` | Favori komutlar |
 | `mcp.json` | MCP sunucusunun izinleri ve token'ı; dışa aktarılmaz |

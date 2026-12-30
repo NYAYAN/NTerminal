@@ -2682,6 +2682,20 @@ basınca pencere öne geldi, Portlar kapandı, öteki gruptaki sekme açıldı: 
 arka planda gizliyken ve Bildirim Merkezi'nden. Bakılan sekmede, izin beklerken ve ayar
 kapalıyken bildirim çıkmadı. macOS kodu yalnızca derlendi (`cargo check`), denenmedi.
 
+**Açıp kapatmak** (0.4.31). İSTEK: "bu bildirimleri açıp kapatabileceğimiz yapı
+olmalı", "claude bitince bildir değilde bildirimleri aç/kapa gibi olsa", "claude kelimesi
+olmasın". Zil (hepsi), grup ve sekme: üçü de açıksa bildirim çıkıyor (`turnNotices.ts`
+`silenced`). Eklenecek her bildirim türü de zile uymalı.
+
+- **Zil yeni bir ayar değil,** Ayarlar'daki `notifyClaudeDone`. Tek bildirimin "Claude
+  bitirdi" olduğu sürümden kalan ad değişmedi: kayıtlı ayarda duruyor.
+- **Üstteki kapalıyken alttaki satır sönük** ve nedenini yazıyor; orada açmak bildirimi
+  geri getirmezdi.
+- **Karar session'ın adı okunduktan sonra** veriliyor: o sırada kapatılan da sayılıyor.
+  Zil kapalıyken biten tur zil açılınca haber olmuyor (ölçüldü).
+- **Gruplanmamış kovanın satırı yok.** Kokpit dışında kovanın başlığı da menüsü de yok;
+  kapalı kaldığı görünmez, açılamazdı. Sekmeleri tek tek kapatılıyor.
+
 ## 2. Açık işler
 
 Sıra önerisi yukarıdan aşağı.
@@ -3106,8 +3120,9 @@ kutusu ve Ctrl+C çalışıyor. Testler: `writeQueue.test.ts`, `pty_tests.rs`.
 Bkz. §1.45.
 
 - **macOS'ta denenmedi**: izin sorusu, afiş ve tıklama.
-- **Kurulu sürümde denenmedi.** Kısayolun kimliğiyle COM tıklaması ayrı bir betikle
-  doğrulandı, N-Terminal'in sürüm derlemesiyle değil.
+- **Kurulu sürümde tıklama denenmedi** (bildirimin kendisi orada çıkıyor, kullanıcı
+  gördü). Kısayolun kimliğiyle COM tıklaması ayrı bir betikle doğrulandı, N-Terminal'in
+  sürüm derlemesiyle değil.
 - **Uygulama kapalıyken** eski bildirime basmak onu açmıyor (`LocalServer32` yok).
 - **Bir saniyeden kısa tur** iki okuma arasında kalabiliyor.
 - **Kaldırınca** `AppUserModelId` altındaki üç değer kayıt defterinde kalıyor.

@@ -127,6 +127,24 @@ describe("Claude bitirdi bildirimi", () => {
   });
 });
 
+it("sekmede, grupta ya da zilde kapatılınca çıkmıyor; açılınca yine çıkıyor", async () => {
+  const { updateTab, updateGroup, patchBehavior } = useStore.getState();
+  const switches: [string, (on: boolean) => void][] = [
+    ["sekme", (on) => updateTab("t2", { muted: !on })],
+    ["grup", (on) => updateGroup("g1", { muted: !on })],
+    ["zil", (on) => void patchBehavior({ notifyClaudeDone: on })],
+  ];
+  for (const [name, set] of switches) {
+    h.ended!({ tabId: "t2", sessionId: "s1" });
+    set(false); // Session'ın adı okunurken kapatılan da sayılıyor.
+    await new Promise((r) => setTimeout(r, 20));
+    expect(h.shown, name).not.toHaveBeenCalled();
+    set(true);
+    await bitti("t2");
+    h.shown.mockClear();
+  }
+});
+
 describe("bildirime tıklamak", () => {
   it("başka gruptaki sekmeyi açıyor, üstünü örtenleri kapatıyor", () => {
     for (const page of ["ports", "session"] as const) {

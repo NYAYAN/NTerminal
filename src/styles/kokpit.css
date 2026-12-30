@@ -364,6 +364,16 @@
   color: #e3b341;
 }
 
+/* Bildirimleri kapalı grup: dar rayda adın yeri yok, karonun alt köşesinde. */
+:root[data-layout="kokpit"] .grail:not(.expanded) .grail-item > .muted-mark {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--rail-bg);
+}
+
 /* Süzgeç açık ama favori grup yok: ne yapılacağını söyleyen kısa not. */
 :root[data-layout="kokpit"] .grail-empty {
   flex: none;
@@ -928,6 +938,10 @@
   margin-top: 1px;
 }
 
+:root[data-layout="kokpit"] .tab-row > .muted-mark {
+  margin-top: 3px;
+}
+
 /* Kapat düğmesi kartın sağ üst köşesinde, akışın DIŞINDA: gizliyken de yer
    kaplıyordu ve alt satırlar (klasör, son komut, port) kartın sağ kenarından
    27px önce bitiyordu. Üzerine gelince durum noktasının yerini alıyor; adın
@@ -938,7 +952,7 @@
   right: 7px;
 }
 
-:root[data-layout="kokpit"] .tab-row:hover > :is(.tab-dot, .tab-row-idle) {
+:root[data-layout="kokpit"] .tab-row:hover > :is(.tab-dot, .tab-row-idle, .muted-mark) {
   visibility: hidden;
 }
 

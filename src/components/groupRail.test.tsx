@@ -150,6 +150,7 @@ describe("Kokpit rayı: sağ tık menüsü", () => {
       "Adı değiştir…",
       "Favori gruba ekle",
       "Rengi değiştir",
+      "Bildirimleri kapat",
       "Grup ayarları…",
       "Bu gruba yeni sekme",
       "Yukarı taşı",

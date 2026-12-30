@@ -255,7 +255,10 @@ export interface Behavior {
    * yapılan bir istek olmamalı.
    */
   checkUpdates: boolean;
-  /** Bir sekmedeki Claude Code turunu bitirince işletim sistemi bildirimi. */
+  /**
+   * İşletim sistemi bildirimlerinin hepsi; gruplar şeridindeki zil. Adı tek
+   * bildirimin "Claude bitirdi" olduğu sürümden, kayıtlı ayarda duruyor.
+   */
   notifyClaudeDone: boolean;
 }
 
@@ -282,6 +285,8 @@ export interface TabState {
   lastCommand: string | null;
   /** Kilitli sekme kapatılamaz — yanlışlıkla kapatmaya karşı koruma. */
   locked: boolean;
+  /** Bu sekmenin bildirimleri kapalı. */
+  muted?: boolean;
 }
 
 export interface Group {
@@ -308,6 +313,8 @@ export interface Group {
   ungrouped: boolean;
   /** Favori grup — kenar çubuğunda süzgeç açıkken yalnızca bunlar listelenir. */
   favorite: boolean;
+  /** Gruptaki sekmelerin bildirimleri kapalı, sonradan açılanların da. */
+  muted?: boolean;
   defaultProfileId: string | null;
   defaultCwd: string | null;
   env: Record<string, string>;

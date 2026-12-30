@@ -628,6 +628,24 @@ export function GearIcon(props: IconProps) {
   );
 }
 
+/** Bildirimler — zil; `off` kapalı hâli, üstü çizili. */
+export function BellIcon({ off = false, ...props }: IconProps & { off?: boolean }) {
+  return (
+    <Svg {...props}>
+      {off ? (
+        <>
+          <path d="M5.9 3.7 A3.7 3.7 0 0 1 11.7 6.8 C11.7 8 11.8 8.9 12.1 9.6" />
+          <path d="M4.4 6 C4.4 8.9 4.1 10.2 2.9 11.4 H10.4" />
+          <path d="M2.3 2.3 L13.7 13.7" />
+        </>
+      ) : (
+        <path d="M2.9 11.4 C4.1 10.2 4.3 9 4.3 6.8 A3.7 3.7 0 0 1 11.7 6.8 C11.7 9 11.9 10.2 13.1 11.4 Z" />
+      )}
+      <path d="M6.6 13.8 A1.5 1.5 0 0 0 9.4 13.8" />
+    </Svg>
+  );
+}
+
 /**
  * Claude Code'un maskotu: `claude` açılınca terminalin başında çıkan resim.
  *
