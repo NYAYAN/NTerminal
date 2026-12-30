@@ -94,7 +94,7 @@ tercih saklanır. Sekmede çalışan aracı izler: `claude` yazınca Claude'un, 
 yazınca Codex'in, `gemini` yazınca Gemini'nin sessionları gelir; `grok` ve `qwen`
 de tanınıyor. Aynı projede birden çok araç kullanılmışsa başlığın altındaki
 adlardan ötekine geçilir. Takma adla (`alias c=claude`), bir betikle ya da `npx`
-ile açılan araç da tanınır; yalnızca Windows'ta takma adla açılan Gemini ve Qwen
+ile açılan araç da tanınır; yalnızca Windows'ta takma adla açılan Qwen
 tanınmıyor. Bu araçlardan hiçbiri kullanılmamış bir bilgisayarda bölüm görünmez.
 
 - **Yükseklik.** Açık bölüm üst kenarından sürüklenerek büyütülüp küçültülür. Bölüm
@@ -826,13 +826,20 @@ bir GitHub'daki son yayına bakar; daha yenisi varsa durum çubuğunda
 sürüm notları orada ve iki düğme:
 
 - **Güncelle ve yeniden başlat** — paketi uygulama kendisi indiriyor, imzasını
-  doğruluyor, kuruyor ve yeniden açılıyor. Önce onay soruluyor; sekmelerde
-  çalışan bir komut varsa (`ng serve` gibi) onun duracağı da yazıyor. Sekmeler
-  yeniden açılışta geri geliyor. Windows'ta kurucu ilerleme çubuğuyla, soru
-  sormadan çalışıyor (MSI ile kurulduysa yönetici onayı istenir); macOS'ta paket
-  yerinde değişiyor, uygulama Dock'taki aynı simgeden geri geliyor ve
-  tarayıcıdan indirilmediği için **ilk açılıştaki "Yine de Aç" adımı tekrar
-  etmiyor** — güncellemeye karantina damgası düşmüyor (ölçüldü).
+  doğruluyor, kuruyor ve yeniden açılıyor. Önce onay soruluyor; sekmelerde çalışan
+  bir komut varsa (`ng serve` gibi) onun duracağı da yazıyor. Sekmeler yeniden
+  açılışta geri geliyor ve **sekmelerde açık olan AI sessionları kendi
+  sekmelerinde sürdürülüyor** (Claude, Codex, Gemini, Grok, Qwen); arkadaki
+  sekmeler de tıklamayı beklemiyor. Claude açılırken verdiğiniz seçeneklerle
+  geliyor (`--dangerously-skip-permissions`, ek klasörler, MCP dosyaları…), istem
+  yeniden gönderilmiyor; hiç istem verilmemişse baştan açılıyor. Yarım kalan yanıt
+  kendiliğinden sürmüyor. Uygulamayı kendiniz kapatıp açınca sessionlar açılmıyor;
+  kabuk entegrasyonu olmayan sekmede (özel profil, fish) güncellemeden sonra da
+  açılmıyor. Windows'ta kurucu ilerleme çubuğuyla, soru sormadan çalışıyor (MSI
+  ile kurulduysa yönetici onayı istenir); macOS'ta paket yerinde değişiyor,
+  uygulama Dock'taki aynı simgeden geri geliyor ve tarayıcıdan indirilmediği için
+  **ilk açılıştaki "Yine de Aç" adımı tekrar etmiyor** — güncellemeye karantina
+  damgası düşmüyor (ölçüldü).
 - **İndirme sayfasını aç** — elle kurmak için; tarayıcı kendiliğinden
   açılmıyor, dış bağlantı açmak kullanıcının kararı.
 

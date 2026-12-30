@@ -136,6 +136,17 @@ const lastAutoRestart = new Map<string, number>();
 const confirmResolvers = new Map<number, (ok: boolean) => void>();
 let confirmSeq = 0;
 
+/**
+ * Güncelleme uygulamayı kapatmadan hemen önce yapılacak iş: açık AI
+ * session'larını not etmek. `useAgents` veriyor; o bu depoyu içe aktarıyor,
+ * buradan çağırmak döngü olurdu.
+ */
+let beforeUpdate = async () => {};
+
+export function setBeforeUpdate(work: () => Promise<void>) {
+  beforeUpdate = work;
+}
+
 /** Onay penceresinin verdiği kararı bekleyen çağırana ulaştırır. */
 export function resolveConfirm(id: number, ok: boolean) {
   const resolve = confirmResolvers.get(id);
@@ -2156,8 +2167,10 @@ export const useStore = create<Store>((set, get) => ({
    * Sıra bilinçli. Durum İNDİRMEDEN SONRA yazılıyor: yavaş bir ağda indirme
    * dakikalar sürebiliyor ve kullanıcı o sırada çalışmaya devam ediyor;
    * önceden yazmak aradaki çıktıyı kaybederdi. Yazma, pencere kapatılırkenki
-   * kayıtla aynı (`flushAllState`) — yeniden açılış, kapatıp açmaktan farklı
-   * bir şey geri getirmiyor.
+   * kayıtla aynı (`flushAllState`). Kapatıp açmaktan tek farkı AI
+   * session'ları: sekmelerde açık olanlar not ediliyor (`setBeforeUpdate`) ve
+   * yeniden açılışta kendi sekmelerinde sürdürülüyor. İSTEK: "ben claude
+   * session'larımı kapatmak istemiyorum".
    *
    * Hata kullanıcıya gösteriliyor (bildirim + Hakkında'daki satır): denetimin
    * aksine bu, kullanıcının bastığı bir düğmenin sonucu.
@@ -2167,8 +2180,9 @@ export const useStore = create<Store>((set, get) => ({
     if (!update?.installable) return;
     if (updateInstall.phase === "downloading" || updateInstall.phase === "restarting") return;
 
-    // Yeniden başlatma sekmelerdeki kabukları kapatıyor; sekmeler ve ekran
-    // çıktıları geri geliyor ama çalışan bir sunucu (`ng serve`) duruyor.
+    // Yeniden başlatma sekmelerdeki kabukları kapatıyor; sekmeler, ekran
+    // çıktıları ve AI session'ları geri geliyor ama çalışan bir sunucu
+    // (`ng serve`) duruyor.
     const running = Object.values(get().running).filter(Boolean).length;
     const ok = await get().askConfirm({
       title: t("update.confirmTitle"),
@@ -2186,6 +2200,8 @@ export const useStore = create<Store>((set, get) => ({
         set({ updateInstall: { phase: "downloading", received, total } });
       });
       set({ updateInstall: { phase: "restarting" } });
+      // Not edilemeyen session güncellemeyi durdurmuyor.
+      await beforeUpdate().catch(() => {});
       await flushAllState();
       await api.applyUpdate();
     } catch (err) {

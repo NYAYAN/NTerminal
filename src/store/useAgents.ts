@@ -7,7 +7,9 @@ import {
   sanitizeMeta,
   setTool,
   type AgentMeta,
+  type ReopenJob,
 } from "../lib/agentMeta";
+import { reopenCommand } from "../lib/agentReopen";
 import {
   AGENT_TOOLS,
   agentKey,
@@ -20,8 +22,15 @@ import { matchRuns, type AgentRun } from "../lib/agentSessions";
 import { t, tp } from "../lib/i18n";
 import { api } from "../lib/ipc";
 import { opensShell } from "../lib/labels";
-import type { AgentRunning, AgentScan, AgentSession, AgentTool, TabState } from "../types";
-import { sessions as terminals, useStore, type ConfirmRequest } from "./useStore";
+import type {
+  AgentOpenTool,
+  AgentRunning,
+  AgentScan,
+  AgentSession,
+  AgentTool,
+  TabState,
+} from "../types";
+import { sessions as terminals, setBeforeUpdate, useStore, type ConfirmRequest } from "./useStore";
 
 /**
  * "Sessions" bölümünün deposu: AI araçlarının oturumları, kullanıcının düzeni
@@ -42,6 +51,8 @@ interface AgentsState {
   runs: Record<string, AgentRun>;
   /** Masaüstü uygulaması kurulu olan araçlar. */
   apps: AgentTool[];
+  /** Güncellemeden sonra aracı geri açılan sekmeler: görünmeseler de başlıyorlar. */
+  reopening: string[];
 
   /** Kullanıcının düzenini değiştirir ve kaydeder (işlevler `agentMeta.ts`). */
   changeMeta: (change: (meta: AgentMeta) => AgentMeta) => void;
@@ -72,6 +83,7 @@ export const useAgents = create<AgentsState>((set, get) => ({
   refreshedAt: 0,
   runs: {},
   apps: [],
+  reopening: [],
 
   changeMeta(change) {
     const next = change(get().meta);
@@ -199,8 +211,8 @@ async function latest(session: AgentSession): Promise<AgentSession> {
 
 // ----------------------------------------------------- yeni sekmede komut
 
-/** Kabuğu açılmakta olan sekmelere yazılacak komutlar. */
-const pending = new Map<string, { command: string; key: AgentKey | null; sent: boolean }>();
+/** Kabuğu açılmakta olan sekmelere yazılacak komutlar; `quiet` odağı almıyor. */
+const pending = new Map<string, ReopenJob & { sent: boolean; quiet?: boolean }>();
 
 /** Oturumun açık olduğu (ya da açılmakta olduğu) sekme. */
 function tabOf(key: AgentKey): string | null {
@@ -241,12 +253,65 @@ function sendPending() {
     const terminal = terminals.get(tabId);
     if (job.sent || !terminal || terminal.pid === null) continue;
     const { atPrompt, integration } = terminal.inputSignals();
-    if (integration && !atPrompt) continue;
+    if (!atPrompt && (integration || job.quiet)) continue;
     job.sent = true;
-    terminal.insertCommand(job.command, true);
+    if (job.quiet) terminal.submitCommand(job.command);
+    else terminal.insertCommand(job.command, true);
     // Entegrasyonlu kabuk komutun başladığını kendisi bildirecek.
     if (!integration) commandStarted(tabId, job.command);
   }
+}
+
+// ------------------------------------------- güncellemeden sonra geri açma
+
+/**
+ * Sekmelerde açık araçları, geri açacak komutlarıyla belgeye yazar. Güncelleme
+ * kurulmadan hemen önce koşuyor; yeniden açılışta `reopenNoted` okuyor.
+ */
+async function noteOpen() {
+  const { runs, loaded } = useAgents.getState();
+  const ids = Object.keys(runs);
+  if (!loaded || ids.length === 0) return;
+  const found = await api.agentOpenTools(ids).catch(() => []);
+  const reopen: AgentMeta["reopen"] = {};
+  for (const id of ids) {
+    const job = reopenJob(id, found.find((item) => item.tabId === id));
+    if (job) reopen[id] = job;
+  }
+  const meta = { ...useAgents.getState().meta, reopen };
+  useAgents.setState({ meta });
+  await api.agentMetaSave(meta);
+}
+
+function reopenJob(tabId: string, answer: AgentOpenTool | undefined): ReopenJob | null {
+  const tab = tabById(tabId)?.tab;
+  const run = useAgents.getState().runs[tabId];
+  const terminal = terminals.get(tabId);
+  // İstemini bildirmeyen kabukta aracı kabuğun kendisi açıyor olabilir: yeni
+  // açılışta da açar ve komut ona istem olarak giderdi.
+  if (!tab || !run || !terminal?.inputSignals().integration) return null;
+  const typed = useStore.getState().running[tabId] ? tab.lastCommand : null;
+  // Aracın çalıştırdığı başka araç (Gemini'nin `claude -p`si) sekmenin aracı değil.
+  const own = answer?.tool === run.tool ? answer : null;
+  const sessionId = own?.sessionId ?? run.sessionId;
+  if (!sessionId || (!own && !typed)) return null;
+  const saved = own?.saved ?? true;
+  const folder = own && own.folderKey !== tabFolderKey(tabId) ? own.cwd : null;
+  const agent = { tool: run.tool, sessionId, saved, typed, args: own?.args ?? [], folder };
+  const command = reopenCommand(agent, terminal.family());
+  return command
+    ? { command, key: saved ? agentKey({ tool: run.tool, id: sessionId }) : null }
+    : null;
+}
+
+function reopenNoted(jobs: AgentMeta["reopen"]) {
+  if (Object.keys(jobs).length === 0) return;
+  // Not önce siliniyor: yarıda kalan açılış aynı komutları bir daha çalıştırmasın.
+  void api.agentMetaSave(useAgents.getState().meta).catch(() => {});
+  const known = Object.entries(jobs).filter(([tabId]) => tabById(tabId));
+  for (const [tabId, job] of known) pending.set(tabId, { ...job, sent: false, quiet: true });
+  useAgents.setState({ reopening: known.map(([tabId]) => tabId) });
+  sendPending();
 }
 
 // ------------------------------------------------------- çalışan araçlar
@@ -480,6 +545,12 @@ function watchFolders() {
 type StoreState = ReturnType<typeof useStore.getState>;
 
 function onStoreChange(state: StoreState, prev: StoreState) {
+  if (state.updateInstall !== prev.updateInstall && state.updateInstall.phase === "failed") {
+    // Kurulamadı, araçlar hâlâ açık: not bir sonraki sıradan açılışa kalmasın.
+    useAgents
+      .getState()
+      .changeMeta((meta) => (Object.keys(meta.reopen).length > 0 ? { ...meta, reopen: {} } : meta));
+  }
   if (state.running !== prev.running) {
     for (const id of new Set([...Object.keys(state.running), ...Object.keys(prev.running)])) {
       if (!!state.running[id] === !!prev.running[id]) continue;
@@ -519,13 +590,16 @@ export function startAgents(): () => void {
   void api
     .agentMetaLoad()
     .then((raw) => {
-      useAgents.setState({ meta: sanitizeMeta(raw), loaded: true });
+      const meta = sanitizeMeta(raw);
+      useAgents.setState({ meta: { ...meta, reopen: {} }, loaded: true });
+      reopenNoted(meta.reopen);
       // Seçilmiş ana klasörler belgede; ilk tarama onlardan önce başladı.
       if (Object.keys(useAgents.getState().meta.folders).length > 0) watchFolders();
     })
     .catch(() => {});
   void useAgents.getState().refresh();
   findApps();
+  setBeforeUpdate(noteOpen);
   const stop = useStore.subscribe(onStoreChange);
   // Pencereye dönüldü: başka bir uygulamada açılmış oturumlar ve bu arada
   // kurulmuş uygulamalar gelsin.
@@ -539,6 +613,7 @@ export function startAgents(): () => void {
   document.addEventListener("visibilitychange", wake);
   return () => {
     stop();
+    setBeforeUpdate(async () => {});
     window.removeEventListener("focus", wake);
     document.removeEventListener("visibilitychange", wake);
     if (timer !== null) window.clearTimeout(timer);

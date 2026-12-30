@@ -373,6 +373,24 @@ async fn agent_running(
         .collect())
 }
 
+/// Acik araclar, yeniden acmaya yetecek bilgiyle; guncelleme kurulmadan hemen
+/// once bir kez soruluyor (bkz. `agents::OpenTool`).
+#[tauri::command]
+async fn agent_open_tools(
+    state: State<'_, AppState>,
+    tab_ids: Vec<String>,
+) -> CmdResult<Vec<agents::OpenTool>> {
+    let Some(roots) = agents::Roots::from_env() else {
+        return Ok(Vec::new());
+    };
+    Ok(tab_ids
+        .iter()
+        .filter_map(|id| {
+            agents::open_tool(&roots, id, &state.pty.foreground_procs(id), &agents::LiveDetails)
+        })
+        .collect())
+}
+
 /// Bir sekmedeki Claude turunu bitirdi. Arayuzdeki karsiligi
 /// `TURN_ENDED_EVENT` (`ipc.ts`).
 const TURN_ENDED_EVENT: &str = "agent:turn-ended";
@@ -1814,6 +1832,7 @@ pub fn run() {
             pty_list,
             agent_sessions,
             agent_running,
+            agent_open_tools,
             notify_show,
             agent_apps,
             agent_open_app,

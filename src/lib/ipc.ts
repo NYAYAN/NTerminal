@@ -5,6 +5,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
+  AgentOpenTool,
   AgentRunning,
   AgentScan,
   AgentTool,
@@ -124,6 +125,8 @@ export const api = {
     invoke<AgentScan | null>("agent_sessions", { folders, since }),
   /** Verilen sekmelerde şu an çalışan AI araçları ve açık oturumları. */
   agentRunning: (tabIds: string[]) => invoke<AgentRunning[]>("agent_running", { tabIds }),
+  /** Aynı araçlar, yeniden açmaya yetecek bilgiyle; güncellemeden önce bir kez. */
+  agentOpenTools: (tabIds: string[]) => invoke<AgentOpenTool[]>("agent_open_tools", { tabIds }),
   /** İşletim sistemi bildirimi; tıklanınca `onNoticeClick`. Sekme başına bir tane. */
   notifyShow: (tabId: string, title: string, lines: string[]) =>
     invoke<void>("notify_show", { tabId, title, lines }),

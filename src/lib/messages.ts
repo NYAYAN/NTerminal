@@ -2054,12 +2054,12 @@ export const MESSAGES = {
     "Your tabs come back after the restart.",
   ],
   "update.confirmRunning.one": [
-    "{n} sekmede çalışan komut duracak. Sekmeler yeniden açılışta geri gelir.",
-    "The command running in {n} tab will stop. Your tabs come back after the restart.",
+    "{n} sekmede çalışan komut duracak. Sekmeler ve açık AI sessionları yeniden açılışta geri gelir; yarım kalan yanıt sürmez.",
+    "The command running in {n} tab will stop. Your tabs and open AI sessions come back after the restart; an unfinished answer does not continue.",
   ],
   "update.confirmRunning.other": [
-    "{n} sekmede çalışan komutlar duracak. Sekmeler yeniden açılışta geri gelir.",
-    "The commands running in {n} tabs will stop. Your tabs come back after the restart.",
+    "{n} sekmede çalışan komutlar duracak. Sekmeler ve açık AI sessionları yeniden açılışta geri gelir; yarım kalan yanıt sürmez.",
+    "The commands running in {n} tabs will stop. Your tabs and open AI sessions come back after the restart; an unfinished answer does not continue.",
   ],
   "update.notes": ["Sürüm notları", "Release notes"],
   "update.check": ["Güncellemeleri denetle", "Check for updates"],

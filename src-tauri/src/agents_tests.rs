@@ -751,6 +751,47 @@ fn aracin_klasoru_surecten_okunuyor() {
 }
 
 #[test]
+fn guncellemeden_once_aracin_secenekleri_ve_klasoru() {
+    let d = Dir::new("geri-ac");
+    let (acildigi, simdiki) = (d.dir("proje"), d.dir("proje/worktree"));
+    let row = json!({"pid": 9, "sessionId": A, "startedAt": 5, "cwd": acildigi});
+    d.write("claude/sessions/9.json", &row.to_string());
+    let sor = |name: &str, args: &[&str]| {
+        let args = args.iter().map(|a| a.to_string()).collect();
+        let bilgi = Sahte { args, cwd: Some(simdiki.clone()) };
+        open_tool(&d.roots(), "t", &[proc(9, name, None)], &bilgi).unwrap()
+    };
+
+    // Klasor kayittan: surecinki oturum icinde degisiyor (worktree), Windows'ta
+    // hic okunmuyor.
+    let r = sor("claude", &["claude", "--name", "yeni proje"]);
+    assert_eq!((r.tool, r.session_id.as_deref()), (Tool::Claude, Some(A)));
+    assert_eq!(r.args, ["--name", "yeni proje"]);
+    assert_eq!(r.folder_key, Some(key(&acildigi)));
+    assert_eq!(r.cwd.as_deref(), Some(display_path(&acildigi).as_str()));
+
+    // Hic istem verilmemis oturumun dosyasi yok, `--resume` onu bulamaz.
+    assert!(!r.saved);
+    claude_file(&d, B, &[user("baska", "2026-10-11T08:00:00Z")]);
+    assert!(!sor("claude", &[]).saved);
+    claude_file(&d, A, &[json!({"type": "custom-title", "customTitle": "bos"})]);
+    assert!(!sor("claude", &[]).saved, "mesaji olmayan dosya");
+    claude_file(&d, A, &[user("x", "2026-10-11T08:00:00Z")]);
+    assert!(sor("claude", &[]).saved);
+
+    // npm kurulumu: yorumlayici ve betik aracin argumani degil.
+    let r = sor("node.exe", &[r"C:\nodejs\node.exe", "--no-warnings", r"C:\x\claude\cli.js", "--verbose"]);
+    assert_eq!(r.args, ["--verbose"]);
+    assert_eq!(sor("node", &["claude", "", ""]).args, [""; 0]);
+    assert_eq!(sor("claude", &[]).args, [""; 0]);
+
+    // Kaydi olmayan arac: kendi klasoru.
+    let r = sor("codex", &["codex", "--yolo"]);
+    assert_eq!((r.tool, r.session_id, r.saved), (Tool::Codex, None, true));
+    assert_eq!(r.folder_key, Some(key(&simdiki)));
+}
+
+#[test]
 fn baska_yerde_acik_oturum_isaretli() {
     let d = Dir::new("acik");
     claude_file(&d, A, &[user("x", "2026-10-11T08:00:00Z")]);

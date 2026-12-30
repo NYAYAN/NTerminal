@@ -1273,24 +1273,33 @@ pub fn running(
     procs: &[Proc],
     details: &impl ProcDetails,
 ) -> Option<Running> {
-    let done = |tool, session_id, pid| Running {
+    let (tool, session_id, pid) = find_tool(roots, procs, details)?;
+    Some(Running {
         tab_id: tab_id.to_string(),
         tool,
         session_id,
         folder_key: details.cwd(pid).map(|dir| path_key(&real_path(&dir))),
-    };
+    })
+}
+
+/// Arac, bildiriyorsa acik oturumu ve sureci.
+fn find_tool(
+    roots: &Roots,
+    procs: &[Proc],
+    details: &impl ProcDetails,
+) -> Option<(Tool, Option<String>, u32)> {
     for proc in procs {
         if let Some((id, ..)) = claude_open(&roots.claude, proc) {
-            return Some(done(Tool::Claude, Some(id), proc.pid));
+            return Some((Tool::Claude, Some(id), proc.pid));
         }
     }
     let grok = read_json(&roots.grok.join("active_sessions.json"));
     for proc in procs {
         if let Some(id) = grok_open(grok.as_ref(), proc) {
-            return Some(done(Tool::Grok, Some(id), proc.pid));
+            return Some((Tool::Grok, Some(id), proc.pid));
         }
     }
-    procs.iter().find_map(|p| Some(done(tool_of(p, details)?, None, p.pid)))
+    procs.iter().find_map(|p| Some((tool_of(p, details)?, None, p.pid)))
 }
 
 /// Surecin araci: kendi adi ya da yorumlayicinin calistirdigi betik.
@@ -1302,21 +1311,90 @@ fn tool_of(proc: &Proc, details: &impl ProcDetails) -> Option<Tool> {
     if let Some(tool) = tool_by_name(&proc.name) {
         return Some(tool);
     }
-    let base = |a: &str| a.rsplit(['/', '\\']).next().unwrap_or(a).to_string();
-    let runs_scripts = |name: &str| {
-        let name = name.to_ascii_lowercase();
-        ["node", "bun", "deno"].contains(&name.trim_end_matches(".exe"))
-    };
     // Kendi adini degistiren surec (`process.title`) argumandan taniniyor.
     let args = details.args(proc.pid);
-    let program = args.first().map(|a| base(a))?;
-    if let Some(tool) = tool_by_name(&program) {
+    let program = base_name(args.first()?);
+    if let Some(tool) = tool_by_name(program) {
         return Some(tool);
     }
-    if !runs_scripts(&proc.name) && !runs_scripts(&program) {
+    if !runs_scripts(&proc.name) && !runs_scripts(program) {
         return None;
     }
-    args.iter().skip(1).find(|a| !a.starts_with('-')).and_then(|a| tool_by_name(&base(a)))
+    tool_by_name(base_name(&args[script_at(&args)?]))
+}
+
+fn base_name(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
+fn runs_scripts(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    ["node", "bun", "deno"].contains(&name.trim_end_matches(".exe"))
+}
+
+/// Yorumlayicinin calistirdigi betigin sirasi; oncesi kendi secenekleri.
+fn script_at(args: &[String]) -> Option<usize> {
+    (1..args.len()).find(|&i| !args[i].starts_with('-'))
+}
+
+/// Guncelleme uygulamayi kapatmadan once sekmedeki aractan alinanlar: yeniden
+/// acilista ayni oturum ayni seceneklerle surdurulsun (`lib/agentReopen.ts`).
+///
+/// `Running`in icinde degil: argumanlarda anahtar ve istem olabiliyor, her
+/// yoklamada arayuze gecmesinler.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenTool {
+    pub tab_id: String,
+    pub tool: Tool,
+    pub session_id: Option<String>,
+    /// Oturumun diskte konusmasi var mi. Acilip hic istem verilmemis Claude'u
+    /// `--resume` bulamiyor.
+    pub saved: bool,
+    /// Aracin argumanlari; programin ve betigin adi haric, okunamadiysa bos.
+    pub args: Vec<String>,
+    /// Aracin acildigi klasor ve karsilastirma anahtari.
+    pub cwd: Option<String>,
+    pub folder_key: Option<String>,
+}
+
+pub fn open_tool(
+    roots: &Roots,
+    tab_id: &str,
+    procs: &[Proc],
+    details: &impl ProcDetails,
+) -> Option<OpenTool> {
+    let (tool, session_id, pid) = find_tool(roots, procs, details)?;
+    let mut args = details.args(pid);
+    let script = args.first().is_some_and(|a| runs_scripts(base_name(a)));
+    let own = if script { script_at(&args).map_or(args.len(), |i| i + 1) } else { args.len().min(1) };
+    args.drain(..own);
+    // Adini degistiren surecin (`process.title`) argumanlari bos dizeye donuyor.
+    while args.last().is_some_and(String::is_empty) {
+        args.pop();
+    }
+
+    // Claude'un kaydi once: surecin klasoru oturum icinde degisebiliyor
+    // (worktree'ye gecince), Windows'ta ise hic okunamiyor.
+    let row = (tool == Tool::Claude).then(|| read_json(&claude_record(&roots.claude, pid))).flatten();
+    let cwd = row
+        .and_then(|row| text(&row, "cwd").map(PathBuf::from))
+        .or_else(|| details.cwd(pid));
+    Some(OpenTool {
+        tab_id: tab_id.to_string(),
+        tool,
+        saved: tool != Tool::Claude
+            || session_id.as_deref().is_some_and(|id| claude_saved(&roots.sessions_dir(tool), id)),
+        session_id,
+        args,
+        folder_key: cwd.as_deref().map(|dir| path_key(&real_path(dir))),
+        cwd: cwd.as_deref().map(display_path),
+    })
+}
+
+/// Oturumun mesaj iceren bir dosyasi var mi.
+fn claude_saved(projects: &Path, id: &str) -> bool {
+    claude_files(projects).iter().any(|p| stem(p) == Some(id) && claude_read(p).is_some())
 }
 
 /// Program adindan arac. Yalnizca TAM ad: `claude-notes.sh` Claude degil.
@@ -1336,6 +1414,10 @@ fn tool_by_name(name: &str) -> Option<Tool> {
     }
 }
 
+fn claude_record(home: &Path, pid: u32) -> PathBuf {
+    home.join("sessions").join(format!("{pid}.json"))
+}
+
 /// `<ayar>/sessions/<pid>.json`: surecin acik oturumu ve uygulamanin sureci mi
 /// (`entrypoint`; uygulama kendi `claude`unu calistiriyor).
 ///
@@ -1345,7 +1427,7 @@ fn tool_by_name(name: &str) -> Option<Tool> {
 ///
 /// Yanindaki `*.key` dosyalarina bakilmiyor.
 fn claude_open(home: &Path, proc: &Proc) -> Option<(String, OpenIn, Option<Activity>)> {
-    let row = read_json(&home.join("sessions").join(format!("{}.json", proc.pid)))?;
+    let row = read_json(&claude_record(home, proc.pid))?;
     if row.get("pid").and_then(Value::as_u64) != Some(u64::from(proc.pid)) {
         return None;
     }

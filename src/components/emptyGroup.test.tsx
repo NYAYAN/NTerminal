@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLanguage } from "../lib/i18n";
 import { setPlatform } from "../lib/platform";
+import { useAgents } from "../store/useAgents";
 import { sessions, useStore } from "../store/useStore";
 import type { Group, TabState } from "../types";
 import { TerminalArea } from "./TerminalArea";
@@ -94,6 +95,27 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   sessions.clear();
+  useAgents.setState({ reopening: [] });
+});
+
+describe("güncellemeden sonra geri açılan sekme", () => {
+  it("görünmeden bağlanıyor: kabuğu başlıyor, etkin sekme değişmiyor", async () => {
+    seed();
+    useStore.setState({
+      groups: [group("g1", [tab("t1"), tab("t2")]), group("g2", [tab("t3"), tab("t4")])],
+    });
+    const { container } = render(<TerminalArea />);
+    const bagli = () =>
+      [...container.querySelectorAll<HTMLElement>("[data-tab-id]")].map((e) => e.dataset.tabId);
+    expect(bagli()).toEqual(["t1"]);
+
+    await act(async () => useAgents.setState({ reopening: ["t4", "t2", "kapanmis"] }));
+    expect(bagli()).toEqual(["t1", "t2", "t4"]);
+    expect(useStore.getState().activeGroupId).toBe("g1");
+    // Kapatılan sekme listede kalsa da geri gelmiyor.
+    await act(async () => useStore.setState({ groups: [group("g1", [tab("t1"), tab("t2")])] }));
+    expect(bagli()).toEqual(["t1", "t2"]);
+  });
 });
 
 describe("sekmesiz gruba geçmek", () => {

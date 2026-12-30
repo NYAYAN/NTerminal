@@ -108,6 +108,7 @@ export function TerminalArea() {
   const exited = useStore((s) => s.exited);
   const running = useStore((s) => s.running);
   const runs = useAgents((s) => s.runs);
+  const reopening = useAgents((s) => s.reopening);
   const profiles = useStore((s) => s.settings.profiles);
   const defaultProfileId = useStore((s) => s.settings.defaultProfileId);
   const showBadge = useStore((s) => s.settings.appearance.showShellBadge);
@@ -153,15 +154,17 @@ export function TerminalArea() {
 
   // Görünmesi gereken sekmeleri listeye ekle, kapatılanları çıkar. Bir kez
   // bağlanan sekme bağlı kalıyor: geri dönüldüğünde tampon ve kaydırma konumu
-  // korunsun.
+  // korunsun. Aracı geri açılacak sekmeler de giriyor: kabuk bağlanınca başlıyor.
   useEffect(() => {
     setMounted((prev) => {
       const next = prev.filter((id) => liveTabIds.has(id));
-      for (const id of visibleIds) if (!next.includes(id)) next.push(id);
+      for (const id of [...visibleIds, ...reopening]) {
+        if (liveTabIds.has(id) && !next.includes(id)) next.push(id);
+      }
       const same = next.length === prev.length && next.every((id, i) => id === prev[i]);
       return same ? prev : next;
     });
-  }, [visibleIds, liveTabIds]);
+  }, [visibleIds, liveTabIds, reopening]);
 
   /**
    * Çizim sırası.

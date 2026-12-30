@@ -2126,7 +2126,8 @@ export class TerminalSession {
     void api.ptyWrite(this.tabId, strayKeyReset(this.family(), platform())).catch(() => {});
   }
 
-  private family() {
+  /** Kabuğun yazım kuralları (`lib/shellQuote.ts`). */
+  family() {
     const kind = this.settings.profiles.find((p) => p.id === this.profileId)?.kind;
     return shellFamily(kind, this.shell, platform());
   }

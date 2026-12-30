@@ -79,6 +79,12 @@ fn komut_satiri_tirnaga_gore_bolunuyor() {
     let line = r#""C:\Program Files\nodejs\node.exe" "C:\is\a b\ng.js"  serve --port=1453"#;
     let args = split_args(line);
     assert_eq!(args, [r"C:\Program Files\nodejs\node.exe", r"C:\is\a b\ng.js", "serve", "--port=1453"]);
+
+    // Degerin kendi tirnagi, sondaki ters bolu ve bos deger.
+    let line = r#"claude --agents "{\"a\": 1}" --add-dir "C:\a b\\" --tools "" "bir ""iki""" \\pc\x"#;
+    let args = split_args(line);
+    let beklenen = ["claude", "--agents", r#"{"a": 1}"#, "--add-dir", r"C:\a b\", "--tools", "", r#"bir "iki""#, r"\\pc\x"];
+    assert_eq!(args, beklenen);
 }
 
 #[cfg(windows)]

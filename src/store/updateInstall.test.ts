@@ -41,7 +41,7 @@ vi.mock("../lib/ipc", () => ({
   onPtyExit: async () => () => {},
 }));
 
-const { useStore } = await import("./useStore");
+const { setBeforeUpdate, useStore } = await import("./useStore");
 
 const KURULUR = { version: "0.3.0", url: "https://example/r/0.3.0", notes: "", installable: true };
 
@@ -94,6 +94,16 @@ describe("uygulama içinden güncelleme", () => {
     expect(asked, "onay sorulmadı").toHaveLength(1);
     expect(h.calls).toEqual(["indir", "kaydet", "kur"]);
     expect(useStore.getState().updateInstall.phase).toBe("restarting");
+  });
+
+  it("açık session'lar durum yazılmadan önce not ediliyor; not düşse de kuruluyor", async () => {
+    setBeforeUpdate(async () => {
+      h.calls.push("not");
+      throw new Error("okunamadı");
+    });
+    await useStore.getState().installUpdate();
+    setBeforeUpdate(async () => {});
+    expect(h.calls).toEqual(["indir", "not", "kaydet", "kur"]);
   });
 
   it("onay penceresi sürümü ve yeniden başlatmayı söylüyor", async () => {

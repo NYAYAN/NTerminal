@@ -45,6 +45,7 @@ describe("PowerShell", () => {
     expect(quoteForShell("C:\\yeni klasor", "powershell")).toBe("'C:\\yeni klasor'");
     expect(quoteForShell("C:\\Work\\$env", "powershell")).toBe("'C:\\Work\\$env'");
     expect(quoteForShell("C:\\O'Neil", "powershell")).toBe("'C:\\O''Neil'");
+    expect(quoteForShell("C:\\Ali’nin işi", "powershell")).toBe("'C:\\Ali’’nin işi'");
   });
 });
 

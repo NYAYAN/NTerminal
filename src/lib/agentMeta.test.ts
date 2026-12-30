@@ -28,6 +28,15 @@ import {
 const KEY = "claude:a";
 const grup = (id: string) => ({ id, name: id, collapsed: false });
 
+describe("güncellemeden sonra geri açılacaklar", () => {
+  it("okunuyor; bozuk kayıt komuta dönüşmüyor", () => {
+    const iyi = { command: "claude --resume a", key: KEY };
+    const raw = { reopen: { t1: iyi, t2: { command: "claude" }, t3: { command: "" }, t4: "claude", t5: { key: KEY } } };
+    expect(sanitizeMeta(raw).reopen).toEqual({ t1: iyi, t2: { command: "claude", key: null } });
+    expect(sanitizeMeta({ reopen: "claude" }).reopen).toEqual({});
+  });
+});
+
 describe("session adı", () => {
   it("veriliyor, kırpılıyor, boşaltılınca aracın adına dönülüyor", () => {
     const adli = renameSession(emptyMeta(), KEY, "  Giriş hatası ");

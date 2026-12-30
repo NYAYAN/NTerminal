@@ -60,6 +60,17 @@ export interface AgentMeta {
   boardOrder: string[];
   /** Session gruplarının elle verilen sırası; listede olmayanlar sonda. */
   groupOrder: string[];
+  /**
+   * Sekme → güncellemeden önce içinde açık olan aracı geri açan komut. Açılışta
+   * okununca siliniyor; uygulama elle kapatılınca hiç yazılmıyor.
+   */
+  reopen: Record<string, ReopenJob>;
+}
+
+export interface ReopenJob {
+  command: string;
+  /** Sürdürülen session; baştan açılıyorsa null. */
+  key: AgentKey | null;
 }
 
 export interface BoardPrefs {
@@ -150,6 +161,7 @@ export function emptyMeta(): AgentMeta {
     mainGroups: [],
     boardOrder: [],
     groupOrder: [],
+    reopen: {},
   };
 }
 
@@ -227,6 +239,11 @@ export function sanitizeMeta(raw: unknown): AgentMeta {
   }
   meta.boardOrder = strings(raw.boardOrder);
   meta.groupOrder = strings(raw.groupOrder);
+  meta.reopen = pick(raw.reopen, (v) =>
+    isRecord(v) && typeof v.command === "string" && v.command
+      ? { command: v.command, key: typeof v.key === "string" ? v.key : null }
+      : null,
+  );
   meta.groups = Object.fromEntries(
     Object.entries(meta.groups).map(([owner, list]) => [owner, nestIndented(list, meta.groupOrder)]),
   );

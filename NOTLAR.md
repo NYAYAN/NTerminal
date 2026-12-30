@@ -566,10 +566,53 @@ her sürümde sıfırlanıyor — onu ve "Yine de Aç" adımını kaldıran tek 
 kurmak* bölümü eklendi; her Release notunun başına o bölümün bağlantısı
 (`gh release create --notes`, üretilen notların önüne ekleniyor).
 
+**Açık AI sessionları geri geliyor (0.4.31'den sonra).** İSTEK: "güncelle geliyor, ben
+claude session'larımı kapatmak istemiyorum; güncelleme yaptırınca ilgili session'ı geri
+açmasını sağlamak gerekiyor." Uygulama kapanırken sekmelerdeki süreçler de kapanıyor,
+canlı taşınamıyor. Kurulumdan hemen önce açık araçlar not ediliyor (`noteOpen` →
+`agent-sessions.json`, `reopen`), yeniden açılışta aynı sekmelerde komutla
+sürdürülüyor.
+
+- **Yalnızca güncellemede.** Uygulamayı kendisi kapatan kullanıcı sessionları da
+  kapatmış oluyor.
+- **`--resume` yetmiyor, seçenekler yeniden veriliyor.** Konuşma, model ve ad session'la
+  geliyor; `--dangerously-skip-permissions`, ek klasörler ve MCP dosyaları gelmiyor.
+  Yalnızca bilinen seçenekler yazılıyor (`lib/agentReopen.ts`), istem hiçbir zaman:
+  `--resume`a eklenen metin yeni istem olarak gidiyor, iş ikinci kez yapılırdı.
+- **Yazılan komut mu, sürecin argümanları mı.** Claude'un kendisi yazılmışsa satır
+  kullanılıyor. Başlatıcı (`claude-dev`) ancak yazılan seçenekleri Claude'a geçirdiği
+  sürecin argümanlarında görülüyorsa: geçirmeyen betik `--resume`u yutup boş session
+  açardı. Kalanında `claude`, gerçek argümanlarıyla.
+- **Çok satırlı değer** (betiğin eklediği sistem talimatı) konuşmayla geri gelmiyor;
+  bash ve zsh'te `$'…'` ile yeniden veriliyor. Windows'ta güvenle yazılamıyor, seçenek
+  düşüyor; `"` ve `%` içeren değer de.
+- **Klasör Claude'un kaydından.** `cd proje && claude` sekmenin klasörünü değiştirmiyor,
+  session ise yalnızca kendi klasöründe bulunuyor.
+- **Hiç istem verilmemiş Claude `--resume`suz** açılıyor: kaydı diskte yok, bulunamazdı.
+- **İstemini bildirmeyen kabuk geri açılmıyor.** Aracı kabuğun kendisi başlatıyorsa
+  komut ona istem olarak giderdi.
+- **Not okununca siliniyor,** komutlardan önce; kurulum düşerse de. Kalsaydı sıradan bir
+  açılış session'ları açardı.
+- **Kurulumu ESKİ sürüm yapıyor:** ilk kez bu kodu getiren sürümden SONRAKİ güncellemede
+  işliyor. Yarım kalan yanıt sürmüyor.
+- **Seçenekler yalnızca Claude'da.** Codex, Gemini, Grok ve Qwen kendi sürdürme
+  komutuyla, seçeneksiz.
+- **Windows'ta argümanlar artık okunuyor** (`procs::args`). Komut satırını bölen işlev
+  değerin içindeki tırnağı siliyordu (`{"a":1}` bozuluyordu); kurallar şimdi
+  `CommandLineToArgvW`nin. PowerShell eğik tırnağı (`’`) da tek tırnak sayıyor
+  (ölçüldü), `quoteForShell` onu da ikiliyor.
+
+Denendi (Windows, geliştirme derlemesi, Claude'un yerine kendi süreç kaydını yazan bir
+program): PowerShell, `cmd` ve Git Bash'te beş sekme; başlatıcı, Python betiği,
+`cd … && claude`, konuşulmamış session. Hepsi aynı seçenek ve klasörle, arkadakiler
+tıklanmadan, son açılan ilkinden 0,7 saniye sonra geldi. Not ve kayıt 0,2 saniye.
+**Denenmedi:** gerçek Claude, gerçek kurucu, macOS.
+
 Testler: `update_tests.rs` (paket tanıma, sürüm eşitliği, ilerleme adımı),
 `store/updateInstall.test.ts` (onay, sıra, hata, çift basış — 7 mutasyonun 7'si
-yakalandı), `components/updateInstall.test.tsx` (düğme, çark, ilerleme, hata
-satırı), `lib/updaterRelease.test.ts` (yapılandırma, iş akışı, betik, ilk kurulum:
+yakalandı), `lib/agentReopen.test.ts` ve `store/useAgents.test.ts` (geri açma),
+`components/updateInstall.test.tsx` (düğme, çark, ilerleme, hata satırı),
+`lib/updaterRelease.test.ts` (yapılandırma, iş akışı, betik, ilk kurulum:
 ad-hoc imza ve README bağlantıları — 3 mutasyonun 3'ü yakalandı).
 
 ### 1.12 Komut kutusunda Ctrl+C: karar tek yere indi
@@ -3017,9 +3060,11 @@ Bkz. §1.40.
   satır, `agents.rs`e okuyucusu.
 - **`.zshrc`de taşınmış kayıt klasörü** (`CODEX_HOME` gibi) Dock'tan açılan
   uygulamaya ulaşmıyor.
-- **Windows'ta süreçlerin argümanlarına bakılmıyor.** Gemini ve Qwen birer Node
-  betiği: takma adla ya da `cmd`de açılınca tanınmıyor, komut metninden tanınıyor.
-  Okuyucusu artık var (`winproc::details`, §1.43), buraya bağlanmadı.
+- **Windows'ta takma adla açılan Qwen tanınmıyor.** npm paketindeki betiğinin adı
+  `cli-entry.js`; macOS'ta `qwen` bağlantısı üzerinden açıldığı için sorun yok.
+  Gemini'nin betiği `gemini.js`, tanınıyor.
+- **Güncellemeden sonra geri açma** (§1.11) gerçek Claude ve gerçek kurucuyla
+  denenmedi.
 - **Aynı klasörde iki Codex, Gemini ya da Qwen sekmesi** varken araç içinde `/new`
   yazılırsa yeni kaydın hangi sekmede olduğu bilinemiyor; sekme eskisini gösteriyor.
 

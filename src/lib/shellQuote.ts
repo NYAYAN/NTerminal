@@ -20,7 +20,8 @@ import type { ShellKind } from "../types";
  * - **posix** (bash, zsh, fish, WSL): tek tırnak; içerideki `'` için `'\''`.
  *   Tek tırnak içinde HİÇBİR şey genişlemez, tek istisna tırnağın kendisi.
  * - **powershell**: tek tırnak; içerideki `'` ikilenir (`''`). Çift tırnak
- *   `$` ve `` ` `` genişletirdi.
+ *   `$` ve `` ` `` genişletirdi. Eğik tırnaklar da (`Ali’nin projesi`)
+ *   PowerShell'de tek tırnak sayılıyor, onlar da ikileniyor.
  * - **cmd**: çift tırnak; cmd'de `"` kaçışı yok, yol içindeki `"` olduğu gibi
  *   kalıyor (dosya sisteminde zaten geçersiz).
  *
@@ -73,20 +74,20 @@ export function shellFamily(
 export function quoteForShell(path: string, family: ShellFamily): string {
   switch (family) {
     case "posix":
-      return quoteSingle(path, POSIX_SAFE, "'\\''");
+      return quoteSingle(path, POSIX_SAFE, /'/g, "'\\''");
     case "powershell":
-      return quoteSingle(path, POWERSHELL_SAFE, "''");
+      return quoteSingle(path, POWERSHELL_SAFE, /['‘’‚‛]/g, "$&$&");
     case "cmd":
       if (!CMD_UNSAFE.test(path)) return path;
       return `"${path}"`;
   }
 }
 
-function quoteSingle(path: string, safe: RegExp, escapedQuote: string): string {
+function quoteSingle(path: string, safe: RegExp, quotes: RegExp, escaped: string): string {
   if (path === "" || safe.test(path)) return path;
   // `~/` ya da `~kullanıcı/` ön eki genişlemeli: tırnak ondan SONRA başlıyor.
   const tilde = /^~[^/\\]*[/\\]/.exec(path);
   const head = tilde ? tilde[0] : "";
   const rest = path.slice(head.length);
-  return `${head}'${rest.replace(/'/g, escapedQuote)}'`;
+  return `${head}'${rest.replace(quotes, escaped)}'`;
 }

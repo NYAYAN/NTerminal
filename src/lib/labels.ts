@@ -149,13 +149,11 @@ export interface SegmentProgram {
 }
 
 /**
- * Bir halkanın çalıştırdığı program.
- *
- * Ortam atamaları (`ANTHROPIC_MODEL=... claude`) ve asıl programı çalıştıran
- * sarmalayıcılar (`env`, `nohup`, `time`…) seçenekleriyle birlikte atlanıyor.
+ * Asıl programın sırası: ortam atamaları (`ANTHROPIC_MODEL=... claude`) ve onu
+ * çalıştıran sarmalayıcılar (`env`, `nohup`, `time`…) seçenekleriyle birlikte
+ * atlanıyor.
  */
-function segmentProgram(segment: string): SegmentProgram | null {
-  const words = segment.trim().split(/\s+/);
+export function programIndex(words: readonly string[]): number {
   let i = 0;
   while (i < words.length) {
     if (/^[A-Za-z_]\w*=/.test(words[i])) i += 1;
@@ -164,8 +162,20 @@ function segmentProgram(segment: string): SegmentProgram | null {
       while (words[i]?.startsWith("-")) i += 1;
     } else break;
   }
+  return i;
+}
+
+/** Yolu, tırnağı ve uzantısı düşmüş ad. */
+export function programName(word: string): string {
+  return baseName(word.replace(/^["']|["']$/g, "")).replace(/\.(exe|cmd|ps1)$/i, "");
+}
+
+/** Bir halkanın çalıştırdığı program. */
+function segmentProgram(segment: string): SegmentProgram | null {
+  const words = segment.trim().split(/\s+/);
+  const i = programIndex(words);
   if (i >= words.length || !words[i]) return null;
-  const name = baseName(words[i].replace(/^["']|["']$/g, "")).replace(/\.(exe|cmd|ps1)$/i, "");
+  const name = programName(words[i]);
   return name ? { name, args: words.slice(i + 1) } : null;
 }
 

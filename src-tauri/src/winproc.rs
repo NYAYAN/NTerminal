@@ -64,17 +64,40 @@ pub fn hold(pid: u32) -> Option<impl Drop> {
     ffi::Process::open(pid)
 }
 
-/// Komut satirinin parcalari; tirnagin ici bolunmuyor.
+/// Komut satirinin parcalari, programin kendisinin gordugu gibi
+/// (`CommandLineToArgvW`): tirnagin ici bolunmuyor, `\"` tirnagin kendisi.
 #[cfg(any(windows, test))]
 fn split_args(line: &str) -> Vec<String> {
+    let mut args = Vec::new();
+    let mut arg: Option<String> = None;
     let mut quoted = false;
-    line.split(|c: char| {
-        quoted ^= c == '"';
-        c.is_whitespace() && !quoted
-    })
-    .map(|part| part.replace('"', ""))
-    .filter(|part| !part.is_empty())
-    .collect()
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if matches!(c, ' ' | '\t') && !quoted {
+            args.extend(arg.take());
+            continue;
+        }
+        let text = arg.get_or_insert_with(String::new);
+        match c {
+            '"' if quoted && chars.next_if_eq(&'"').is_some() => text.push('"'),
+            '"' => quoted = !quoted,
+            '\\' => {
+                let mut count = 1;
+                while chars.next_if_eq(&'\\').is_some() {
+                    count += 1;
+                }
+                // Ters bolu yalnizca tirnagin onunde kacis: ciftler teke iner.
+                let escapes = chars.peek() == Some(&'"');
+                text.push_str(&"\\".repeat(if escapes { count / 2 } else { count }));
+                if escapes && count % 2 == 1 {
+                    text.extend(chars.next());
+                }
+            }
+            _ => text.push(c),
+        }
+    }
+    args.extend(arg);
+    args
 }
 
 /// Toolhelp32 baslangic zamanini vermiyor.

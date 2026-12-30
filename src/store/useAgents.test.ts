@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
+  AgentOpenTool,
   AgentRunning,
   AgentScan,
   AgentSession,
@@ -22,6 +23,8 @@ import type {
 const h = vi.hoisted(() => ({
   scan: null as AgentScan | null,
   running: [] as AgentRunning[],
+  openTools: vi.fn(async (_ids: string[]) => [] as AgentOpenTool[]),
+  applyUpdate: vi.fn(async () => {}),
   meta: null as unknown,
   asked: [] as string[][],
   folders: [] as string[],
@@ -44,6 +47,9 @@ vi.mock("../lib/ipc", () => ({
         h.asked.push(ids);
         return h.running.filter((r) => ids.includes(r.tabId));
       },
+      agentOpenTools: (ids: string[]) => h.openTools(ids),
+      downloadUpdate: async () => "0.5.0",
+      applyUpdate: () => h.applyUpdate(),
       agentMetaLoad: async () => h.meta,
       agentMetaSave: (meta: unknown) => h.metaSave(meta),
       agentApps: async () => h.apps,
@@ -150,6 +156,9 @@ function terminal(signals: { atPrompt: boolean; integration: boolean }, pid: num
     pid,
     inputSignals: () => ({ altScreen: false, program: null, ...signals }),
     insertCommand: vi.fn(),
+    submitCommand: vi.fn(),
+    family: () => "posix",
+    hasUnsavedOutput: () => false,
   };
 }
 
@@ -183,9 +192,11 @@ beforeEach(() => {
   h.metaSave.mockClear();
   h.apps = ["claude"];
   h.openApp.mockClear();
+  h.openTools.mockReset().mockResolvedValue([]);
+  h.applyUpdate.mockReset().mockResolvedValue(undefined);
   scan();
   terminals.clear();
-  useAgents.setState({ meta: emptyMeta(), loaded: false, scan: null, runs: {} });
+  useAgents.setState({ meta: emptyMeta(), loaded: false, scan: null, runs: {}, reopening: [] });
   const state = useStore.getState();
   useStore.setState({
     ready: true,
@@ -476,6 +487,157 @@ describe("oturumu açmak", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(kabuk.insertCommand).toHaveBeenCalledTimes(1);
     expect(run(yeni)).toMatchObject({ tool: "claude", sessionId: A });
+  });
+});
+
+/**
+ * İSTEK: "ben claude session'larımı kapatmak istemiyorum; güncelleme yaptırınca
+ * ilgili session'ı geri açmasını sağlamak gerekiyor."
+ */
+describe("güncellemeden sonra geri açmak", () => {
+  const YOLO = "--dangerously-skip-permissions";
+  const acik = (tabId: string, patch: Partial<AgentOpenTool> = {}): AgentOpenTool => ({
+    tabId,
+    tool: "claude",
+    sessionId: A,
+    saved: true,
+    args: [],
+    cwd: tabId === "w1" ? "/w/web" : "/w/app",
+    folderKey: tabId === "w1" ? "/w/web" : "/w/app",
+    ...patch,
+  });
+  /** Diske yazılan son not. */
+  const not = () => (h.metaSave.mock.lastCall?.[0] as ReturnType<typeof meta>).reopen;
+
+  async function guncelle() {
+    useStore.setState({
+      update: { version: "0.5.0", url: "", notes: "", installable: true },
+      updateInstall: { phase: "idle" },
+      askConfirm: async () => true,
+    });
+    await useStore.getState().installUpdate();
+  }
+
+  it("açık session'lar uygulama kapanmadan not ediliyor", async () => {
+    await basla();
+    await komut("t1", `claude ${YOLO} "şunu yap"`);
+    await komut("t2", "npm run dev");
+    await komut("w1", "cd /w/app && codex");
+    // Claude içinde `/clear`: yoklamadan sonra değişen kimlik de doğru.
+    h.running = [{ tabId: "t1", tool: "claude", sessionId: A, folderKey: "/w/app" }];
+    scan(session(B, { tool: "codex", createdAt: START + 1000, updatedAt: START + 1000 }));
+    await vi.advanceTimersByTimeAsync(5000);
+    h.openTools.mockResolvedValue([
+      acik("t1", { sessionId: B, args: [YOLO, "şunu yap"] }),
+      acik("w1", { tool: "codex", sessionId: null, cwd: "/w/app", folderKey: "/w/app" }),
+    ]);
+    h.applyUpdate.mockImplementation(async () => {
+      expect(not(), "uygulama not yazılmadan kapandı").toEqual({
+        t1: { command: `claude --resume ${B} ${YOLO}`, key: `claude:${B}` },
+        w1: { command: `cd /w/app && codex resume ${B}`, key: `codex:${B}` },
+      });
+    });
+    await guncelle();
+    expect(h.applyUpdate).toHaveBeenCalledTimes(1);
+    expect(h.openTools).toHaveBeenCalledExactlyOnceWith(["t1", "w1"]);
+  });
+
+  it("hiç istem verilmemiş Claude baştan açılıyor: `--resume` onu bulamazdı", async () => {
+    await basla();
+    await komut("t1", `claude ${YOLO}`);
+    h.openTools.mockResolvedValue([acik("t1", { saved: false, args: [YOLO] })]);
+    await guncelle();
+    expect(not()).toEqual({ t1: { command: `claude ${YOLO}`, key: null } });
+  });
+
+  it("hangi session olduğu bilinmiyorsa ve kabuk istemini bildirmiyorsa not yok", async () => {
+    await basla();
+    await komut("t1", "claude");
+    terminals.set("t2", terminal({ atPrompt: false, integration: false }) as never);
+    await komut("t2", `claude --resume ${A}`);
+    h.openTools.mockResolvedValue([acik("t2")]);
+    await guncelle();
+    expect(not()).toEqual({});
+    expect(h.applyUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it("aracın çalıştırdığı başka araç sekmenin yerine geçmiyor", async () => {
+    await basla();
+    await komut("t1", `gemini --resume ${B}`);
+    h.openTools.mockResolvedValue([acik("t1", { args: ["-p", "özetle"] })]);
+    await guncelle();
+    expect(not()).toEqual({ t1: { command: `gemini --resume ${B}`, key: `gemini:${B}` } });
+  });
+
+  it("süreçler okunamasa da güncelleme sürüyor; yazılan komuttan bilinen açılıyor", async () => {
+    await basla();
+    await komut("t1", `claude --resume ${A} ${YOLO}`);
+    h.openTools.mockRejectedValue("okunamadi");
+    await guncelle();
+    expect(not()).toEqual({ t1: { command: `claude --resume ${A} ${YOLO}`, key: `claude:${A}` } });
+    h.metaSave.mockRejectedValueOnce("disk dolu");
+    await guncelle();
+    expect(h.applyUpdate).toHaveBeenCalledTimes(2);
+  });
+
+  it("güncelleme kurulamazsa not siliniyor: sıradan bir açılışta komut koşmasın", async () => {
+    await basla();
+    await komut("t1", `claude --resume ${A}`);
+    h.applyUpdate.mockRejectedValue("kurucu açılmadı");
+    await guncelle();
+    expect(useStore.getState().updateInstall.phase).toBe("failed");
+    expect(not()).toEqual({});
+    expect(meta().reopen).toEqual({});
+  });
+
+  it("açılışta: her sekme başlıyor, komut kendi sekmesinde isteme gelince ve odağı almadan", async () => {
+    scan(session(A));
+    h.meta = {
+      names: { [`claude:${A}`]: "Ödeme" },
+      reopen: {
+        w1: { command: `claude --resume ${A}`, key: `claude:${A}` },
+        kapanmis: { command: "claude", key: null },
+      },
+    };
+    const kabuk = terminal({ atPrompt: false, integration: true });
+    terminals.set("w1", kabuk as never);
+    await basla();
+    expect(useAgents.getState().reopening).toEqual(["w1"]);
+    // Not bir kez geçerli: ikinci açılış aynı komutları çalıştırmıyor.
+    expect(not()).toEqual({});
+    expect(meta()).toMatchObject({ names: { [`claude:${A}`]: "Ödeme" }, reopen: {} });
+    expect(kabuk.submitCommand, "kabuk daha isteme gelmedi").not.toHaveBeenCalled();
+
+    // Açılmakta olan session listeden tıklanınca ikinci kez açılmıyor.
+    await useAgents.getState().open(session(A), "app");
+    expect(activeTab()).toBe("w1");
+    useStore.getState().setActiveTab("t1");
+
+    kabuk.inputSignals = () => ({ altScreen: false, program: null, atPrompt: true, integration: true });
+    sinyal("w1", true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kabuk.submitCommand).toHaveBeenCalledExactlyOnceWith(`claude --resume ${A}`);
+    expect(kabuk.insertCommand, "odak arkadaki sekmeye gitti").not.toHaveBeenCalled();
+    expect(activeTab()).toBe("t1");
+    await komut("w1", `claude --resume ${A}`);
+    expect(run("w1")).toMatchObject({ tool: "claude", sessionId: A });
+  });
+
+  it("istemini bildirmeyen kabuğa hiç yazılmıyor", async () => {
+    h.meta = { reopen: { t1: { command: "claude", key: null } } };
+    const kabuk = terminal({ atPrompt: false, integration: false });
+    terminals.set("t1", kabuk as never);
+    await basla();
+    sinyal("t1", false, false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(kabuk.submitCommand).not.toHaveBeenCalled();
+  });
+
+  it("not yoksa açılış eskisi gibi: hiçbir sekme kendiliğinden başlamıyor", async () => {
+    h.meta = { names: {} };
+    await basla();
+    expect(useAgents.getState().reopening).toEqual([]);
+    expect(h.metaSave).not.toHaveBeenCalled();
   });
 });
 

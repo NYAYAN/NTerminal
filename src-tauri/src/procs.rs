@@ -42,16 +42,15 @@ pub fn lookup(pids: &[u32]) -> Vec<Proc> {
     found
 }
 
-/// Surecin komut satiri. Windows'ta okunmuyor (baska bir surecin bellegi):
-/// bos.
+/// Surecin komut satiri; okunamadiysa bos.
 #[cfg(unix)]
 pub fn args(pid: u32) -> Vec<String> {
     platform::args(pid).unwrap_or_default()
 }
 
 #[cfg(windows)]
-pub fn args(_pid: u32) -> Vec<String> {
-    Vec::new()
+pub fn args(pid: u32) -> Vec<String> {
+    crate::winproc::details(pid).1
 }
 
 /// Surecin KULLANICININ bildigi adi.

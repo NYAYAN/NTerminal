@@ -941,6 +941,16 @@ export interface AgentRunning {
   folderKey: string | null;
 }
 
+/** Güncellemeden hemen önce bir sekmede açık olan araç (`lib/agentReopen.ts`). */
+export interface AgentOpenTool extends AgentRunning {
+  /** Konuşması diskte mi; hiç istem verilmemiş Claude sürdürülemiyor. */
+  saved: boolean;
+  /** Aracın argümanları, programın adı hariç; okunamadıysa boş. */
+  args: string[];
+  /** Aracın açıldığı klasör; okunamadıysa null. */
+  cwd: string | null;
+}
+
 /** Bir sekmedeki Claude turunu bitirdi. */
 export interface TurnEnded {
   tabId: string;
