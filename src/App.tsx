@@ -26,6 +26,7 @@ import { TerminalArea } from "./components/TerminalArea";
 import { StashDialog } from "./components/StashDialog";
 import { WindowControls } from "./components/WindowControls";
 import { focusPageSearch } from "./components/focusWorkArea";
+import { copySelectedRow } from "./lib/clipboard";
 import { railTree } from "./lib/design";
 import { openViewerFind, viewerFindAvailable } from "./lib/fileFind";
 import { frameMonitor } from "./lib/health";
@@ -455,6 +456,9 @@ export function App() {
         event.stopPropagation();
         fn();
       };
+
+      // Panelde seçili satır varken kopyalama onun: metin de komut da beklesin.
+      if (matchCombo(event, keys.copy) && copySelectedRow()) return run(() => {});
 
       /*
        * Sayfada SEÇİLİ METİN varken kopyalama o metnindir.

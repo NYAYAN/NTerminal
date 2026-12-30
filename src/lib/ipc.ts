@@ -202,6 +202,8 @@ export const api = {
    * "Paste" onay düğmesini çiziyor (gerekçe `pasteClipboard` üzerinde).
    */
   clipboardReadText: () => invoke<string | null>("clipboard_read_text"),
+  /** Doğrudan çağrılmıyor: `lib/clipboard.ts` (`copyText`). */
+  clipboardWriteText: (text: string) => invoke<void>("clipboard_write_text", { text }),
   listDirs: (path: string) => invoke<string[]>("list_dirs", { path }),
   listFiles: (path: string) => invoke<string[]>("list_files", { path }),
   /**

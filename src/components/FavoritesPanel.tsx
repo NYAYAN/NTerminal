@@ -1,9 +1,11 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { aliasProblem } from "../lib/aliases";
+import { copyText, provideRowCopy } from "../lib/clipboard";
 import { formatWhen, fuzzyScore, shortenPath } from "../lib/format";
-import { tp, tSplit, useT } from "../lib/i18n";
+import { t as translate, tp, tSplit, useT } from "../lib/i18n";
 import { folderNames, sectionsOf } from "../lib/favoriteGroups";
+import { matchCombo, prettyCombo } from "../lib/keys";
 import { groupLabel } from "../lib/labels";
 import { useStore } from "../store/useStore";
 import type { Favorite } from "../types";
@@ -68,6 +70,14 @@ function typedFields(form: DraftForm, base: DraftForm): Partial<DraftForm> {
   return out;
 }
 
+function copyFavorite({ command }: Favorite) {
+  const { toast } = useStore.getState();
+  void copyText(command).then(
+    () => toast(translate("agents.copied", { command }), "ok"),
+    () => toast(translate("common.clipboardFailed"), "err"),
+  );
+}
+
 /**
  * Favori komutlar paneli.
  *
@@ -83,6 +93,7 @@ export function FavoritesPanel() {
   const favorites = useStore((s) => s.favorites);
   const groups = useStore((s) => s.groups);
   const activeGroupId = useStore((s) => s.activeGroupId);
+  const copyKey = useStore((s) => s.settings.keybindings.copy);
   const store = useStore.getState;
 
   const [query, setQuery] = useState("");
@@ -107,6 +118,38 @@ export function FavoritesPanel() {
     null,
   );
   const menu = useContextMenu();
+
+  const launch = (favorite: Favorite) => {
+    setSelected(null);
+    void store().runFavorite(favorite.id, true);
+  };
+
+  /*
+   * Satır seçiliyken kopyalama tuşu onun (bkz. `lib/clipboard.ts`).
+   *
+   * Başka yere tıklamak ya da başka bir tuşa basmak seçimi bırakıyor: ondan
+   * sonraki kopyalama terminalde seçilen metnin, mac'te ⌘C çalışan komutu
+   * durdurmanın.
+   */
+  useEffect(() => {
+    const favorite = favorites.find((f) => f.id === selected);
+    if (!favorite) return;
+    const withdraw = provideRowCopy(() => copyFavorite(favorite));
+    const onMouse = (event: MouseEvent) => {
+      if (!(event.target as Element).closest(".fav-item")) setSelected(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      const modifier = ["Meta", "Control", "Shift", "Alt"].includes(event.key);
+      if (!modifier && !matchCombo(event, copyKey)) setSelected(null);
+    };
+    window.addEventListener("mousedown", onMouse, true);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      withdraw();
+      window.removeEventListener("mousedown", onMouse, true);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [selected, favorites, copyKey]);
 
   /** Var olan klasörler — form alanındaki öneri listesi. */
   const klasorler = useMemo(() => folderNames(favorites), [favorites]);
@@ -276,7 +319,7 @@ export function FavoritesPanel() {
       kind: "item",
       label: t("common.run"),
       hint: t("common.doubleClick"),
-      run: () => void store().runFavorite(favorite.id, true),
+      run: () => launch(favorite),
     },
     {
       kind: "item",
@@ -289,7 +332,8 @@ export function FavoritesPanel() {
     {
       kind: "item",
       label: t("common.copyCommand"),
-      run: () => void navigator.clipboard?.writeText(favorite.command).catch(() => {}),
+      hint: prettyCombo(copyKey),
+      run: () => copyFavorite(favorite),
     },
     // Favorinin klasoru satirda YAZIYOR ama acmanin bir yolu yoktu; ayni yol
     // gecmis panelinde ve sekme menusunde acilabiliyordu.
@@ -572,8 +616,11 @@ export function FavoritesPanel() {
                 setSelected(favorite.id);
                 void store().runFavorite(favorite.id, false);
               }}
-              onDoubleClick={() => void store().runFavorite(favorite.id, true)}
-              onContextMenu={(e) => menu.open(e, entriesFor(favorite, index))}
+              onDoubleClick={() => launch(favorite)}
+              onContextMenu={(e) => {
+                setSelected(favorite.id);
+                menu.open(e, entriesFor(favorite, index));
+              }}
             >
               <span className="fav-star">★</span>
               <div className="fav-body">
@@ -608,7 +655,7 @@ export function FavoritesPanel() {
                 title={t("common.run")}
                 onClick={(e) => {
                   e.stopPropagation();
-                  void store().runFavorite(favorite.id, true);
+                  launch(favorite);
                 }}
               >
                 ▶

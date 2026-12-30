@@ -132,6 +132,16 @@ Testler: `lib/labels.test.ts`, `lib/theme.test.ts`, `components/shellBadge.test.
 - **Daraltma** kalıcı (`Appearance.collapsedFavoriteFolders`), arama sırasında
   yok sayılıyor. "Hepsini aç/kapat" düğmesi tüm gruplara bakıyor, yalnızca
   görünenlere değil.
+- **Kopyalama kısayolu seçili favorinin** (0.4.31'den sonra). BİLDİRİLEN (macOS):
+  "favoriler sekmesinde birden fazla kez kopyalama yapınca her zaman ilk kopyalamayı
+  veriyor." Kısayol yalnızca terminaldeki seçimi tanıyordu: tıklanan favori yerine orada
+  daha önce seçilmiş metin yeniden kopyalanıyordu (eski kodla görüldü). Panel artık
+  seçili satırını bildiriyor (`lib/clipboard.ts`, `provideRowCopy`), `App.tsx` önce ona
+  soruyor. Başka yere tıklamak ya da başka bir tuş seçimi bırakıyor; bırakmasaydı
+  mac'te ⌘C çalışan komutu durduramazdı.
+- **Kopyalama Rust'tan** (`clipboard_write_text`). WebKit `navigator.clipboard`a yalnızca
+  kullanıcı eyleminin içinde izin veriyor, hatası da yutuluyordu; şimdi sonuç
+  bildiriliyor. Mac'te yalnızca CI'daki pano testi koşuyor, uygulamada denenmedi.
 
 ### 1.6 Ayarlar ve aktarım
 

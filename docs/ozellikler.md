@@ -220,16 +220,19 @@ tutulur — geçmişten ayrı, çünkü geçmiş otomatik birikip sınır aşıl
 Favoriye kısa bir ad, not, klasör ve "yalnızca şu grupta görünsün" kısıtı
 verilebilir; sıralaması elle ayarlanır. Tıklamak komutu yalnızca istem satırına
 yazar, klasör değişmez; çalıştırınca (çift tık ya da ▶) klasör tanımlıysa önce o
-klasöre geçilir. Favoriye bir kısaltma da verilebilir (ör. `nrb`): komut kutusuna
-yazıp Enter'a basınca favorinin komutu terminalin bulunduğu klasörde çalışır,
-favori bir gruba bağlı olsa da her grupta. Bir komut yalnızca bir kez favori
-olur: zaten favoride olan bir komutu formdan yeniden eklerken form bunu söyler
-ve **Mevcut favoriyi düzenle** düğmesi yazdıklarınızı var olan kayda taşır
-(kaydetmek yine sizde). `Ctrl+Shift+B` panelini açar, komut
-paletinde de doğrudan çalıştırılabilir. `Ctrl+R` hızlı çağırmada favoriler **varsayılan olarak
-gelmiyor** — o pencerenin sorusu "bu sekmede ne çalıştırdım" ve hiç
-çalıştırılmamış bir favori listenin başını tutuyordu; penceredeki
-**Favoriler** tiki (`Ctrl+F`) onları listenin başına geri getiriyor.
+klasöre geçilir. Tıklanan favori seçili kalır ve kopyalama kısayolu
+(`Ctrl+Shift+C`, macOS'ta `⌘C`) onun komutunu kopyalar; aynısı sağ tık menüsünde
+de var. Başka bir yere tıklamak ya da yazmak seçimi bırakır. Favoriye bir kısaltma
+da verilebilir (ör. `nrb`): komut kutusuna yazıp Enter'a basınca favorinin komutu
+terminalin bulunduğu klasörde çalışır, favori bir gruba bağlı olsa da her grupta.
+Bir komut yalnızca bir kez favori olur: zaten favoride olan bir komutu formdan
+yeniden eklerken form bunu söyler ve **Mevcut favoriyi düzenle** düğmesi
+yazdıklarınızı var olan kayda taşır (kaydetmek yine sizde). `Ctrl+Shift+B`
+panelini açar, komut paletinde de doğrudan çalıştırılabilir. `Ctrl+R` hızlı
+çağırmada favoriler **varsayılan olarak gelmiyor** — o pencerenin sorusu "bu
+sekmede ne çalıştırdım" ve hiç çalıştırılmamış bir favori listenin başını
+tutuyordu; penceredeki **Favoriler** tiki (`Ctrl+F`) onları listenin başına geri
+getiriyor.
 
 **Kaldığı yerden devam.** Uygulama kapanırken grup/sekme düzeni, her sekmenin
 çalışma dizini ve ekran çıktısı diske yazılır. Yeniden açıldığında düzen geri

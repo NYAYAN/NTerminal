@@ -987,6 +987,15 @@ async fn clipboard_read_text() -> CmdResult<Option<String>> {
         .map_err(fail)
 }
 
+/// Metni panoya yazar (bkz. `platform::copy_text`); bekleme yukaridakiyle ayni.
+#[tauri::command]
+async fn clipboard_write_text(text: String) -> CmdResult<()> {
+    tauri::async_runtime::spawn_blocking(move || platform::copy_text(text))
+        .await
+        .map_err(fail)?
+        .map_err(fail)
+}
+
 /// Verilen dizinin git durumu; depo degilse `None`.
 ///
 /// Cagri SEYREK olmali (dizin degisimi, komut sonu): her cagri bir `git`
@@ -1841,6 +1850,7 @@ pub fn run() {
             reveal_in_explorer,
             open_external,
             clipboard_read_text,
+            clipboard_write_text,
             list_dirs,
             list_files,
             search_text,

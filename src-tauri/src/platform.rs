@@ -262,6 +262,15 @@ pub fn clipboard_text() -> Result<Option<String>, arboard::Error> {
     }
 }
 
+/// Metni panoya koyar.
+///
+/// WebKit `navigator.clipboard.writeText`e yalnızca kullanıcı eyleminin içinde
+/// izin veriyor; buradan yazmak ona bağlı değil. Linux'ta kullanılmıyor: pano
+/// orada sahibiyle yaşıyor ve `Clipboard` düşünce metin de gidiyor.
+pub fn copy_text(text: String) -> Result<(), arboard::Error> {
+    arboard::Clipboard::new()?.set_text(text)
+}
+
 /// Gizli bir metni panoya koyar.
 ///
 /// Windows'un pano gecmisine (Win+V), bulut esitlemesine ve macOS'un pano
@@ -314,6 +323,19 @@ mod tests {
         #[cfg(any(windows, target_os = "macos"))]
         assert!(opens_links("https"));
         assert!(!opens_links("nterminal-boyle-bir-sema-yok"));
+    }
+
+    /// Sistemin gerçek panosuna yazıyor, o yüzden yalnızca CI'da.
+    #[cfg(any(windows, target_os = "macos"))]
+    #[test]
+    fn panoda_hep_son_kopyalanan_var() {
+        if std::env::var_os("CI").is_none() {
+            return;
+        }
+        for text in ["birinci", "ikinci ışık", "çok\nsatırlı"] {
+            copy_text(text.into()).unwrap();
+            assert_eq!(clipboard_text().unwrap().as_deref(), Some(text));
+        }
     }
 
     /// Sistemin gerçek çöpüne taşıyor, o yüzden yalnızca CI'da: geliştiricinin
