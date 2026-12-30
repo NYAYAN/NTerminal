@@ -97,27 +97,41 @@ describe("sözleşme", () => {
 });
 
 describe("onay", () => {
-  it("kapatma onayı 'hiçbir zaman' olsa da sekme sorulmadan kapanmıyor", async () => {
-    const done = call("close_tab", { tab_id: "t1" });
+  it("grup sorulmadan silinmiyor", async () => {
+    const done = call("delete_group", { group_id: "g2" });
     await tick();
     const request = store().ui.confirm!;
     expect(request.guarded).toBe(true);
     expect(request.detail).toContain("MCP");
     expect(called("mcpAttention")).toHaveLength(1);
-    expect(store().groups[0].tabs).toHaveLength(2);
+    expect(store().groups).toHaveLength(2);
     resolveConfirm(request.id, true);
     expect((await done).ok).toBe(true);
+    expect(store().groups.map((g) => g.id)).toEqual(["g1"]);
+  });
+
+  it("sekme, içinde komut çalışsa ve kapatma onayı açık olsa da sorulmadan kapanıyor", async () => {
+    // BİLDİRİLEN: "pc başında olmadan telefondan da işlem yapıyorum, sekmeler
+    // açık kalıyor, silemiyorum."
+    const { settings } = store();
+    useStore.setState({
+      settings: { ...settings, behavior: { ...settings.behavior, confirmCloseTab: "always" } },
+      running: { t1: true },
+    });
+    expect(await call("close_tab", { tab_id: "t1" })).toMatchObject({ ok: true });
+    expect(store().ui.confirm).toBeNull();
+    expect(called("mcpAttention")).toEqual([]);
     expect(store().groups[0].tabs.map((x) => x.id)).toEqual(["t2"]);
   });
 
   it("yanıt gelmezse reddediliyor ve pencere kapanıyor", async () => {
-    const done = call("close_tab", { tab_id: "t1" });
+    const done = call("delete_group", { group_id: "g2" });
     await vi.advanceTimersByTimeAsync(CONFIRM_MS + 1);
     const { ok, text } = await done;
     expect(ok).toBe(false);
     expect(text).toContain("declined");
     expect(store().ui.confirm).toBeNull();
-    expect(store().groups[0].tabs).toHaveLength(2);
+    expect(store().groups).toHaveLength(2);
   });
 
   it("kullanıcının açık sorusunu kapatmıyor", async () => {

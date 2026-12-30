@@ -2406,8 +2406,8 @@ export const MESSAGES = {
   ],
   "mcp.write": ["Değiştirme", "Edit"],
   "mcp.writeHint": [
-    "Grup, sekme, favori, git, dosya ve ayar değişiklikleri. Silme, kapatma, geri alma ve push için uygulama her zaman sorar.",
-    "Changes to groups, tabs, favorites, git, files and settings. The app always asks before deleting, closing, reverting or pushing.",
+    "Grup, sekme, favori, git, dosya ve ayar değişiklikleri. Kilitli olmayan sekme sorulmadan kapanır; silme, geri alma ve push için uygulama her zaman sorar.",
+    "Changes to groups, tabs, favorites, git, files and settings. Tabs that are not locked close without asking; the app always asks before deleting, reverting or pushing.",
   ],
   "mcp.run": ["Komut çalıştırma", "Run commands"],
   "mcp.runOff": ["Kapalı", "Off"],

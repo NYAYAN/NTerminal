@@ -2466,6 +2466,12 @@ Kullanımı ve izinler `docs/ozellikler.md`de. Kod: `mcp.rs` (kapı), `mcp_tools
   Vazgeç'te, Enter onaylamıyor. Pencere kullanıcı terminale yazarken açılabiliyor ve
   olağan onayda o Enter silmeyi onaylardı. Açık bir onay varken yenisi sorulmuyor,
   çünkü `askConfirm` öncekini iptal ediyor.
+- **Sekme kapatma sorulmuyor** (0.4.31'den sonra). BİLDİRİLEN: "bana bildirim geliyor
+  kapatılsın mı diye … direkt silsin sekmeyi, pc başında olmadan telefondan da işlem
+  yapıyorum, sekmeler açık kalıyor, silemiyorum." Yanıtlayan olmayınca soru 40 saniye
+  sonra reddediliyordu. Kapanmaması gereken sekmenin yolu kilit. Grup ve session silme,
+  dosyayı geri alma, stash silme ve push yine soruluyor: geri gelmeyen şey orada bir
+  sekme değil, iş.
 - **Ev klasörü dosya kökü sayılmıyor.** Yeni sekme çoğu zaman orada açılıyor;
   sayılsaydı `.ssh` ve kabuk açılış dosyaları açılırdı.
 - **Token'ın değeri "token" sözcüğünü taşıyor** (`nterminal_token_…`): PSReadLine böyle satırları kendi geçmiş

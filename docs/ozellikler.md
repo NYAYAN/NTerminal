@@ -1091,11 +1091,13 @@ kayıtlı tuttuğu için sessizce değişen bir port bağlantıyı koparırdı.
 | Değiştirme | kapalı | Grup ve sekme işlemleri, session grupları ve ana gruplar (açma, taşıma, ad ve renk verme, klasörü favori yapma ve gizleme), session silme, favoriler, geçmişten silme, git (stage, commit, push, stash, geri alma), dosya yazma, görünüm ve terminal ayarları |
 | Komut çalıştırma | kapalı | Komut çalıştırma, girdi gönderme, durdurma, projeyi başlatma ve derleme, kabuğu yeniden başlatma, AI sessionı açma. *Her seferinde sor* seçilebilir |
 
-**Her zaman sorulanlar.** Silme, sekme ve grup kapatma, dosyayı geri alma, stash
-silme ve push; sekme kapatma onayı "Hiçbir zaman" olsa da. Açık sekmelerde olmayan
+**Her zaman sorulanlar.** Silme, grup kapatma, dosyayı geri alma, stash silme ve
+push; kapatma onayı "Hiçbir zaman" olsa da. Açık sekmelerde olmayan
 bir klasörde sekme açmak da soruluyor (komutlar sormadan çalışabiliyorsa
-sorulmaz). Soru 40 saniye yanıtsız kalırsa reddedilir. Odak *Vazgeç*'tedir ve
-Enter onaylamaz: pencere siz yazarken de açılabilir.
+sorulmaz). Tek bir sekme kapatmak sorulmaz: bilgisayarın başında değilken soruya
+yanıt veren olmaz, sekme açık kalırdı. Kapanmaması gereken sekmeyi kilitleyin,
+kilitli sekmeyi MCP kapatamaz. Soru 40 saniye yanıtsız kalırsa reddedilir. Odak
+*Vazgeç*'tedir ve Enter onaylamaz: pencere siz yazarken de açılabilir.
 
 **Neler istenebilir.** "Çetele'de yeni sekme aç, testleri çalıştır, hata varsa
 söyle", "dün çalıştırdığım docker komutunu bul, favorilere ekle", "API projesini

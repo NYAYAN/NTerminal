@@ -227,8 +227,8 @@
   {
     "name": "close_tab",
     "permission": "write",
-    "confirm": true,
-    "description": "Close a tab and end what runs in it. The user confirms in the app.",
+    "destructive": true,
+    "description": "Close a tab at once: what runs in it ends and the user is not asked. A locked tab is not closed.",
     "inputSchema": {
       "type": "object",
       "properties": { "tab_id": { "type": "string" } },

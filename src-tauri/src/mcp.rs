@@ -215,9 +215,12 @@ enum Permission {
 struct Tool {
     name: String,
     permission: Permission,
-    /// Arayuz her zaman soruyor (silme, kapatma, geri alma, push).
+    /// Arayuz her zaman soruyor (silme, geri alma, push).
     #[serde(default)]
     confirm: bool,
+    /// Sorulmadan yapiliyor ama geri alinamiyor (sekme kapatma).
+    #[serde(default)]
+    destructive: bool,
     description: String,
     input_schema: Value,
 }
@@ -241,7 +244,7 @@ fn tool_list() -> Vec<Value> {
                 "inputSchema": tool.input_schema,
                 "annotations": {
                     "readOnlyHint": tool.permission == Permission::Read,
-                    "destructiveHint": tool.confirm || tool.permission == Permission::Run,
+                    "destructiveHint": tool.confirm || tool.destructive || tool.permission == Permission::Run,
                 },
             })
         })

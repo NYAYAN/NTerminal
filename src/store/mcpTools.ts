@@ -46,7 +46,7 @@ import { newId, resolveConfirm, sessions, useStore, type ConfirmRequest } from "
  *
  *  * Araçlar deponun KENDİ eylemlerini çağırıyor; kilitli sekme, son grup gibi
  *    kurallar ikinci kez yazılmıyor.
- *  * Geri alınamaz işler `confirmCloseTab: "never"` olsa da soruluyor.
+ *  * Geri alınamaz işler soruluyor; sekme kapatma hariç (bkz. `close_tab`).
  *
  * Yanıtlar İngilizce: okuyan kullanıcı değil, bir AI istemcisi.
  */
@@ -955,16 +955,14 @@ export const TOOLS: Record<string, Tool> = {
     return "Activated.";
   },
 
+  /**
+   * Sormuyor. BİLDİRİLEN: "bilgisayar başında olmadan telefondan da işlem
+   * yapıyorum, sekmeler açık kalıyor, silemiyorum." Yanıtlayan olmayınca soru
+   * `CONFIRM_MS` sonra reddediliyordu. Kapanmaması gereken sekmenin yolu kilit.
+   */
   async close_tab(args) {
     const tab = tabById(args.tab_id);
     if (!canCloseTab(tab)) fail("The tab is locked.");
-    await confirm({
-      title: t("confirm.closeTabTitle"),
-      message: t("confirm.closeTabMessage", { name: tabLabel(tab) }),
-      detail: sessions.get(tab.id)?.running ? t("confirm.closeTabRunning") : undefined,
-      confirmLabel: t("confirm.close"),
-      danger: true,
-    });
     await store().closeTab(tab.id, { confirm: false });
     const left = store().groups.some((g) => g.tabs.some((item) => item.id === tab.id));
     return left ? fail("The tab could not be closed.") : "Closed.";
