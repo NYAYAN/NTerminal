@@ -44,8 +44,16 @@ $Global:__NTermPromptBottom = ($env:NTERMINAL_PROMPT_BOTTOM -eq '1')
 # gizlemek gorunumu tumden degistiriyor, sessizce yapilmamali.
 $Global:__NTermBlockHeader = ($env:NTERMINAL_BLOCK_HEADER -eq '1')
 
+# HATA: burada `[Console]::Write` vardi. O, metni konsolun kod sayfasina
+# (Ingilizce Windows'ta 437) ceviriyor; Turkce harfin yerine `g`, `s`, `i` geciyor.
+# Uygulama var olmayan bir klasor ogreniyor, yeniden acilan sekme ev klasorune
+# dusuyordu; gecmise yazilan komut da bozuktu. `$Host.UI.Write` istemin
+# kendisiyle ayni yoldan yaziyor, harf degismiyor.
+#
+# `[Console]::OutputEncoding`i UTF-8 yapmak da duzeltirdi ama kullanicinin
+# sekmede calistirdigi programlarin ciktisini da degistirirdi.
 function Global:__NTermOsc([string]$Body) {
-    try { [Console]::Write($Global:__NTermESC + ']' + $Body + $Global:__NTermEnd) } catch { }
+    try { $Host.UI.Write($Global:__NTermESC + ']' + $Body + $Global:__NTermEnd) } catch { }
 }
 
 # OSC yuku icinde ';' ayirici oldugundan komut metnini kacisliyoruz.

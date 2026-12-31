@@ -168,6 +168,25 @@ sorunlardı:
   diskteki dokuz sekmelik düzen boş bir dosyayla değişiyordu (bir kez oldu;
   Rust'ın `snapshot_if_shrinking` yedeği kurtardı). Artık açılış bitmeden ve
   açılış düştüğünde yazma yapılmıyor.
+- **PowerShell işaretlerinde Türkçe harf bozuluyordu.** Betik işaretleri
+  `[Console]::Write` ile yazıyordu; o, metni konsolun kod sayfasına (İngilizce
+  Windows'ta 437) çeviriyor ve `ğ ş ı İ` yerine `g s i I` koyuyor. Uygulama
+  `Mağaza` yerine var olmayan `Magaza` klasörünü öğreniyordu: yeniden açılan
+  sekme ev klasörüne düşüyor, oradan açılan yeni sekme aynı klasörde
+  başlamıyor, geçmişe de bozuk komut yazılıyordu. İstem doğru göründüğü için
+  ekrandan anlaşılmıyordu. Artık `$Host.UI.Write`, istemin kendi yolu
+  ([`nterminal.ps1`](src-tauri/shell-integration/nterminal.ps1) `__NTermOsc`).
+  Elenenler: `[Console]::OutputEncoding`i UTF-8 yapmak kullanıcının
+  programlarını da değiştirirdi; harfleri kaçışlamak OSC 7'yi düzeltmiyor.
+  Eski sürümün bozuk kaydettiği klasör ve komutlar onarılmıyor: o sekme
+  güncellemeden sonra bir kez daha ev klasöründe açılır.
+- **Git Bash'te Türkçe harf `MaM-DM-aza` gibi görünüyordu.** Betiği yükletmek
+  için `--login` çıkarılıyor, Git'in dil ayarını yapan `lang.sh`yi ise o
+  okutuyor. [`nterminal.sh`](src-tauri/shell-integration/nterminal.sh) dil hiç
+  verilmemişse `LANG=C.UTF-8` veriyor; kullanıcının seçtiği dil kalıyor, WSL ve
+  macOS'a dokunulmuyor. Windows'un dili (`tr_TR.UTF-8`) seçilmedi: onunla
+  `printf "%.2f" 1.5` hata veriyor, `INSTALL` küçük harfe `ınstall` diye
+  dönüyor (ölçüldü).
 - **İçe aktarmadan sonra "etkin terminal yok".** `reloadWorkspace` oturumları
   kapatıp epoch'ları SIFIRLIYORDU; React barındırıcıyı `tabId:epoch`
   anahtarıyla tanıdığı için hiç yeniden başlatılmamış bir sekmede anahtar

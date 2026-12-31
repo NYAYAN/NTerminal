@@ -38,6 +38,13 @@ fn find_powershell() -> Option<PathBuf> {
     candidate.is_file().then_some(candidate)
 }
 
+/// PowerShell 7: ayri bir program ama ayni betigi kullaniyor.
+fn find_pwsh() -> Option<PathBuf> {
+    let pf = std::env::var("ProgramFiles").unwrap_or_else(|_| format!("C:{SEP}Program Files"));
+    let candidate = PathBuf::from(pf).join("PowerShell").join("7").join("pwsh.exe");
+    candidate.is_file().then_some(candidate)
+}
+
 /// Uygulamanin actigi gibi entegre PowerShell: `-NoLogo -NoExit -Command
 /// <yukleyici>`, betigin yolu ortam degiskeninde.
 ///
@@ -384,6 +391,70 @@ fn powershell_entegrasyonu_noktali_virgulu_kacirir() {
     );
 }
 
+/// Isaretler klasor adini ve komut metnini oldugu gibi tasimali.
+///
+/// HATA: betik isaretleri `[Console]::Write` ile yaziyordu. O, metni konsolun
+/// kod sayfasina ceviriyor ve Turkce harfin yerine benzerini koyuyor (`g`, `s`,
+/// `i`). Uygulama `Magaza` diye olmayan bir klasor ogreniyor, yeniden acilan
+/// sekme ev klasorune dusuyordu; gecmise yazilan komut da bozuktu. Istemin
+/// kendisi dogru gorundugu icin ekrandan anlasilmiyordu.
+///
+/// Addaki harfler (Turkce, Kiril, Cince) tek bir eski kod sayfasina sigmiyor:
+/// test makinenin diline gore gecmesin.
+#[test]
+fn powershell_isaretleri_harfleri_bozmuyor() {
+    let kabuklar: Vec<PathBuf> = [find_powershell(), find_pwsh()].into_iter().flatten().collect();
+    if kabuklar.is_empty() {
+        eprintln!("powershell.exe yok, test atlandi");
+        return;
+    }
+    let ad = "Ma\u{11f}aza \u{15f}\u{131}\u{130} \u{416} \u{4f60}";
+    let kok = gecici_klasor("harf");
+    let klasor = kok.join(ad);
+    std::fs::create_dir_all(&klasor).expect("klasor acilamadi");
+    let gercek = std::fs::canonicalize(&klasor).ok();
+
+    for kabuk in kabuklar {
+        let mut cmd = powershell_entegre(&kabuk, &script_path("nterminal.ps1"));
+        cmd.env("TERM", "xterm-256color");
+        cmd.env("NTERMINAL", "1");
+        cmd.cwd(&klasor);
+        let mut pty = PtyHarness::spawn(cmd);
+        assert!(
+            pty.sync_prompt(Duration::from_secs(40)),
+            "{}: kabuk girdiyi okumaya baslamadi. Son cikti:\n{}",
+            kabuk.display(),
+            pty.tail()
+        );
+
+        let komut = format!("Write-Output '{ad}'");
+        pty.send_line(&komut);
+        assert!(
+            pty.wait_for("]133;B", Duration::from_secs(25)),
+            "{}: komuttan sonraki istem gelmedi. Son cikti:\n{}",
+            kabuk.display(),
+            pty.tail()
+        );
+        let yukler = isaret_yukleri(&pty.buffer);
+        let son = |on: &str| {
+            yukler.iter().rev().find_map(|y| y.strip_prefix(on)).unwrap_or_default().to_string()
+        };
+        assert_eq!(son("633;E;"), komut, "{}: komut metni bozuldu", kabuk.display());
+
+        // Metinler degil KLASORLER karsilastiriliyor: %TEMP% kisa adla
+        // (`RUNNER~1`) gelebiliyor. Var olmayan klasor `None` veriyor.
+        for yol in [son("633;P;Cwd=").replace("\\\\", SEP), son("7;file:///").replace('/', SEP)] {
+            assert_eq!(
+                std::fs::canonicalize(&yol).ok(),
+                gercek,
+                "{}: bildirilen klasor baska: {yol}",
+                kabuk.display()
+            );
+        }
+    }
+    gecici_klasoru_sil(&kok);
+}
+
 #[test]
 fn cmd_entegrasyonu_istem_ve_dizin_bildirir() {
     let Some(cmd_exe) = find_cmd() else {
@@ -533,6 +604,80 @@ fn bash_entegrasyonu_sahte_kayit_uretmez() {
 {}",
         pty.tail()
     );
+}
+
+/// Git Bash'te Turkce harf dogru gorunmeli.
+///
+/// HATA: bash `--init-file`i okusun diye `--login` cikariliyor (pty.rs), o
+/// yuzden Git'in dil ayarini yapan /etc/profile.d/lang.sh de okunmuyordu. Dili
+/// belli olmayan bash harfi bayt bayt yaziyor: istemde `Ma\u{11f}aza` yerine
+/// `MaM-DM-aza` cikiyor, komut satirina yazilan harf de dagiliyordu.
+///
+/// Betik bunu yalnizca EKSIKSE veriyor: kullanicinin sectigi dil kaliyor, ayni
+/// betigi okuyan WSL'e (`OSTYPE=linux-gnu`) dokunulmuyor.
+#[test]
+fn git_bash_turkce_harfi_bozmuyor() {
+    let Some(bash) = find_git_bash() else {
+        eprintln!("Git Bash yok, test atlandi");
+        return;
+    };
+    let kok = gecici_klasor("bash-harf");
+    let klasor = kok.join("Ma\u{11f}aza");
+    std::fs::create_dir_all(&klasor).expect("klasor acilamadi");
+    // Ev klasoru de testin: gelistiricinin .bashrc'si sonucu degistirmesin.
+    std::fs::write(kok.join(".bashrc"), "PS1='[\\W] '\n").expect(".bashrc yazilamadi");
+
+    for (verilen, dil, harf_dogru) in [
+        (None, "C.UTF-8|", true),
+        (Some(("LANG", "tr_TR.UTF-8")), "tr_TR.UTF-8|", true),
+        (Some(("LC_ALL", "C")), "|C", false),
+        (Some(("OSTYPE", "linux-gnu")), "|", false),
+    ] {
+        let mut cmd = CommandBuilder::new(&bash);
+        cmd.arg("--init-file");
+        cmd.arg(msys_path(&script_path("nterminal.sh")));
+        cmd.arg("-i");
+        cmd.env("TERM", "xterm-256color");
+        cmd.env("HISTFILE", "");
+        cmd.env("HOME", &kok);
+        for key in ["LANG", "LC_ALL", "LC_CTYPE"].iter().chain(&nterminal_lib::pty::CLEAR_INHERITED_ENV) {
+            cmd.env_remove(key);
+        }
+        if let Some((key, value)) = verilen {
+            cmd.env(key, value);
+        }
+        cmd.cwd(&klasor);
+        let mut pty = PtyHarness::spawn(cmd);
+        assert!(
+            pty.sync_prompt(Duration::from_secs(40)),
+            "{verilen:?}: kabuk girdiyi okumaya baslamadi. Son cikti:\n{}",
+            pty.tail()
+        );
+
+        // Komutu calistirir, sonraki isteme kadar gelen ciktiyi verir.
+        let mut calistir = |komut: &str| {
+            pty.buffer.clear();
+            pty.send_line(komut);
+            assert!(
+                pty.wait_for("]133;B", Duration::from_secs(20)),
+                "{verilen:?}: `{komut}` sonrasi istem gelmedi. Son cikti:\n{}",
+                pty.tail()
+            );
+            pty.buffer.clone()
+        };
+        let cikti = calistir("echo \"dil=$LANG|$LC_ALL;\"");
+        assert!(cikti.contains(&format!("dil={dil};")), "{verilen:?}: dil {dil} degil:\n{cikti:?}");
+        if harf_dogru {
+            // Yazilan satir, komutun ciktisi, sonraki istem.
+            let cikti = calistir("echo '\u{15f}\u{131}\u{130}'");
+            for beklenen in
+                ["echo '\u{15f}\u{131}\u{130}'\r", "\u{15f}\u{131}\u{130}\r", "[Ma\u{11f}aza] "]
+            {
+                assert!(cikti.contains(beklenen), "{verilen:?}: `{beklenen}` yok:\n{cikti:?}");
+            }
+        }
+    }
+    gecici_klasoru_sil(&kok);
 }
 
 /// Bos satirda Enter, onceki komutu ikinci kez kaydetmemeli.

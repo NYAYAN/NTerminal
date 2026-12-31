@@ -43,6 +43,19 @@ case "${OSTYPE:-}" in
     unset __nterm_f __nterm_profile
     ;;
   *)
+    # Git Bash'te dil ayari. Git bunu /etc/profile.d/lang.sh ile yapiyor, onu
+    # da `--login` okutuyor; login cikinca dil bos kaliyordu. HATA: dili belli
+    # olmayan bash ASCII disi harfi bayt bayt yaziyor, istemde Turkce harfli
+    # klasor adi `MaM-DM-aza` gibi cikiyordu.
+    #
+    # Deger C.UTF-8, Windows'un dili degil: tr_TR ile `printf %.2f 1.5` hata
+    # veriyor, `INSTALL` kucuk harfe noktasiz i ile donuyor. Kosul lang.sh'inki;
+    # secilmis dile dokunulmuyor. WSL'de OSTYPE linux-gnu, dili dagitimin isi.
+    case "${OSTYPE:-}" in
+      msys* | cygwin*)
+        if [ -z "${LC_ALL:-${LC_CTYPE:-${LANG-}}}" ]; then export LANG=C.UTF-8; fi
+        ;;
+    esac
     # Git Bash ve WSL: etkilesimli, login olmayan kabugun okudugu sira.
     if [ -f /etc/bash.bashrc ]; then . /etc/bash.bashrc; fi
     if [ -f "$HOME/.bashrc" ]; then . "$HOME/.bashrc"; fi

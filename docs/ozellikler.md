@@ -1042,6 +1042,12 @@ sonraki ilk tetikleme kullanıcının komutu sayılıyor. Alternatifler yetmiyor
 komutları kaçırıyor, basit bir "bir kez bildir" bayrağı ise kullanıcının kendi
 `PROMPT_COMMAND` parçalarını komut sanıyordu.
 
+**Git Bash'te** dil ayarını da betik veriyor. Git onu `--login` ile yapıyor ve
+`--login` çıkarılmak zorunda (bir sonraki paragraf); dil boş kalınca Türkçe
+harfli klasör adı istemde bozuk görünüyordu. `LANG`, `LC_CTYPE` ve `LC_ALL`
+boşsa `LANG=C.UTF-8` oluyor; siz bir dil verdiyseniz (kabuk profilinin ortam
+değişkenleri ya da `~/.bashrc`) o geçerli.
+
 **Bash macOS'ta** ayrıca login zincirini kendisi yüklüyor. `--init-file`
 bash'te yalnızca login *olmayan* etkileşimli kabukta okunuyor, dolayısıyla
 `--login` çıkarılmak zorunda; ama mac'te kullanıcı ayarları `.bash_profile`'da
