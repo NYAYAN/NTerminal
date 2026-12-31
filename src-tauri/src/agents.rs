@@ -279,10 +279,7 @@ const MAX_CODEX_FILES: usize = 4000;
 /// Arac calisirken tarama birkac saniyede bir tekrarlaniyor ve yuzlerce
 /// oturumluk listeyi her seferinde arayuze gecirmek gereksiz.
 pub fn scan(roots: &Roots, folders: &[String], since: Option<&str>) -> Option<AgentScan> {
-    // Kapali sunucular ayni anda bekleniyor, art arda degil.
-    for share in folders.iter().filter_map(|path| share_of(Path::new(path))) {
-        share_open(share, Duration::ZERO, share_answers);
-    }
+    ask_shares(folders.iter().map(String::as_str));
 
     let mut places: HashMap<String, Place> = HashMap::new();
     let mut place = |path: &str| -> Place {
@@ -428,6 +425,14 @@ fn share_open(share: PathBuf, wait: Duration, ask: fn(&Path) -> bool) -> bool {
     let left = wait.saturating_sub(asked.elapsed());
     ANSWERED.wait_while_for(&mut shares, |all| answer(all).is_none(), left);
     answer(&shares).unwrap_or(false)
+}
+
+/// Yollarin paylasimlarini beklemeden sorar. Klasorleri sirayla gezecek olan
+/// once bunu cagiriyor: kapali sunucular ayni anda bekleniyor, art arda degil.
+pub fn ask_shares<'a>(paths: impl Iterator<Item = &'a str>) {
+    for share in paths.filter_map(|path| share_of(Path::new(path))) {
+        share_open(share, Duration::ZERO, share_answers);
+    }
 }
 
 /// Yol, su an yanit vermeyen bir ag sunucusunda mi; yerel yol hicbir zaman.

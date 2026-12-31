@@ -5,6 +5,7 @@
 //! `Cargo.toml`...). Burada hicbir komut calismiyor; hangisinin baslatmak,
 //! hangisinin derlemek oldugunu arayuz ayiriyor (`lib/projects.ts`).
 
+use crate::agents::{ask_shares, share_closed};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -42,10 +43,17 @@ const SKIP: [&str; 14] = [
 
 /// Klasorlerdeki projeler. Klasorun kendisi proje degilse once alt klasorleri
 /// (depo kokuyse ya da grubun ana klasoruyse), sonra icinde oldugu proje.
+///
+/// Kapali ag sunucusundaki klasor atlaniyor: tek bir sekme Portlar'in
+/// listesini 45 sn bos birakiyordu (olculdu).
 pub fn scan(folders: &[Folder]) -> Vec<Project> {
+    ask_shares(folders.iter().map(|folder| folder.path.as_str()));
     let mut all: Vec<Project> = Vec::new();
     for (source, folder) in folders.iter().enumerate() {
         let dir = Path::new(&folder.path);
+        if share_closed(dir) {
+            continue;
+        }
         let mut found = below(dir, folder.deep);
         if found.is_empty() {
             found.extend(nearest(dir, 8));
@@ -73,7 +81,8 @@ pub fn scan(folders: &[Folder]) -> Vec<Project> {
 /// yoksa calisma klasorunden.
 pub fn of_process(files: &[PathBuf], cwd: Option<&Path>) -> Option<String> {
     let roots = files.iter().filter_map(|file| output_root(file));
-    let (path, _) = roots.chain(cwd).find_map(|dir| nearest(dir, 3))?;
+    let mut open = roots.chain(cwd).filter(|dir| !share_closed(dir));
+    let (path, _) = open.find_map(|dir| nearest(dir, 3))?;
     Some(shown(&path))
 }
 

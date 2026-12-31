@@ -256,3 +256,22 @@ fn surecin_projesi_calisan_dosyadan() {
     assert_eq!(of("npm/node_modules/@angular/cli/bin/ng.js"), None);
     assert_eq!(of_process(&[], Some(&dir.0.join("web/src"))), expected("web"));
 }
+
+/// HATA: kapali sunucudaki tek bir sekme Portlar'in listesini 45 sn bos
+/// birakiyordu. Adresler belgeler icin ayrilmis (RFC 5737), orada kimse yok.
+#[test]
+#[cfg(windows)]
+fn kapali_sunucudaki_klasor_listeyi_bekletmiyor() {
+    let dir = Dir::new(&[("package.json", &package(r#""dev": "vite""#))]);
+    let closed = |path: &str| Folder { path: path.into(), deep: true };
+    let start = std::time::Instant::now();
+    let found = dir.found(&[
+        closed(r"\\192.0.2.8\pay\Proje"),
+        closed("//192.0.2.9/pay"),
+        dir.folder("", false),
+    ]);
+    assert_eq!(found, [(String::new(), "npm run dev".to_string(), vec![2])]);
+    let api = PathBuf::from(r"\\192.0.2.8\pay\Proje\bin\Debug\Api.exe");
+    assert_eq!(of_process(&[api], None), None);
+    assert!(start.elapsed() < std::time::Duration::from_secs(15), "{:?} surdu", start.elapsed());
+}

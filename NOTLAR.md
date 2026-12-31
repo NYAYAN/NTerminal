@@ -191,6 +191,9 @@ sorunlardı:
   sunucu 32 ms'lik listeyi 42 saniye geciktiriyordu. [`agents.rs`](src-tauri/src/agents.rs)
   `share_open` paylaşımı ayrı bir iş parçacığında soruyor; 3 saniyede yanıt gelmezse
   klasörleri diske bakmadan yazılıyor, geç gelen yanıtı sonraki tarama görüyor.
+  Portlar'ın proje taraması (`projects::scan`) da aynı denetimden geçiyor, kapalı
+  sunucudaki klasörü atlıyor: üç kapalı sunuculu düzende liste 45 saniye boş kalıyordu,
+  3 saniyede geliyor.
 - **Boş çalışma alanı yazımı.** Açılış tamamlanmadan `persistNow` çağrılırsa
   diskteki dokuz sekmelik düzen boş bir dosyayla değişiyordu (bir kez oldu;
   Rust'ın `snapshot_if_shrinking` yedeği kurtardı). Artık açılış bitmeden ve
