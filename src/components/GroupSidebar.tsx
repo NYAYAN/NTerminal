@@ -24,7 +24,6 @@ import { AgentSessions } from "./AgentSessions";
 import { ContextMenu, useContextMenu, type MenuEntry } from "./ContextMenu";
 import { GroupColorPicker } from "./GroupColorPicker";
 import { groupMenu } from "./groupMenu";
-import { noticesLabel } from "./noticeMenu";
 import { tabMenu } from "./tabMenu";
 import {
   BellIcon,
@@ -55,7 +54,6 @@ export function GroupSidebar() {
   const themeId = useStore((s) => s.settings.appearance.theme);
   const sidebarWidth = useStore((s) => s.settings.appearance.sidebarWidth);
   const onlyFavorites = useStore((s) => s.settings.behavior.showOnlyFavoriteGroups);
-  const noticesOn = useStore((s) => s.settings.behavior.notifyClaudeDone);
   const kokpit = useStore((s) => s.settings.appearance.design === "kokpit");
   const portsOpen = useStore((s) => s.ui.page === "ports");
   const shared = usePorts((s) => !!s.lan?.open.length);
@@ -342,13 +340,6 @@ export function GroupSidebar() {
           >
             <JobsIcon size={14} />
             {jobsWaiting > 0 && <b className="jobs-badge">{jobsWaiting}</b>}
-          </button>
-          <button
-            className={noticesOn ? "icon-btn on" : "icon-btn"}
-            title={noticesLabel(noticesOn)}
-            onClick={() => void patchBehavior({ notifyClaudeDone: !noticesOn })}
-          >
-            <BellIcon off={!noticesOn} size={14} />
           </button>
           <button
             className={onlyFavorites ? "icon-btn on" : "icon-btn"}

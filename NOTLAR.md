@@ -2831,6 +2831,10 @@ olmasın". Zil (hepsi), grup ve sekme: üçü de açıksa bildirim çıkıyor (`
   Zil kapalıyken biten tur zil açılınca haber olmuyor (ölçüldü).
 - **Gruplanmamış kovanın satırı yok.** Kokpit dışında kovanın başlığı da menüsü de yok;
   kapalı kaldığı görünmez, açılamazdı. Sekmeleri tek tek kapatılıyor.
+- **Zilin yeri durum çubuğu, Favoriler'in sağı** (0.4.35). İSTEK: "bildirimleri kapat iconu
+  bence şu an ki yerinde fazla yer kaplıyor". Gruplar şeridinde kendi satırı vardı ve
+  açıkken sürekli vurguluydu. İki yer çizildi; başlık çubuğu değil bu seçildi. Portlar ve
+  İşler açıkken durum çubuğu örtülü olduğundan zil de görünmüyor, çizimde yazıyordu.
 
 ### 1.46 Portlar: ağdan erişim
 

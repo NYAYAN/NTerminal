@@ -9,7 +9,8 @@ import { groupLabel } from "../lib/labels";
 import { isMac } from "../lib/platform";
 import { sessions, useStore } from "../store/useStore";
 import { ContextMenu, type MenuEntry, useContextMenu } from "./ContextMenu";
-import { CopyIcon } from "./Icons";
+import { BellIcon, CopyIcon } from "./Icons";
+import { noticesLabel } from "./noticeMenu";
 
 /** `data-drop` numaralarının en büyüğü. */
 const MAX_DROP_LEVEL = 2;
@@ -72,6 +73,7 @@ export function StatusBar() {
   const setUi = useStore((s) => s.setUi);
   const keybindings = useStore((s) => s.settings.keybindings);
   const update = useStore((s) => s.update);
+  const noticesOn = useStore((s) => s.settings.behavior.notifyClaudeDone);
   // Oturum nesnesi React durumunda degil; bu sayac degisince yeniden ciziyoruz.
   useStore((s) => s.statusTick);
 
@@ -469,6 +471,20 @@ export function StatusBar() {
         >
           {"★ "}
           {t("app.favorites")}
+        </button>
+
+        {/* Bildirimlerin hepsi. İSTEK: "şu anki yerinde fazla yer kaplıyor" —
+            gruplar şeridinde kendi satırı vardı; yer iki çizimden seçildi. */}
+        <button
+          type="button"
+          className="status-btn status-bell"
+          title={noticesLabel(noticesOn)}
+          aria-label={noticesLabel(noticesOn)}
+          onClick={() =>
+            void useStore.getState().patchBehavior({ notifyClaudeDone: !noticesOn })
+          }
+        >
+          <BellIcon off={!noticesOn} size={14} />
         </button>
       </div>
 

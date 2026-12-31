@@ -1024,7 +1024,7 @@
 
 /* ----------------------------------------------------------- durum çubuğu
  *
- * Sağdaki düğmeler (⋯, Geçmiş, Favoriler; varsa güncelleme rozeti ve yolu
+ * Sağdaki düğmeler (⋯, Geçmiş, Favoriler, zil; varsa güncelleme rozeti ve yolu
  * kopyala) daha küçük: Kokpit'te Geçmiş ve Favoriler rayda da var, burada
  * ikincil kopya. İSTEK: "kokpitte geçmiş favoriler ve ... bunları biraz
  * ufaltmak iyi olabilir." ÖLÇÜLEN: düğmeler genel `button` kuralının 26px
@@ -1043,7 +1043,7 @@
   justify-content: center;
 }
 
-:root[data-layout="kokpit"] .statusbar .copy-cwd {
+:root[data-layout="kokpit"] .statusbar :is(.copy-cwd, .status-bell) {
   padding: 0 4px;
 }
 

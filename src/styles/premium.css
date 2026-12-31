@@ -626,7 +626,7 @@
   background: color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
-:root[data-design="premium"] .statusbar .copy-cwd {
+:root[data-design="premium"] .statusbar :is(.copy-cwd, .status-bell) {
   border-color: transparent;
   background: transparent;
 }

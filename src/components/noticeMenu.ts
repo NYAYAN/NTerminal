@@ -5,8 +5,8 @@ import type { Group, TabState } from "../types";
 import type { MenuEntry } from "./ContextMenu";
 
 /**
- * Bildirimleri aç/kapat: sekmenin ve grubun sağ tık menüsündeki satır, gruplar
- * şeridindeki zilin adı.
+ * Bildirimleri aç/kapat: sekmenin ve grubun sağ tık menüsündeki satır, durum
+ * çubuğundaki zilin adı.
  *
  * Üçü de açık olmalı: zil (hepsi), grup, sekme. Üstteki kapalıyken alttaki satır
  * sönük ve nedenini söylüyor; orada açmak bildirimi geri getirmezdi.

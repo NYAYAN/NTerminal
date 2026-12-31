@@ -80,7 +80,7 @@ kapanır.
   bildirim Bildirim Merkezi'nde kalır.
 - Claude izin ya da yanıt beklerken bildirim çıkmaz, yalnızca iş bitince.
 - SSH ve WSL içindeki Claude tanınmaz. Bir saniyeden kısa süren yanıt kaçabilir.
-- **Açıp kapatmak.** Soldaki zil hepsini birden kapatır (*Ayarlar › Oturum ›
+- **Açıp kapatmak.** Alt çubuktaki zil hepsini birden kapatır (*Ayarlar › Oturum ›
   Bildirimler*'deki ayarın aynısı). Tek bir sekme ya da grup için sağ tık →
   *Bildirimleri kapat*; adının yanında üstü çizili zil durur. Kapalı gruba sonradan
   açılan sekmeler de bildirmez. Zil kapalıyken ya da grup kapalıyken sekmenin satırı
@@ -1047,7 +1047,7 @@ için açılır.
   yazar ve sıra siz sürdürene kadar duraklatılmış bekler. Uygulama güncellemesinden sonra
   kendiliğinden sürer. İş çalışırken bilgisayar kendiliğinden uyumaz; kapağı kapatmak uyutur.
 - **Bildirim** bir iş sizi beklediğinde, takıldığında ve projenin bütün işleri bitince çıkar;
-  tıklayınca iş açılır. Tek tek biten işler için çıkmaz. Soldaki zil ya da projenin grubunda
+  tıklayınca iş açılır. Tek tek biten işler için çıkmaz. Alt çubuktaki zil ya da projenin grubunda
   bildirimler kapalıysa hiçbiri çıkmaz.
 
 İş, projesinin grubundaki ortam değişkenlerini görür; kabuk profilinde tanımlananlar ona

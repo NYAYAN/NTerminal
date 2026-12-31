@@ -2032,8 +2032,8 @@ export const MESSAGES = {
     "Notify me when a job needs me or gets stuck, and when a project is done",
   ],
   "settings.jobNotifyHint": [
-    "Soldaki zil ya da projenin grubunda bildirimler kapalıysa bunlar da çıkmaz.",
-    "Also off while notifications are off with the bell on the left or in the project's group.",
+    "Alt çubuktaki zil ya da projenin grubunda bildirimler kapalıysa bunlar da çıkmaz.",
+    "Also off while notifications are off with the bell in the bottom bar or in the project's group.",
   ],
   "settings.backup": ["Yedekleme", "Backup"],
   "settings.about": ["Hakkında", "About"],
@@ -2301,8 +2301,8 @@ export const MESSAGES = {
   "settings.notices": ["Bildirimler", "Notifications"],
   "settings.notifyClaudeDone": ["Bildirimleri göster", "Show notifications"],
   "settings.notifyClaudeDoneHint": [
-    "Bir sekmedeki Claude Code yanıtını bitirince işletim sistemi bildirimi çıkar; tıklayınca o sekme açılır. Zaten o sekmeye bakıyorsanız çıkmaz. Soldaki zil de aynı ayar; tek bir sekme ya da grup için sağ tıklayın. SSH ve WSL içindeki Claude bunu bildiremiyor.",
-    "Shows a system notification when Claude Code finishes its reply in a tab; clicking it opens that tab. Nothing appears for the tab you are already looking at. The bell on the left is the same setting; right-click a tab or group to change just that one. Claude running over SSH or in WSL cannot be detected.",
+    "Bir sekmedeki Claude Code yanıtını bitirince işletim sistemi bildirimi çıkar; tıklayınca o sekme açılır. Zaten o sekmeye bakıyorsanız çıkmaz. Alt çubuktaki zil de aynı ayar; tek bir sekme ya da grup için sağ tıklayın. SSH ve WSL içindeki Claude bunu bildiremiyor.",
+    "Shows a system notification when Claude Code finishes its reply in a tab; clicking it opens that tab. Nothing appears for the tab you are already looking at. The bell in the bottom bar is the same setting; right-click a tab or group to change just that one. Claude running over SSH or in WSL cannot be detected.",
   ],
   // Bildirimin kendisi; başlığın yerini işletim sistemi belirliyor ve kırpıyor,
   // o yüzden sekmenin adı başta.

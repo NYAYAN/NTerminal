@@ -7702,7 +7702,7 @@ button.pop-group {
   color: var(--text);
 }
 
-/* Yolu kopyala: metinsiz, yalnizca simge.
+/* Yolu kopyala ve zil: metinsiz, yalnizca simge.
  *
  * Dolgu daralttildi (`status-btn` metin icin 8px veriyor): simgenin iki
  * yaninda metin genisligi kadar bosluk, dugmeyi yolun yanindan koparip
@@ -7714,7 +7714,8 @@ button.pop-group {
  * Simge soluk duruyor, ustune gelince tam parlakliga cikiyor: bu bir EYLEM,
  * yanindaki yol ise BILGI. Ayni parlaklikta ikisi de esit agirlikli
  * gorunuyor ve cubugun ne soyledigi bulaniklasiyor. */
-.statusbar .copy-cwd {
+.statusbar .copy-cwd,
+.statusbar .status-bell {
   display: flex;
   align-items: center;
   padding: 1px 4px;
@@ -10293,13 +10294,12 @@ button.pop-group {
   text-overflow: ellipsis;
 }
 
-/* Altı düğme varsayılan genişliğe (240) sığmıyor, "Yeni grup" dışarıda
-   kalıyordu. Önce düğmeler daralıyor, sonra başlık kısalıyor; en dar çubukta
-   (170) da hepsi içeride. */
+/* Dar çubukta "Yeni grup" dışarıda kalıyordu. Önce düğmeler daralıyor, sonra
+   başlık kısalıyor; en dar çubukta (170) da beşi içeride. */
 .sidebar-head-actions {
   display: flex;
   flex-shrink: 1000;
-  min-width: 125px;
+  min-width: 104px;
   align-items: center;
   gap: 1px;
 }

@@ -16,7 +16,6 @@ import { AgentSessions } from "./AgentSessions";
 import { ContextMenu, useContextMenu, type MenuEntry } from "./ContextMenu";
 import { GroupColorPicker } from "./GroupColorPicker";
 import { groupMenu } from "./groupMenu";
-import { noticesLabel } from "./noticeMenu";
 import {
   ArrowIcon,
   BellIcon,
@@ -151,7 +150,6 @@ export function GroupRail() {
   const width = useStore((s) => s.settings.appearance.railWidth);
   const tree = useStore((s) => railTree(s.settings.appearance));
   const onlyFavorites = useStore((s) => s.settings.behavior.showOnlyFavoriteGroups);
-  const noticesOn = useStore((s) => s.settings.behavior.notifyClaudeDone);
   const keybindings = useStore((s) => s.settings.keybindings);
   const historyOpen = useStore((s) => s.ui.historyOpen);
   const panelMode = useStore((s) => s.ui.panelMode);
@@ -718,19 +716,6 @@ export function GroupRail() {
           onClick={() => togglePanel("git")}
         >
           <BranchIcon size={15} />
-        </button>
-        <button
-          type="button"
-          className={noticesOn ? "grail-tool on" : "grail-tool"}
-          aria-label={noticesLabel(noticesOn)}
-          {...tipProps(noticesLabel(noticesOn))}
-          onClick={(e) => {
-            void store().patchBehavior({ notifyClaudeDone: !noticesOn });
-            // İpucu metni açılırken alıyor; imleç üstündeyken eskisi kalırdı.
-            showTip(e.currentTarget, noticesLabel(!noticesOn));
-          }}
-        >
-          <BellIcon off={!noticesOn} size={15} />
         </button>
         <button
           type="button"

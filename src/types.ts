@@ -256,7 +256,7 @@ export interface Behavior {
    */
   checkUpdates: boolean;
   /**
-   * İşletim sistemi bildirimlerinin hepsi; gruplar şeridindeki zil. Adı tek
+   * İşletim sistemi bildirimlerinin hepsi; durum çubuğundaki zil. Adı tek
    * bildirimin "Claude bitirdi" olduğu sürümden, kayıtlı ayarda duruyor.
    */
   notifyClaudeDone: boolean;

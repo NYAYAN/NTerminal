@@ -7,6 +7,7 @@ import { useStore } from "../store/useStore";
 import type { Appearance, Group, TabState } from "../types";
 import { GroupRail } from "./GroupRail";
 import { GroupSidebar } from "./GroupSidebar";
+import { StatusBar } from "./StatusBar";
 import { TabBar } from "./TabBar";
 
 /**
@@ -141,6 +142,7 @@ describe("grupta", () => {
   });
 });
 
+// İSTEK: "şu anki yerinde fazla yer kaplıyor", "favorilerin sağı mantıklı".
 describe("zil", () => {
   it.each([
     ["ray", KOKPIT, <GroupRail />, ".grail-item"],
@@ -148,30 +150,33 @@ describe("zil", () => {
   ])("%s: hepsini kapatıp açıyor; tek tek kapatılanlar kapalı kalıyor", (_, appearance, view, selector) => {
     seed(appearance);
     state().updateTab("b", { muted: true });
-    const { container } = render(view);
-    const bell = (label: string) =>
-      container.querySelector<HTMLElement>(`button:is([aria-label="${label}"], [title="${label}"])`)!;
+    const { container, getByLabelText } = render(
+      <>
+        {view}
+        <StatusBar />
+      </>,
+    );
     const rows = () => [...container.querySelectorAll(selector)];
 
-    expect(bell("Bildirimleri kapat").classList.contains("on")).toBe(true);
-    fireEvent.click(bell("Bildirimleri kapat"));
+    fireEvent.click(getByLabelText("Bildirimleri kapat"));
     expect(state().settings.behavior.notifyClaudeDone).toBe(false);
-    expect(bell("Bildirimleri aç").classList.contains("on")).toBe(false);
     expect(rows().map((row) => dimmed(row, "Bildirimleri aç (hepsi kapalı)"))).toEqual(rows().map(() => true));
 
-    fireEvent.click(bell("Bildirimleri aç"));
+    fireEvent.click(getByLabelText("Bildirimleri aç"));
     expect(state().settings.behavior.notifyClaudeDone).toBe(true);
     expect(state().groups[0].tabs.map((item) => !!item.muted)).toEqual([false, true]);
   });
 
-  it("raydaki ipucu basınca yeni sözü söylüyor", () => {
+  it("durum çubuğunda Favoriler'in sağında; hâlini simgesi, işini ipucu söylüyor", () => {
     seed(KOKPIT);
-    const { getByLabelText } = render(<GroupRail />);
-    const tip = () => document.querySelector(".grail-tip")?.textContent;
-    const button = getByLabelText("Bildirimleri kapat");
-    fireEvent.mouseEnter(button);
-    expect(tip()).toBe("Bildirimleri kapat");
-    fireEvent.click(button);
-    expect(tip()).toBe("Bildirimleri aç");
+    const { container } = render(<StatusBar />);
+    const buttons = () => [...container.querySelectorAll<HTMLElement>(".statusbar button")];
+    const bell = () => buttons().at(-1)!;
+    const on = bell().innerHTML;
+    expect(buttons().at(-2)!.textContent).toBe("★ Favoriler");
+    expect(bell().title).toBe("Bildirimleri kapat");
+    fireEvent.click(bell());
+    expect(bell().title).toBe("Bildirimleri aç");
+    expect(bell().innerHTML).not.toBe(on);
   });
 });
