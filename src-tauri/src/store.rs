@@ -183,6 +183,16 @@ pub fn load_workspace(paths: &DataPaths, settings: &Settings) -> Workspace {
         ws.groups.push(default_group(settings));
     }
 
+    // Eski surumun `///sunucu/pay` diye kaydettigi ag klasorunu duzelt. Betik
+    // duzeltildi ama DISKTE ZATEN DURAN kaydi yalnizca burasi duzeltebilir:
+    // kalirsa sekme ev klasorunde aciliyor, kilitliyse klasorune hic donemiyor.
+    #[cfg(windows)]
+    for tab in ws.groups.iter_mut().flat_map(|g| &mut g.tabs) {
+        if let Some(rest) = tab.cwd.as_deref().and_then(|dir| dir.strip_prefix("///")) {
+            tab.cwd = Some(format!(r"\\{}", rest.replace('/', r"\")));
+        }
+    }
+
     /*
      * Ayni sekme kimliginin iki kez gecmesini onar.
      *

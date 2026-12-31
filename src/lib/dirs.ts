@@ -61,6 +61,11 @@ export function filterDirs(names: readonly string[], query: string): string[] {
   return names.filter((name) => name.toLowerCase().includes(q));
 }
 
+/** Windows ağ klasörü mü: `\\sunucu\pay`, Git Bash'te `//sunucu/pay`. */
+export function isNetworkPath(path: string): boolean {
+  return /^[\\/]{2}[^\\/]/.test(path);
+}
+
 /**
  * İki yol AYNI klasörü mü gösteriyor?
  *

@@ -148,9 +148,14 @@ export function CommandInput() {
    * yazılıyor ve olay ancak bir DEĞİŞİM olunca geliyor; kaçan ya da durum
    * bilinmeden önce gelen tek bir olay depoyu kalıcı olarak eski bırakıyordu.
    * Belirti: komut kutusu hiç açılmıyor, sekmeyi yeniden başlatmak düzeltiyor.
+   *
+   * Kabuk daha doğmadıysa (`pid` boş) sinyal YOK; ikisi de eski ya da varsayılan
+   * değer. Kapalı bir ağ sunucusu beklenirken bu 40 saniyeyi bulabiliyor ve
+   * sekme o süre boyunca "başlatılıyor" demeden bomboş duruyordu.
    */
   const stored = tabId ? allSignals[tabId] : undefined;
-  const signals = (tabId ? sessions.get(tabId)?.inputSignals() : undefined) ?? stored;
+  const session = tabId ? sessions.get(tabId) : undefined;
+  const signals = session?.pid === null ? undefined : (session?.inputSignals() ?? stored);
   const running = tabId ? !!allRunning[tabId] : false;
   /*
    * Kabuk öldü mü — DEPODAN, oturumun bildirdiği sinyallerden değil.

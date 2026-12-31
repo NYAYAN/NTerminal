@@ -235,6 +235,29 @@ describe("OSC 7 yolunun iki okuması", () => {
     expect(cwdCandidatesFromFileUri("")).toBe(null);
     expect(cwdCandidatesFromFileUri("  ")).toBe(null);
   });
+
+  it("Windows ağ klasörü (`\\\\sunucu\\pay`) olduğu gibi çıkıyor", () => {
+    // HATA: `///sunucu/pay` çıkıyordu. Windows onu klasör saymıyor; sekme
+    // yeniden açılınca ev klasörüne düşüyordu. Metin `633;P;Cwd`dekiyle BİREBİR
+    // aynı olmalı: farklıysa klasör her istemde iki yazım arasında gidip gelir.
+    const ag = "\\\\sunucu\\pay\\Mağaza %20";
+    for (const yuk of [
+      "file:////sunucu/pay/Mağaza %20", // nterminal.ps1
+      "file://///sunucu/pay/Mağaza %20", // fazladan bir bölüyle (RFC 8089, ek E.3.2)
+      "file:///\\\\sunucu\\pay\\Mağaza %20", // nterminal.cmd: ham `$P`
+    ]) {
+      expect(cwdCandidatesFromFileUri(yuk)?.raw, yuk).toBe(ag);
+    }
+    expect(cwdFromFileUri("file:////sunucu/C$/a%20b")).toBe("\\\\sunucu\\C$\\a b");
+  });
+
+  it("makine adı varken `//` ile başlayan yol DEĞİŞMİYOR", () => {
+    // Git Bash ağ klasörünü 633 ile de `//sunucu/pay` diye bildiriyor. macOS,
+    // Linux ve WSL'de ise `//usr/bin` kabuğun kendi yolu, ağ klasörü değil.
+    for (const yol of ["//sunucu/pay", "//usr/bin"]) {
+      expect(cwdCandidatesFromFileUri(`file://makine${yol}`)).toEqual({ raw: yol, decoded: yol });
+    }
+  });
 });
 
 describe("base64 çözme", () => {

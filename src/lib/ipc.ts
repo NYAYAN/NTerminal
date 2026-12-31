@@ -208,6 +208,8 @@ export const api = {
   /** Doğrudan çağrılmıyor: `lib/clipboard.ts` (`copyText`). */
   clipboardWriteText: (text: string) => invoke<void>("clipboard_write_text", { text }),
   listDirs: (path: string) => invoke<string[]>("list_dirs", { path }),
+  /** Klasör var mı; yanıt vermeyen ağ sunucusunda 40 saniyeyi bulabiliyor. */
+  dirExists: (path: string) => invoke<boolean>("dir_exists", { path }),
   listFiles: (path: string) => invoke<string[]>("list_files", { path }),
   /**
    * Dosyaların İÇİNDE arama. `id` aramanın kimliği: yenisi başlayınca eskisi

@@ -78,8 +78,12 @@ function Global:__NTermReportCwd() {
         if ($PWD.Provider.Name -ne 'FileSystem') { return }
         $path = $PWD.ProviderPath
         __NTermOsc ('633;P;Cwd=' + (__NTermEscape $path))
+        # Ag klasoru (`\\sunucu\pay`) ve macOS yolu (`/Users/ali`) zaten bolu ile
+        # basliyor. HATA: onlara da bir bolu ekleniyordu; Windows `///sunucu/pay`i
+        # klasor saymiyor, yeniden acilan sekme ev klasorune dusuyordu.
         $slashed = $path -replace '\\', '/'
-        __NTermOsc ('7;file:///' + $slashed)
+        if (-not $slashed.StartsWith('/')) { $slashed = '/' + $slashed }
+        __NTermOsc ('7;file://' + $slashed)
     } catch { }
 }
 

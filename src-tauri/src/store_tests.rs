@@ -342,6 +342,40 @@ fn bos_bolumler_varsayilanla_dolar() {
     assert!(settings.behavior.app_suggestions);
 }
 
+/// Eski surumun bozuk kaydettigi ag klasoru yuklemede duzeltilmeli.
+///
+/// 0.4.33'e kadar PowerShell sekmesi `\\sunucu\pay`i `///sunucu/pay` diye
+/// kaydediyordu. Windows onu klasor saymiyor: duzeltilmezse sekme
+/// guncellemeden sonra bir kez daha ev klasorunde acilip klasorunu unutur.
+#[test]
+#[cfg(windows)]
+fn bozuk_kayitli_ag_klasoru_yuklemede_duzeltiliyor() {
+    let paths = temp_paths("ag-klasoru");
+    let klasorler = [
+        ("///sunucu/pay/Alt Klasor", r"\\sunucu\pay\Alt Klasor"),
+        // Dogru kayitlara dokunulmuyor; ikincisi Git Bash'in yazimi.
+        (r"\\sunucu\pay", r"\\sunucu\pay"),
+        ("//sunucu/pay", "//sunucu/pay"),
+        (r"C:\proje", r"C:\proje"),
+        ("/home/ali", "/home/ali"),
+    ];
+    let tabs: Vec<_> = klasorler
+        .iter()
+        .enumerate()
+        .map(|(i, (eski, _))| serde_json::json!({ "id": format!("t{i}"), "cwd": eski }))
+        .collect();
+    let ws = serde_json::json!({ "groups": [{ "id": "g1", "name": "g", "tabs": tabs }] });
+    std::fs::write(paths.workspace_file(), ws.to_string()).unwrap();
+
+    let mut settings = Settings::default();
+    settings.behavior.restore_session = true;
+    let loaded = load_workspace(&paths, &settings);
+
+    let okunan: Vec<_> = loaded.groups[0].tabs.iter().filter_map(|t| t.cwd.as_deref()).collect();
+    assert_eq!(okunan, klasorler.map(|(_, yeni)| yeni));
+    let _ = std::fs::remove_dir_all(&paths.root);
+}
+
 /// Diskte duran YINELENEN sekme kimlikleri yuklemede onarilmali.
 ///
 /// Birlestirmeli ice alma bir surum boyunca ayni kimligi iki kez ekledi

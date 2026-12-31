@@ -9,6 +9,7 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 
 import { api, onPtyExit } from "../lib/ipc";
 import { t } from "../lib/i18n";
+import { isNetworkPath } from "../lib/dirs";
 import { hasVisibleContent, type BlockView } from "../lib/blocks";
 import { scanForServerUrls } from "../lib/serverScan";
 import { linkCellRanges, type CellLike } from "../lib/links";
@@ -839,6 +840,16 @@ export class TerminalSession {
     }
     this.unlisteners.push(unExit);
 
+    // Ağ klasörü önce arka planda soruluyor. `pty_spawn` da soruyor ama ana iş
+    // parçacığında: ölçüldü, yanıt vermeyen sunucuda pencere 42 sn dondu.
+    let cwd = this.cwd;
+    if (cwd && isNetworkPath(cwd)) {
+      const exists = await api.dirExists(cwd).catch(() => true);
+      if (this.disposed) return;
+      // Klasörsüz istek: Rust profilin klasörüne, o da yoksa ev klasörüne düşüyor.
+      if (!exists) cwd = null;
+    }
+
     // Anahtar spawn'dan ÖNCE: çıktı yanıttan önce gelebiliyor.
     this.markKey = newMarkKey();
     this.keyedMarkSeen = false;
@@ -847,7 +858,7 @@ export class TerminalSession {
         {
           id: this.tabId,
           profileId: this.profileId,
-          cwd: this.cwd,
+          cwd,
           env: {
             ...this.env,
             // Betikler her işaretin sonuna ekliyor (bkz. `admitMark`). Grup

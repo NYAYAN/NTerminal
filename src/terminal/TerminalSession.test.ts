@@ -107,6 +107,8 @@ const h = vi.hoisted(() => {
     /** `yavas-*` kimlikli spawn bu kapı açılana kadar dönmüyor. */
     kapi: Promise.resolve() as Promise<void>,
     kapiyiAc: (() => {}) as () => void,
+    /** `dirExists`in yanıtı: ağ klasörü duruyor mu. */
+    klasorVar: Promise.resolve(true) as Promise<boolean>,
   };
 });
 
@@ -160,6 +162,8 @@ vi.mock("../lib/ipc", () => {
     return { program: h.onPlan, readsKeys: true, echo: false };
   });
 
+  const dirExists = vi.fn((_path: string) => h.klasorVar);
+
   /** İşletim sisteminin varsayılan tarayıcısı (Rust `open_external`). */
   const openExternal = vi.fn(async (url: string) => {
     if (h.acmaHatasi) throw new Error("tarayici acilamadi");
@@ -171,7 +175,7 @@ vi.mock("../lib/ipc", () => {
     // `ptyWrite` ve `ptyKill`. Vekil, geri kalanını sessiz birer boş çağrıya
     // indiriyor — yüzey büyüdükçe testin bozulmaması için.
     api: new Proxy(
-      { ptySpawn, ptyWrite, ptyKill, ptyForeground, openExternal } as Record<string, unknown>,
+      { ptySpawn, ptyWrite, ptyKill, ptyForeground, dirExists, openExternal } as Record<string, unknown>,
       {
         get: (target, prop: string) =>
           target[prop] ?? vi.fn(async () => null),
@@ -242,6 +246,70 @@ describe("oturum başlangıcı", () => {
     expect(h.yayin.map((y) => y.id)).toEqual(["t3", "t4"]);
     void a.dispose(true);
     void b.dispose(true);
+  });
+});
+
+/**
+ * Ağ klasöründeki sekme, sunucu yanıt vermiyorken.
+ *
+ * ÖLÇÜLDÜ (gerçek uygulama): kapalı sunucudaki klasörü sormak 42 sn sürüyor.
+ * `pty_spawn` bunu ana iş parçacığında soruyordu ve pencere o süre boyunca
+ * donuyordu. Soru artık önce arka planda soruluyor.
+ */
+describe("ağ klasöründe açılış", () => {
+  const AG = "\\\\sunucu\\pay";
+
+  /** `cwd`de açılan sekme; `yanitla` sunucunun geç gelen cevabı. */
+  function acilan(tabId: string, cwd: string) {
+    h.reset();
+    vi.mocked(api.dirExists).mockClear();
+    vi.mocked(api.ptySpawn).mockClear();
+    let yanitla!: (exists: boolean) => void;
+    h.klasorVar = new Promise((resolve) => {
+      yanitla = resolve;
+    });
+    const s = session(tabId);
+    s.cwd = cwd;
+    const basladi = s.start(null);
+    /** Kabuğa verilen klasör; kabuk doğmadıysa boş dizi. */
+    const klasor = () => vi.mocked(api.ptySpawn).mock.calls.map(([spec]) => spec.cwd);
+    return { s, basladi, yanitla, klasor };
+  }
+
+  it("sunucu yanıt verince kabuk o klasörde açılıyor, önce değil", async () => {
+    const { s, basladi, yanitla, klasor } = acilan("ag1", AG);
+    await vi.waitFor(() => expect(api.dirExists).toHaveBeenCalledWith(AG));
+    expect(klasor(), "yanıt beklenmeden kabuk istendi: pencere donar").toEqual([]);
+    yanitla(true);
+    await basladi;
+    expect(klasor()).toEqual([AG]);
+    void s.dispose(true);
+  });
+
+  it("klasör yoksa kabuğa hiç verilmiyor", async () => {
+    // Verilseydi Rust aynı klasörü ana iş parçacığında bir daha sorardı.
+    const { s, basladi, yanitla, klasor } = acilan("ag2", AG);
+    yanitla(false);
+    await basladi;
+    expect(klasor()).toEqual([null]);
+    void s.dispose(true);
+  });
+
+  it("beklerken kapatılan sekme kabuk başlatmıyor", async () => {
+    const { s, basladi, yanitla, klasor } = acilan("ag3", AG);
+    await vi.waitFor(() => expect(api.dirExists).toHaveBeenCalled());
+    void s.dispose(true);
+    yanitla(true);
+    await basladi;
+    expect(klasor()).toEqual([]);
+  });
+
+  it("yerel klasör beklemiyor", async () => {
+    const { s, basladi, klasor } = acilan("ag4", "C:\\proje");
+    await basladi;
+    expect(api.dirExists).not.toHaveBeenCalled();
+    expect(klasor()).toEqual(["C:\\proje"]);
+    void s.dispose(true);
   });
 });
 
@@ -835,6 +903,19 @@ describe("dizin bildirimi", () => {
     h.emit("cw4", cwd7("/tmp/a%20b/c"));
     await flush(s);
     expect(s.cwd).toBe("/tmp/a b/c");
+    void s.dispose(true);
+  });
+
+  it("PowerShell ağ klasöründe: OSC 7 doğru klasörün üstüne yazmıyor", async () => {
+    // HATA: OSC 7'den `///sunucu/pay` diye olmayan bir klasör okunuyor, 633 ile
+    // gelen doğrunun üstüne yazılıyordu; sekme yeniden açılınca ev klasörüne
+    // düşüyordu. TEK bildirim de şart: iki işaret aynı metni vermezse klasör
+    // her istemde gidip gelir, kilitli sekme de "klasörü değişti" sanılır.
+    const { s, onCwd } = await kurulu("cw6");
+    h.emit("cw6", cwd633("\\\\\\\\sunucu\\\\pay\\\\a%20b") + `${ESC}]7;file:////sunucu/pay/a%20b${BEL}`);
+    await flush(s);
+    expect(s.cwd).toBe("\\\\sunucu\\pay\\a%20b");
+    expect(onCwd.mock.calls).toEqual([["\\\\sunucu\\pay\\a%20b"]]);
     void s.dispose(true);
   });
 });

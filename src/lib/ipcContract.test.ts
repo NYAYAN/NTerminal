@@ -93,6 +93,11 @@ const snake = (s: string) => s.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 describe("IPC sözleşmesi", () => {
   const cagrilar = calls(IPC);
   const kayitli = registered(RUST);
+  const komutlar = [...RUST.matchAll(/#\[tauri::command[^\]]*\]\s*(async\s+)?fn\s+([a-z_0-9]+)\s*\(/g)].map((m) => {
+    const bas = m.index!;
+    const son = RUST.indexOf("\n}\n", bas);
+    return { ad: m[2], async: !!m[1], govde: RUST.slice(bas, son) };
+  });
 
   it("kaynaklar okunabildi", () => {
     // Boş okuma aşağıdaki testleri anlamsızca geçirirdi.
@@ -139,21 +144,23 @@ describe("IPC sözleşmesi", () => {
    * ufak bir takılma oluyor." ÖLÇÜLDÜ (gerçek uygulama, 30 dosya): liste
    * tazelenirken `git_info` ana iş parçacığını 21-66 ms tutuyordu; `async` +
    * `spawn_blocking` ile 1-5 ms. Kural kaynaktan: `git::` çağıran her komut
-   * `async`. İstisna yalnızca süreç BAŞLATMAYAN `git_fingerprint` (iki dosya
-   * okuması, 5 sn'de bir yoklamada).
+   * `async`; süreç BAŞLATMAYAN `git_fingerprint` de. O yalnızca iki dosya okuyor
+   * ama yanıt vermeyen bir ağ sunucusunda 40 saniyeyi bulabiliyor.
    */
   it("git süreci başlatan komutlar ana iş parçacığında koşmuyor (async)", () => {
-    const SUREC_YOK = new Set(["git_fingerprint"]);
-    const komutlar = [...RUST.matchAll(/#\[tauri::command[^\]]*\]\s*(async\s+)?fn\s+([a-z_0-9]+)\s*\(/g)].map((m) => {
-      const bas = m.index!;
-      const son = RUST.indexOf("\n}\n", bas);
-      return { ad: m[2], async: !!m[1], govde: RUST.slice(bas, son) };
-    });
     const gitli = komutlar.filter((k) => /\bgit::/.test(k.govde));
     // Boş tarama testi anlamsızca geçirirdi.
     expect(gitli.map((k) => k.ad)).toEqual(expect.arrayContaining(["git_info", "git_stage", "git_diff"]));
-    const esZamanli = gitli.filter((k) => !k.async && !SUREC_YOK.has(k.ad)).map((k) => k.ad);
+    const esZamanli = gitli.filter((k) => !k.async).map((k) => k.ad);
     expect(esZamanli, `ana iş parçacığında git süreci başlatan komut:\n${esZamanli.join("\n")}`).toEqual([]);
+  });
+
+  it("klasöre bakan komutlar ana iş parçacığında koşmuyor (async)", () => {
+    // ÖLÇÜLDÜ: yanıt vermeyen ağ sunucusunda tek bir `is_dir()` 42 sn sürdü ve
+    // pencere o süre boyunca dondu.
+    const bakan = komutlar.filter((k) => /\.is_dir\(\)/.test(k.govde));
+    expect(bakan.map((k) => k.ad)).toEqual(expect.arrayContaining(["dir_exists", "list_dirs"]));
+    expect(bakan.filter((k) => !k.async).map((k) => k.ad)).toEqual([]);
   });
 
   describe("tarayıcı gerçekten çalışıyor", () => {

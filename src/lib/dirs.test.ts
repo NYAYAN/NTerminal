@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { ancestorDirs, filterDirs, joinDir, parentDir, relativePath, sameDir, separatorOf } from "./dirs";
+import {
+  ancestorDirs,
+  filterDirs,
+  isNetworkPath,
+  joinDir,
+  parentDir,
+  relativePath,
+  sameDir,
+  separatorOf,
+} from "./dirs";
 
 describe("yol ayırıcısı", () => {
   it("ters eğik çizgi varsa Windows", () => {
@@ -66,6 +75,15 @@ describe("süzme", () => {
 
   it("eşleşme yoksa boş", () => {
     expect(filterDirs(liste, "zzz")).toEqual([]);
+  });
+});
+
+describe("ağ klasörü", () => {
+  it("iki yazımı da tanınıyor, yerel yollar değil", () => {
+    for (const yol of ["\\\\sunucu\\pay", "//sunucu/pay"]) expect(isNetworkPath(yol), yol).toBe(true);
+    for (const yol of ["C:\\proje", "C:/proje", "/home/ali", "/", "\\proje", ""]) {
+      expect(isNetworkPath(yol), yol).toBe(false);
+    }
   });
 });
 

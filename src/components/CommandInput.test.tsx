@@ -461,6 +461,17 @@ describe("komut satırı kutusu", () => {
     expect(setAppInput).not.toHaveBeenCalledWith(true);
   });
 
+  it("kabuk daha doğmadıysa da şerit var, eski sinyaller geçmiyor", () => {
+    // Ağ klasörü beklenirken kabuk yok (`pid` boş): oturumun varsayılanı
+    // "entegrasyon yok" şeridi gizliyor, sekme 42 sn bomboş duruyordu. Depoda
+    // önceki kabuktan kalan "istemde" de olmayan bir kabuğa kutu açardı.
+    inputSignals.mockReturnValue({ atPrompt: false, altScreen: false, integration: false });
+    Object.assign(sessions.get(TAB)!, { pid: null });
+    const { container } = render(<CommandInput />);
+    expect(container.querySelector(".command-running.starting")).not.toBe(null);
+    expect(field(container)).toBe(null);
+  });
+
   it("ilk istemden sonra şerit bir daha çıkmıyor: komutlar arasında sessiz", () => {
     // A → B arası (istem çizilirken) sinyal kısa süre düşüyor; orada
     // "başlatılıyor" yazmak yanlış olurdu.

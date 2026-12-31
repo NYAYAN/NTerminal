@@ -164,6 +164,29 @@ sorunlardı:
   ([`transfer.rs`](src-tauri/src/transfer.rs) `ensure_unique_tab_ids`) hem
   diskte duran bozuk dosya açılışta onarılıyor
   ([`store.rs`](src-tauri/src/store.rs) `load_workspace`).
+- **Ağ klasöründeki PowerShell sekmesi ev klasöründe açılıyordu.** Betik klasörü
+  iki işaretle bildiriyor. `633;P;Cwd` doğruydu, OSC 7'de ise yolun başına fazladan
+  bir bölü konuyordu: arayüz ondan `///sunucu/pay` okuyup doğrunun üstüne yazıyor,
+  Windows da bu yolu klasör saymıyordu. Kilitli sekmede klasör her istemde
+  "değişti" sanılıyor ve kabuk durmadan geri çağrılıyordu (ölçüldü: tek komuttan
+  sonra 5 saniyede 98 istem). [`nterminal.ps1`](src-tauri/shell-integration/nterminal.ps1)
+  artık `file:////sunucu/pay` yazıyor, [`lib/osc.ts`](src/lib/osc.ts) onu
+  `\\sunucu\pay` diye okuyor, eski kayıtları `load_workspace` düzeltiyor. Standart
+  yazım (`file://sunucu/pay`) seçilmedi: macOS, WSL ve Git Bash aynı yere makinenin
+  kendi adını koyuyor, ikisi ayırt edilemiyor. macOS'taki PowerShell 7'de de
+  `//Users/ali` çıkıyordu, aynı değişiklik onu da kapatıyor (betik burada o yolla
+  çağrılarak görüldü, Mac'te denenmedi).
+- **Kapalı ağ sunucusu pencereyi donduruyordu.** Windows yanıt vermeyen sunucudaki bir
+  klasörü 42 saniye arıyor; `pty_spawn` bunu ana iş parçacığında soruyor. PowerShell'de
+  yukarıdaki hata bunu gizliyordu (yanlış yola "yok" yanıtı hemen geliyor), Git Bash'te
+  zaten vardı. Oturum ağ klasörünü kabuktan önce arka planda soruyor (`dir_exists`),
+  sekme o sırada "Kabuk başlatılıyor…" diyor. Klasöre bakan komutlar (`list_dirs`,
+  `reveal_in_explorer`, beş saniyede bir koşan `git_fingerprint`) da `async` oldu.
+  Ölçüldü: ana iş parçacığının en uzun yanıtı 42 saniyeden 0,15 saniyeye indi.
+  `pty_spawn` eş zamanlı kaldı: arka plana alınsa kabuk doğarken gelen boyut değişikliği
+  ve kapatma boşa düşerdi. Kapsam dışı: bağlı ağ sürücüsü (`Z:`) ve profilin kendi
+  klasörü hâlâ orada soruluyor. Sunucu kapalıyken açılan sekme ev klasörüne düşüyor ve
+  kayda da o geçiyor, kilitli sekmede bile; eski davranış, değişmedi.
 - **Boş çalışma alanı yazımı.** Açılış tamamlanmadan `persistNow` çağrılırsa
   diskteki dokuz sekmelik düzen boş bir dosyayla değişiyordu (bir kez oldu;
   Rust'ın `snapshot_if_shrinking` yedeği kurtardı). Artık açılış bitmeden ve

@@ -361,6 +361,40 @@ fn powershell_entegrasyonu_istem_komut_ve_cikis_kodu_bildirir() {
     );
 }
 
+/// Ag klasorunde iki dizin isareti de kabugun gercekten durdugu klasoru veriyor.
+///
+/// HATA: OSC 7'de yolun basina fazladan bir bolu konuyordu. Arayuz ondan
+/// `///sunucu/pay` okuyup 633 ile gelen dogrunun ustune yaziyordu; Windows o
+/// yolu klasor saymadigi icin yeniden acilan sekme ev klasorune dusuyordu.
+/// Beklenen OSC 7 bicimini arayuzde `cwdFromFileUri` (src/lib/osc.ts) okuyor.
+#[test]
+fn powershell_ag_klasorunu_dogru_bildiriyor() {
+    let Some(powershell) = find_powershell() else {
+        eprintln!("powershell.exe yok, test atlandi");
+        return;
+    };
+    // Bu makinenin yonetim paylasimi: ayri bir sunucu gerekmiyor ama yetkisi
+    // olmayan hesapta okunamiyor.
+    let ag = r"\\localhost\C$\Windows";
+    if !std::path::Path::new(ag).is_dir() {
+        eprintln!("{ag} okunamiyor, test atlandi");
+        return;
+    }
+    let mut cmd = powershell_entegre(&powershell, &script_path("nterminal.ps1"));
+    cmd.cwd(ag);
+    let mut pty = PtyHarness::spawn(cmd);
+    assert!(
+        pty.wait_for("]133;B", Duration::from_secs(40)),
+        "istem gelmedi. Son cikti:\n{}",
+        pty.tail()
+    );
+
+    let yukler = isaret_yukleri(&pty.buffer);
+    let son = |on: &str| yukler.iter().rev().find_map(|y| y.strip_prefix(on)).unwrap_or_default();
+    assert_eq!(son("633;P;Cwd=").replace(r"\\", r"\"), ag, "{yukler:?}");
+    assert_eq!(son("7;"), "file:////localhost/C$/Windows", "{yukler:?}");
+}
+
 #[test]
 fn powershell_entegrasyonu_noktali_virgulu_kacirir() {
     let Some(powershell) = find_powershell() else {

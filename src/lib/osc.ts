@@ -104,7 +104,8 @@ function decodeValidPercent(text: string): string {
  * OSC 7 yükünü dosya yoluna çevirir.
  *
  * Gelen biçimler: `file:///C:/Users/x`, `file://makine/C:/Users/x` (Windows),
- * `file:///home/ali` (WSL, Linux), `file://mac/Users/ali` (macOS).
+ * `file:////sunucu/pay` (Windows ağ klasörü), `file:///home/ali` (WSL, Linux),
+ * `file://mac/Users/ali` (macOS).
  *
  * Sürücü harfi varsa ters eğik çizgiye çeviriyoruz — Windows yolu böyle
  * görünmeli. Yoksa yol OLDUĞU GİBİ kalıyor: POSIX yolunda ayırıcıyı
@@ -136,7 +137,16 @@ export function cwdCandidatesFromFileUri(
       ? withoutScheme
       : withoutScheme.slice(slash);
 
+  // Makine adı YOKKEN birden çok bölüyle başlayan yol Windows ağ klasörü.
+  // Makine adı varken değil: `//usr/bin` macOS ve Linux'ta sıradan bir yol, Git
+  // Bash da ağ klasörünü 633 ile zaten `//sunucu/pay` diye bildiriyor. Standart
+  // `file://sunucu/pay` tanınmıyor: orada `sunucu`, macOS'un makine adından
+  // ayırt edilemiyor.
+  const network = /^\/[\\/]+[^\\/]/.test(withoutScheme);
+
   const finish = (p: string) => {
+    // `//sunucu/pay` -> `\\sunucu\pay`, 633'ün verdiği metin.
+    if (network) return p.replace(/\//g, "\\").replace(/^\\+/, "\\\\");
     // `/C:/Users/x` -> `C:/Users/x`
     const path = p.replace(/^\/([A-Za-z]:)/, "$1");
     return /^[A-Za-z]:/.test(path) ? path.replace(/\//g, "\\") : path;

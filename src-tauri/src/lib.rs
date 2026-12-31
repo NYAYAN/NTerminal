@@ -1277,9 +1277,12 @@ fn search_text_cancel(id: u64) -> CmdResult<()> {
 ///
 /// Yoklama icin: her yoklamada `git status` kosturmak buyuk bir depoda saniye
 /// mertebesinde bir surec demek. Imza iki dosya okumasi.
+///
+/// `async` + `spawn_blocking`: yanit vermeyen bir ag sunucusunda o iki okuma
+/// 40 saniyeyi bulabiliyor ve yoklama pencereyi dondururdu.
 #[tauri::command]
-fn git_fingerprint(path: String) -> CmdResult<Option<String>> {
-    Ok(git::fingerprint(&path))
+async fn git_fingerprint(path: String) -> CmdResult<Option<String>> {
+    tauri::async_runtime::spawn_blocking(move || git::fingerprint(&path)).await.map_err(fail)
 }
 
 /// Tek bir dosyanin farki; okunamazsa `None`. `async`: bir `git` sureci
@@ -1661,46 +1664,69 @@ fn node_env() -> CmdResult<Option<nodever::NodeEnv>> {
 ///
 /// Okunamayan girisler sessizce atlaniyor: izin verilmeyen tek bir alt klasor
 /// yuzunden butun listeyi kaybetmek kotu takas.
+///
+/// `async` + `spawn_blocking`: gerekcesi `list_entries` basinda.
 #[tauri::command]
-fn list_dirs(path: String) -> CmdResult<Vec<String>> {
-    let p = std::path::Path::new(&path);
-    if !p.is_dir() {
-        return Err(format!("klasor degil: {path}"));
-    }
+async fn list_dirs(path: String) -> CmdResult<Vec<String>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = std::path::Path::new(&path);
+        if !p.is_dir() {
+            return Err(format!("klasor degil: {path}"));
+        }
 
-    let mut out: Vec<String> = Vec::new();
-    for entry in std::fs::read_dir(p).map_err(fail)? {
-        let Ok(entry) = entry else { continue };
-        // `file_type()` sembolik baglantiyi IZLEMIYOR; klasore isaret eden bir
-        // baglanti da secilebilmeli, o yuzden `is_dir()` ile dogruluyoruz.
-        if !entry.path().is_dir() {
-            continue;
+        let mut out: Vec<String> = Vec::new();
+        for entry in std::fs::read_dir(p).map_err(fail)? {
+            let Ok(entry) = entry else { continue };
+            // `file_type()` sembolik baglantiyi IZLEMIYOR; klasore isaret eden bir
+            // baglanti da secilebilmeli, o yuzden `is_dir()` ile dogruluyoruz.
+            if !entry.path().is_dir() {
+                continue;
+            }
+            if let Some(name) = entry.file_name().to_str() {
+                out.push(name.to_string());
+            }
         }
-        if let Some(name) = entry.file_name().to_str() {
-            out.push(name.to_string());
-        }
-    }
-    // Buyuk/kucuk harf gozetmeden: `Docs` ile `bin` yan yana dururken ASCII
-    // siralamasi butun buyuk harfleri one atiyor ve liste karisik gorunuyor.
-    out.sort_by_key(|a| a.to_lowercase());
-    Ok(out)
+        // Buyuk/kucuk harf gozetmeden: `Docs` ile `bin` yan yana dururken ASCII
+        // siralamasi butun buyuk harfleri one atiyor ve liste karisik gorunuyor.
+        out.sort_by_key(|a| a.to_lowercase());
+        Ok(out)
+    })
+    .await
+    .map_err(fail)?
+}
+
+/// Klasor var mi? Ag klasorundeki sekme kabugunu baslatmadan once bunu soruyor.
+///
+/// `async` + `spawn_blocking`: yanit vermeyen sunucuda 42 sn surdugu olculdu.
+/// `pty_spawn` ayni soruyu ana is parcaciginda soruyor ve pencere donuyordu.
+#[tauri::command]
+async fn dir_exists(path: String) -> CmdResult<bool> {
+    tauri::async_runtime::spawn_blocking(move || std::path::Path::new(&path).is_dir())
+        .await
+        .map_err(fail)
 }
 
 /// Verilen klasoru sistemin dosya yoneticisinde acar (Gezgin / Finder).
+///
+/// `async` + `spawn_blocking`: gerekcesi `list_entries` basinda.
 #[tauri::command]
-fn reveal_in_explorer(path: String) -> CmdResult<()> {
-    let p = std::path::Path::new(&path);
-    if !p.exists() {
-        return Err(format!("yol bulunamadi: {path}"));
-    }
-    // Dizin olmasi sart: `open` / `explorer` bir DOSYAYA verildiginde onu
-    // varsayilan uygulamayla CALISTIRIR. Cagiran yerlerin hepsi dizin veriyor
-    // ama denetim burada, cagiranin disiplinine guvenmiyoruz.
-    if !p.is_dir() {
-        return Err(format!("klasor degil: {path}"));
-    }
-    platform::reveal_path(p).map_err(fail)?;
-    Ok(())
+async fn reveal_in_explorer(path: String) -> CmdResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = std::path::Path::new(&path);
+        if !p.exists() {
+            return Err(format!("yol bulunamadi: {path}"));
+        }
+        // Dizin olmasi sart: `open` / `explorer` bir DOSYAYA verildiginde onu
+        // varsayilan uygulamayla CALISTIRIR. Cagiran yerlerin hepsi dizin veriyor
+        // ama denetim burada, cagiranin disiplinine guvenmiyoruz.
+        if !p.is_dir() {
+            return Err(format!("klasor degil: {path}"));
+        }
+        platform::reveal_path(p).map_err(fail)?;
+        Ok(())
+    })
+    .await
+    .map_err(fail)?
 }
 
 // ----------------------------------------------------------------- kurulum
@@ -1865,6 +1891,7 @@ pub fn run() {
             clipboard_read_text,
             clipboard_write_text,
             list_dirs,
+            dir_exists,
             list_files,
             search_text,
             search_text_cancel,
