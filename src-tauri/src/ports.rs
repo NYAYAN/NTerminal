@@ -165,6 +165,9 @@ pub fn kill(pid: u32, port: u16) -> Result<Killed, String> {
     }
     for force in [false, true] {
         match platform::terminate(pid, force) {
+            // Kapanmakta olan surec ikinci istegi "erisim engellendi" diye geri
+            // ceviriyor; kapanip kapanmadigini port soyluyor.
+            Err(_) if force => {}
             // Dosyasi da okunamayan surec korunuyor ya da baska bir hesabin:
             // ne oldugu bilinmeden yonetici olarak oldurulmuyor.
             Err(e) if cfg!(windows) && denied(&e) && !about.files.is_empty() => {
@@ -567,40 +570,74 @@ mod tests {
         assert!(!list(&[]).iter().any(|p| p.port == port));
     }
 
-    /// Port dinleyen ayri bir surec: bu test ikilisinin kendisi.
-    #[test]
-    fn portu_dinleyen_surec_kapatiliyor() {
-        let file = std::env::temp_dir().join(format!("nterminal-port-{}", std::process::id()));
+    /// Port dinleyen ayri bir surec: bu test ikilisinin kendisi, `helper` testi.
+    fn start(helper: &str) -> (std::process::Child, u16) {
+        let file = std::env::temp_dir().join(format!("nterminal-{helper}-{}", std::process::id()));
         let _ = std::fs::remove_file(&file);
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "ports::tests::dinleyen_yardimci", "--ignored"])
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("ports::tests::{helper}"), "--ignored"])
             .env("NTERMINAL_TEST_PORT_FILE", &file)
             .stdout(std::process::Stdio::null())
             .spawn()
             .unwrap();
         let end = Instant::now() + Duration::from_secs(20);
-        let port: u16 = loop {
+        let port = loop {
             if let Ok(Ok(port)) = std::fs::read_to_string(&file).map(|text| text.parse()) {
                 break port;
             }
             assert!(Instant::now() < end, "yardimci acilmadi");
             std::thread::sleep(Duration::from_millis(50));
         };
+        let _ = std::fs::remove_file(&file);
+        (child, port)
+    }
+
+    fn tell_port(open: &TcpListener) {
+        let Some(file) = std::env::var_os("NTERMINAL_TEST_PORT_FILE") else { return };
+        std::fs::write(file, open.local_addr().unwrap().port().to_string()).unwrap();
+        std::thread::sleep(Duration::from_secs(30));
+    }
+
+    #[test]
+    fn portu_dinleyen_surec_kapatiliyor() {
+        let (mut child, port) = start("dinleyen_yardimci");
         // Baska bir port soylenince dokunulmuyor.
         assert!(kill(child.id(), 1).is_err());
         assert!(child.try_wait().unwrap().is_none());
         assert_eq!(kill(child.id(), port), Ok(Killed::Closed));
         assert!(!child.wait().unwrap().success());
-        let _ = std::fs::remove_file(&file);
+    }
+
+    /// Goruldu: ilk istekten uc saniye sonra hala acik gorunen port icin yonetici
+    /// izni isteniyordu.
+    #[cfg(windows)]
+    #[test]
+    fn gec_kapanan_port_yonetici_izni_istetmiyor() {
+        let (mut child, port) = start("soketi_devreden_yardimci");
+        assert_eq!(kill(child.id(), port), Ok(Killed::Closed));
+        assert!(!child.wait().unwrap().success());
     }
 
     #[test]
     #[ignore = "portu_dinleyen_surec_kapatiliyor testinin sureci"]
     fn dinleyen_yardimci() {
-        let Some(file) = std::env::var_os("NTERMINAL_TEST_PORT_FILE") else { return };
+        tell_port(&TcpListener::bind("127.0.0.1:0").unwrap());
+    }
+
+    /// Soketi alt surecine de geciyor: kendisi kapaninca port dort saniye daha
+    /// onun adina acik gorunuyor.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "gec_kapanan_port_yonetici_izni_istetmiyor testinin sureci"]
+    fn soketi_devreden_yardimci() {
+        use std::os::windows::io::AsRawSocket;
+        use windows::Win32::Foundation::{SetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT};
         let open = TcpListener::bind("127.0.0.1:0").unwrap();
-        std::fs::write(file, open.local_addr().unwrap().port().to_string()).unwrap();
-        std::thread::sleep(Duration::from_secs(30));
+        let socket = HANDLE(open.as_raw_socket() as *mut _);
+        // SAFETY: soket acik; yalnizca bir bayragi degisiyor.
+        unsafe { SetHandleInformation(socket, HANDLE_FLAG_INHERIT.0, HANDLE_FLAG_INHERIT) }.unwrap();
+        std::process::Command::new("ping").args(["-n", "5", "127.0.0.1"]).spawn().unwrap();
+        tell_port(&open);
     }
 
     #[test]
