@@ -535,15 +535,31 @@ ayrıştırma), `store/updateCheck.test.ts`, `components/updateBadge.test.tsx`.
 açıyor; eskiden yalnızca elle itilen `v*` etiketiyle başlıyordu ve etiket
 unutuluyordu: 0.2.1 numarası 2 Eylül'de yazıldı, bir ay etiketsiz kaldı, yani
 kurulu 0.2.0'lar hiçbir şey duymadı. Şimdi main'e itmede (ya da elle "Run
-workflow") `package.json` sürümünün `v<sürüm>` etiketi yoksa, testler ve iki
+workflow") `package.json` sürümünün `v<sürüm>` Release'i yoksa, testler ve iki
 platformun paketleri geçtikten sonra iş etiketi o commit'te oluşturup paketleri
-bağlıyor; etiket varsa hiçbir şey yayınlamıyor. **Yeni yayın = sürümü üç
+bağlıyor; Release varsa hiçbir şey yayınlamıyor. **Yeni yayın = sürümü üç
 dosyada (Cargo.toml, package.json, tauri.conf.json) yükseltip main'e itmek.**
 Üçünün aynı kalmasını `releaseVersion.test.ts` bağlıyor (ayrışırsa paket kendini
 hep eski sanıp her açılışta "yeni sürüm var" derdi). Elle itilen etiket hâlâ
 çalışıyor ama sürümle eşleşmezse iş duruyor. main'deki koşular artık
-birbirini iptal etmiyor: yarıda kesilen bir `gh release create` paketsiz bir
-Release bırakır ve sonraki koşu etiketi görüp onu düzeltmezdi.
+birbirini iptal etmiyor: yarıda kesilen bir `gh release create` ortada yarım
+bir yayın bırakır.
+
+**Yarım kalan yayın sessiz geçilmiyor (1 Ocak).** Karar önce ETİKETE bakıyordu.
+31 Aralık'ta 0.4.34'ün paketleri yüklendi, GitHub etiketi oluşturdu, ardından
+yayınlama isteğine HTTP 500 verdi; `gh` taslağı silip çıktı. Ortada etiket
+kaldı, Release yoktu: işi yeniden koşmak da sonraki koşular da "zaten
+yayınlandı" deyip yeşil bitti, 0.4.34 hiç çıkmadı ve numarası atlandı. Şimdi
+karar `scripts/release-plan.mjs`te ve Release'e bakıyor: Release yoksa ve etiket
+aynı commit'teyse iş yayınlıyor (yeniden koşmak yetiyor); etiket başka
+commit'teyse akışı o etikette başlatıyor, çünkü eldeki paketler o commit'in
+değil. Daha yeni bir sürüm yayındaysa eskisini tamamlamıyor: GitHub onu "son
+yayın" yapar, kurulu uygulamalar yeni sürümü görmez olurdu. GitHub'a ulaşamamak
+"Release yok" sayılmıyor, iş düşüyor. Yayınlama adımı da geçici hatada üç kez
+deniyor. Notların başlangıcı ayrıca son YAYINA bağlandı: `--generate-notes`
+kendi başına bir önceki etiketten başlıyor ve 0.4.35'in notu 0.4.34'teki
+değişiklikleri atlamıştı. Testler (`releasePlan.test.ts`) betiği sahte bir
+GitHub'a karşı, yayınlama adımını iş akışındaki metniyle koşuyor.
 
 **Yayın işi hiç başarıyla çalışmadı (6 Ekim'de bulundu).** Depo herkese açık
 olunca Actions sonucu kimliksiz API'den okunabildi: yayın işinin main'de

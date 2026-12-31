@@ -25,19 +25,20 @@ on:
     # eşleşmesi şartıyla.
     tags: ["v*"]
   # Elle tetiklemek ("Run workflow", main seçili) de yayın yolundan geçiyor:
-  # yeni bir commit gerektirmeden, sürümün etiketi yoksa yayınlanıyor.
+  # yeni bir commit gerektirmeden, sürümün Release'i yoksa yayınlanıyor.
+  # Yarım kalmış bir yayını tamamlayan koşu da bununla, etiketin kendisinde
+  # başlatılıyor (scripts/release-plan.mjs).
   workflow_dispatch:
 
 # Aynı dala yeni bir itme gelirse eski koşu iptal edilir: macOS runner'ı pahalı
 # ve geçilmiş bir commit'in sonucunun değeri yok.
 #
-# main HARİÇ: main'deki koşu sonunda yayın yapabiliyor ve `gh release create`
-# yarıda kesilirse etiket var ama paketleri eksik bir Release kalır — sonraki
-# koşu etiketi görüp yayını atlar, bozuk Release öyle kalırdı. main'de koşular
-# sıraya giriyor; yeni koşu, öncekinin oluşturduğu etiketi görüp yayını atlıyor.
+# main ve etiketler HARİÇ: oradaki koşu sonunda yayın yapabiliyor ve
+# `gh release create` yarıda kesilirse ortada yarım bir yayın kalır. Koşular
+# sıraya giriyor; yeni koşu, öncekinin çıkardığı Release'i görüp yayını atlıyor.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
   contents: read
@@ -247,10 +248,14 @@ jobs:
   # Eskiden yayın yalnızca elle itilen `v*` etiketiyle başlıyordu ve etiketi
   # itmek unutuluyordu: 0.2.1 sürüm numarası 2 Eylül'de yazıldı, bir ay
   # boyunca etiketi hiç oluşmadı ve Release çıkmadı. Şimdi kural tek: main'deki
-  # sürümün (`package.json`) etiketi yoksa, testler ve iki platformun paketleri
-  # geçtikten SONRA bu iş etiketi o commit'te oluşturup paketleri ona bağlıyor.
-  # Yeni bir yayın = sürüm numarasını yükseltip main'e itmek. Etiket zaten
-  # varsa (sürüm yükseltilmedi) iş hiçbir şey yayınlamıyor.
+  # sürümün (`package.json`) Release'i yoksa, testler ve iki platformun
+  # paketleri geçtikten SONRA bu iş etiketi o commit'te oluşturup paketleri ona
+  # bağlıyor. Yeni bir yayın = sürüm numarasını yükseltip main'e itmek. Release
+  # zaten varsa (sürüm yükseltilmedi) iş hiçbir şey yayınlamıyor.
+  #
+  # Karar `scripts/release-plan.mjs`te ve ETİKETE değil Release'e bakıyor:
+  # 0.4.34'te GitHub etiketi oluşturduktan sonra hata verdi, Release çıkmadı ve
+  # etikete bakan iş sonraki koşularda "zaten var" deyip yeşil bitti.
   #
   # Sürüm üç dosyada (Cargo.toml, package.json, tauri.conf.json) ve aynı olmak
   # zorunda: uygulama kendi sürümünü Cargo'dan okuyup Release etiketiyle
@@ -259,7 +264,8 @@ jobs:
   #
   # Etiketi `gh release create --target` oluşturuyor (API üzerinden, `git push`
   # yok). İş akışının kendi jetonuyla oluşan etiket YENİ bir koşu tetiklemiyor
-  # (GitHub kuralı), yani aynı sürüm iki kez yayınlanmıyor.
+  # (GitHub kuralı; tek istisna elle başlatma, yarım kalmış yayın onunla
+  # tamamlanıyor), yani aynı sürüm iki kez yayınlanmıyor.
   #
   # Elle itilen `v*` etiketi de çalışıyor; ama etiket sürümle eşleşmiyorsa iş
   # DURUYOR: `v0.3.0` etiketine 0.2.1 paketleri bağlamak uygulamanın sürüm
@@ -271,30 +277,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Varsayılan `contents: read`; etiket ve Release oluşturmak yazma izni istiyor.
+    # `actions`: yarım kalmış yayının koşusunu etiketinde başlatmak için.
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Sürüm ve etiket
         id: surum
-        run: |
-          surum=$(node -p "require('./package.json').version")
-          etiket="v$surum"
-          echo "etiket=$etiket" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            if [[ "$GITHUB_REF_NAME" != "$etiket" ]]; then
-              echo "::error::Etiket $GITHUB_REF_NAME ama uygulamanın sürümü $surum — yayın yapılmadı."
-              exit 1
-            fi
-            echo "yayinla=evet" >> "$GITHUB_OUTPUT"
-          elif git ls-remote --exit-code --tags origin "refs/tags/$etiket" > /dev/null; then
-            echo "::notice::$etiket zaten var — sürüm yükseltilmediği için yayın yok."
-            echo "yayinla=hayir" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::$etiket yok — bu commit'te oluşturulup yayınlanacak."
-            echo "yayinla=evet" >> "$GITHUB_OUTPUT"
-          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-plan.mjs
 
       - name: Paketleri indir
         if: steps.surum.outputs.yayinla == 'evet'
@@ -318,22 +312,46 @@ jobs:
           ETIKET: ${{ steps.surum.outputs.etiket }}
         run: node scripts/release-files.mjs indirilen paketler "$ETIKET"
 
-      # `--target`: etiket yoksa bu commit'te oluşturuluyor; elle itilmiş
-      # etikette zaten var ve aynı commit'i gösteriyor. `--generate-notes`
-      # notları bir önceki etiketten bu yana gelen commit'lerden üretiyor;
+      # `--target`: etiket yoksa bu commit'te oluşturuluyor; elle itilmiş ya da
+      # yarım kalmış yayından duran etikette zaten var ve aynı commit'i gösteriyor.
+      # `--generate-notes` notları commit'lerden üretiyor, `--notes-start-tag`
+      # başlangıcı son YAYINA bağlıyor: verilmezse bir önceki ETİKETTEN başlıyor
+      # ve yayınlanamamış bir sürümün değişiklikleri notlara hiç girmiyordu
+      # (0.4.35'in notu 0.4.34'ünkileri atladı).
       # `--notes` onların BAŞINA ekleniyor: Release sayfasından indiren kişi
       # ilk açılışta ne yapacağını (macOS'ta "Yine de Aç", Windows'ta
       # SmartScreen) README'nin kurulum bölümünde buluyor. Tek satır, çünkü
       # aynı metin uygulamanın Hakkında bölümünde sürüm notu olarak da görünüyor.
+      #
+      # Üç deneme: GitHub'ın geçici bir hatası yayını yarım bırakıyordu. Yanıt
+      # hatalı gelse de Release bütün dosyalarıyla çıkmış olabilir, o yüzden her
+      # hatadan sonra bakılıyor.
       - name: Etiket ve Release oluştur
         if: steps.surum.outputs.yayinla == 'evet'
         env:
           GH_TOKEN: ${{ github.token }}
           ETIKET: ${{ steps.surum.outputs.etiket }}
+          ONCEKI: ${{ steps.surum.outputs.onceki }}
         run: |
-          gh release create "$ETIKET" \
-            --target "$GITHUB_SHA" \
-            --title "$ETIKET" \
-            --notes "İlk kurulum (macOS'ta Yine de Aç, Windows'ta SmartScreen): https://github.com/${GITHUB_REPOSITORY}#paketi-indirip-kurmak" \
-            --generate-notes \
-            paketler/*
+          baslangic=()
+          if [[ -n "$ONCEKI" ]]; then baslangic=(--notes-start-tag "$ONCEKI"); fi
+          dosyalar=(paketler/*)
+          for deneme in 1 2 3; do
+            if gh release create "$ETIKET" \
+              --target "$GITHUB_SHA" \
+              --title "$ETIKET" \
+              --notes "İlk kurulum (macOS'ta Yine de Aç, Windows'ta SmartScreen): https://github.com/${GITHUB_REPOSITORY}#paketi-indirip-kurmak" \
+              --generate-notes "${baslangic[@]}" \
+              "${dosyalar[@]}"; then
+              exit 0
+            fi
+            yuklu=$(gh release view "$ETIKET" --json isDraft,assets --jq 'if .isDraft then 0 else (.assets | length) end' || echo 0)
+            if [[ "$yuklu" == "${#dosyalar[@]}" ]]; then
+              echo "::notice::GitHub hata verdi ama $ETIKET bütün paketleriyle yayında."
+              exit 0
+            fi
+            echo "::warning::$ETIKET yayınlanamadı ($deneme. deneme)."
+            sleep $((deneme * 15))
+          done
+          echo "::error::$ETIKET üç denemede yayınlanamadı. \"Re-run failed jobs\" kaldığı yerden tamamlar."
+          exit 1

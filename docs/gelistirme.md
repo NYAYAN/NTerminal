@@ -528,10 +528,14 @@ görünüyor.
   `powershell.exe`, `cmd.exe` ve Git Bash yok).
 
 - **Yayın** (ubuntu, yalnızca `main`'de ve `v*` etiketinde) — yayın etiketini
-  Actions oluşturuyor. `package.json`daki sürümün `v<sürüm>` etiketi henüz
+  Actions oluşturuyor. `package.json`daki sürümün `v<sürüm>` Release'i henüz
   yoksa, testler ve iki platformun paketleri geçtikten sonra etiket o commit'te
-  açılıyor ve paketler bir GitHub Release'ine bağlanıyor (notlar commit'lerden).
-  Etiket zaten varsa yayın yok. Paketler önce `scripts/release-files.mjs` ile
+  açılıyor ve paketler bir GitHub Release'ine bağlanıyor (notlar son yayından bu
+  yana gelen commit'lerden). Release zaten varsa yayın yok. Kararı
+  `scripts/release-plan.mjs` veriyor; yarım kalmış bir yayını (etiketi var,
+  Release'i yok) sonraki koşu fark edip tamamlatıyor. Düşen yayın işini Actions'ta
+  "Re-run failed jobs" ile yeniden koşmak da kaldığı yerden tamamlıyor.
+  Paketler önce `scripts/release-files.mjs` ile
   düz bir klasöre alınıyor ve hepsinin yerinde olduğu denetleniyor; imzalıysa
   `latest.json` da yazılıyor (aşağıda *Güncelleme imzası*). Yani **yeni bir
   sürüm çıkarmak için sürüm numarasını üç dosyada — `src-tauri/Cargo.toml`,

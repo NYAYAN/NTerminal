@@ -7,9 +7,9 @@ import { describe, expect, it } from "vitest";
  * Yayın etiketi ve uygulamanın sürümü.
  *
  * Yayın etiketini artık GitHub Actions oluşturuyor (`build.yml` › `yayin`):
- * main'deki `package.json` sürümünün `v<sürüm>` etiketi yoksa, testler ve
+ * main'deki `package.json` sürümünün `v<sürüm>` yayını yoksa, testler ve
  * paketler geçtikten sonra etiket o commit'te açılıyor ve paketler ona
- * bağlanıyor. ÖLÇÜLEN SEBEP: eskiden etiket elle itiliyordu ve unutuluyordu —
+ * bağlanıyor (kararın kendisi: `releasePlan.test.ts`). ÖLÇÜLEN SEBEP: eskiden etiket elle itiliyordu ve unutuluyordu —
  * 0.2.1 numarası 2 Eylül'de yazıldı, bir ay etiketsiz kaldı, Release çıkmadı.
  *
  * Sürüm ÜÇ dosyada ve aynı olmak zorunda. Etiket `package.json`dan türüyor,
@@ -46,8 +46,9 @@ describe("yayın sürümü", () => {
     expect(at, "yayın işi bulunamadı").toBeGreaterThan(-1);
     const job = wf.slice(at);
     expect(job, "yayın main'de koşmuyor").toContain("github.ref == 'refs/heads/main'");
-    expect(job, "etiket package.json'dan türemiyor").toContain(`require('./package.json').version`);
-    expect(job, "etiket biçimi değişmiş").toContain('etiket="v$surum"');
+    // Etiketi karar betiği `package.json`dan türetiyor, `yayin` onu kullanıyor.
+    expect(job, "karar betiği koşmuyor").toContain("run: node scripts/release-plan.mjs");
+    expect(job, "etiket karardan gelmiyor").toContain("ETIKET: ${{ steps.surum.outputs.etiket }}");
     // Etiket yoksa Release onu bu commit'te oluşturmalı; `--verify-tag` bunu
     // engellerdi (etiketin önceden var olmasını istiyor).
     expect(job).toContain('--target "$GITHUB_SHA"');
