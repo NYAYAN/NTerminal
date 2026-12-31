@@ -40,9 +40,11 @@ export const AGENT_TOOLS: Record<AgentTool, ToolSpec> = {
     command: "claude",
     packages: ["@anthropic-ai/claude-code"],
     utilities: [
-      "auth", "config", "doctor", "install", "mcp", "plugin", "setup-token", "update", "upgrade",
+      "agents", "auth", "config", "daemon", "doctor", "install", "logs", "mcp", "plugin", "respawn",
+      "rm", "setup-token", "stop", "update", "upgrade",
     ],
-    oneShot: ["-p", "--print"],
+    // `--bg` işi arka plana veriyor ve hemen dönüyor.
+    oneShot: ["-p", "--print", "--bg"],
     continues: ["-c", "--continue"],
     resume: (id) => `claude --resume ${id}`,
     slashResume: true,

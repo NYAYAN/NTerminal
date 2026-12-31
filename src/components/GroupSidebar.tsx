@@ -16,6 +16,7 @@ import { dropIndex, isLocked, nextCollapsedAll, visibleGroups } from "../lib/tab
 import { portLabel } from "../lib/serverLinks";
 import { readableAccent } from "../lib/themes";
 import { useAgents } from "../store/useAgents";
+import { useJobsWaiting } from "../store/useJobs";
 import { usePorts } from "../store/usePorts";
 import { sessions, useStore } from "../store/useStore";
 import type { Group, TabState } from "../types";
@@ -31,6 +32,7 @@ import {
   ClaudeIcon,
   CollapseAllIcon,
   ExpandAllIcon,
+  JobsIcon,
   PlusIcon,
   PortsIcon,
   StarIcon,
@@ -57,6 +59,8 @@ export function GroupSidebar() {
   const kokpit = useStore((s) => s.settings.appearance.design === "kokpit");
   const portsOpen = useStore((s) => s.ui.page === "ports");
   const shared = usePorts((s) => !!s.lan?.open.length);
+  const jobsOpen = useStore((s) => s.ui.page === "jobs");
+  const { waiting: jobsWaiting, label: jobsLabel } = useJobsWaiting();
   const patchAppearance = useStore((s) => s.patchAppearance);
   const patchBehavior = useStore((s) => s.patchBehavior);
   const keybindings = useStore((s) => s.settings.keybindings);
@@ -328,6 +332,16 @@ export function GroupSidebar() {
           >
             <PortsIcon size={14} />
             {shared && <span className="lan-dot" />}
+          </button>
+          <button
+            className={jobsOpen ? "icon-btn jobs-open on" : "icon-btn jobs-open"}
+            title={jobsLabel}
+            aria-label={jobsLabel}
+            aria-pressed={jobsOpen}
+            onClick={() => store().togglePage("jobs")}
+          >
+            <JobsIcon size={14} />
+            {jobsWaiting > 0 && <b className="jobs-badge">{jobsWaiting}</b>}
           </button>
           <button
             className={noticesOn ? "icon-btn on" : "icon-btn"}

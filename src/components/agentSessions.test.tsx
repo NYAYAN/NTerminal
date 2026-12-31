@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { emptyMeta, type AgentMeta } from "../lib/agentMeta";
+import { emptyMeta, setTool, type AgentMeta } from "../lib/agentMeta";
 import { setLanguage } from "../lib/i18n";
 import { useAgents } from "../store/useAgents";
+import { useJobs } from "../store/useJobs";
 import { sessions as terminals, useStore } from "../store/useStore";
 import { dataTransfer as transfer, dragOverAt, withRect } from "../test/drag";
 import type { AgentSession, AgentTool, Group, TabState } from "../types";
@@ -592,6 +593,7 @@ describe("satır", () => {
       session("b", { open: "elsewhere" }),
       session("c"),
       session("d", { open: "app" }),
+      session("e", { open: "background", origin: "background" }),
     ]);
     const run = (tool: AgentTool, id: string) => ({
       tabId: "app-1",
@@ -609,12 +611,34 @@ describe("satır", () => {
       const dot = rowOf(part("Tüm sessionlar"), `Başlık ${id}`).querySelector(".agent-dot")!;
       return [dot.className, dot.getAttribute("title")];
     };
-    expect(["a", "b", "c", "d"].map(isaret)).toEqual([
+    expect(["a", "b", "c", "d", "e"].map(isaret)).toEqual([
       ["agent-dot here", "Bir sekmede açık"],
       ["agent-dot there", "Başka bir yerde açık"],
       ["agent-dot", null],
       ["agent-dot there", "Claude uygulamasında açık"],
+      ["agent-dot there", "Arka planda çalışıyor"],
     ]);
+    // İşin session'ı kapalıyken de listeden ayırt ediliyor.
+    const marked = [...part("Tüm sessionlar").querySelectorAll(".agent-job")];
+    expect(marked.map((el) => el.closest(".agent-row")!.textContent)).toEqual([
+      expect.stringContaining("Başlık e"),
+    ]);
+  });
+
+  it("sağ tıktan iş veriliyor; yalnızca Claude'a", () => {
+    seed([session("s1"), session("s2", { tool: "codex" })]);
+    render(<AgentSessions showGroup={false} />);
+    fireEvent.contextMenu(rowOf(part("Tüm sessionlar"), "Başlık s1"));
+    fireEvent.click(menuItem("İş ver…"));
+    expect(useStore.getState().ui.page).toBe("jobs");
+    expect(useJobs.getState()).toMatchObject({
+      chosen: { kind: "form", key: "new" },
+      forms: { new: { place: "session", sessionId: "s1", cwd: "/w/app", groupId: "app" } },
+    });
+    act(() => useAgents.getState().changeMeta((m) => setTool(m, "app", "codex")));
+    fireEvent.contextMenu(rowOf(part("Tüm sessionlar"), "Başlık s2"));
+    expect(menuItem("İş ver…")).toBe(undefined);
+    useJobs.setState({ chosen: null, forms: {} });
   });
 
   /** İSTEK: "sessionları silebilmeliyim." */

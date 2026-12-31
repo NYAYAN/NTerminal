@@ -47,6 +47,7 @@ import {
 } from "../lib/sessionBoard";
 import { readableAccent } from "../lib/themes";
 import { useAgents } from "../store/useAgents";
+import { giveJob } from "../store/useJobs";
 import { newId, useStore } from "../store/useStore";
 import type { AgentSession } from "../types";
 import { ColumnPanel, PanelSearch } from "./ColumnPanel";
@@ -69,8 +70,10 @@ import { NoSession, SessionDetail, SessionInfo, type SessionAction } from "./Ses
 import {
   copyCommand,
   copyLabel,
+  JobMark,
   moveMenu,
   nestMenu,
+  openElsewhere,
   RenameInput,
   sessionMenu,
   sessionTooltip,
@@ -172,9 +175,14 @@ export function SessionBoard() {
     });
   };
 
-  const openSession = (session: AgentSession) => {
+  /** Session'ın açılacağı grup: kendisininki, yoksa etkin olan. */
+  const targetOf = (session: AgentSession): string | undefined => {
     const { groups, activeGroupId } = useStore.getState();
-    const target = ownerOf(session) ?? activeGroupId ?? groups[0]?.id;
+    return ownerOf(session) ?? activeGroupId ?? groups[0]?.id;
+  };
+
+  const openSession = (session: AgentSession) => {
+    const target = targetOf(session);
     if (target) void open(session, target);
   };
 
@@ -461,6 +469,7 @@ export function SessionBoard() {
       renamed: !!meta.names[key],
       open: () => openSession(session),
       openInApp: () => void openInApp(session),
+      giveJob: () => giveJob(session, targetOf(session) ?? null),
       rename: () => setEditing(rowId),
       resetName: () => changeMeta((m) => renameSession(m, key, "")),
       remove: () => removeSessions(keys),
@@ -485,9 +494,7 @@ export function SessionBoard() {
   const stateOf = (session: AgentSession): string | null => {
     if (session.activity) return t(session.activity === "busy" ? "board.busy" : "board.waiting");
     if (here.has(agentKey(session))) return t("agents.openHere");
-    if (!session.open) return null;
-    const tool = AGENT_TOOLS[session.tool].name;
-    return t(session.open === "app" ? "agents.openThereApp" : "agents.openThere", { tool });
+    return openElsewhere(t, session);
   };
 
   const rename = (session: AgentSession, next: string | null) => {
@@ -619,6 +626,7 @@ export function SessionBoard() {
         ) : (
           <>
             <span className="board-name">{label}</span>
+            <JobMark session={session} />
             {place && <span className="board-place">{place}</span>}
             <span className="board-time">{formatShortAgo(at)}</span>
             <span className="board-actions" onDoubleClick={(e) => e.stopPropagation()}>

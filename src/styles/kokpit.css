@@ -160,6 +160,7 @@
 }
 
 :root[data-layout="kokpit"] .grail-tool {
+  position: relative;
   width: 36px;
   height: 36px;
   min-height: 0;

@@ -35,6 +35,7 @@ import { pickFolder } from "../lib/pickFolder";
 import { placeSessionGroup, sectionGroups, type BoardDrop } from "../lib/sessionBoard";
 import { readableAccent } from "../lib/themes";
 import { useAgents } from "../store/useAgents";
+import { giveJob } from "../store/useJobs";
 import { newId, useStore } from "../store/useStore";
 import type { AgentSession, Group } from "../types";
 import { ContextMenu, useContextMenu, type MenuEntry } from "./ContextMenu";
@@ -51,7 +52,9 @@ import {
 import {
   copyCommand,
   copyLabel,
+  JobMark,
   nestMenu,
+  openElsewhere,
   RenameInput,
   sessionMenu,
   sessionTooltip,
@@ -274,6 +277,7 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
       within: [meta.members[key] ?? null],
       open: () => void open(session, groupId),
       openInApp: () => void openInApp(session),
+      giveJob: () => giveJob(session, groupId),
       rename: () => setEditing(rowId),
       resetName: () => changeMeta((m) => renameSession(m, key, "")),
       remove: () => void remove([session]),
@@ -685,9 +689,7 @@ function SessionRow({
   const t = useT();
   const label = name ?? session.title ?? t("agents.untitled");
   const tool = AGENT_TOOLS[session.tool].name;
-  const state = running
-    ? t("agents.openHere")
-    : session.open && t(session.open === "app" ? "agents.openThereApp" : "agents.openThere", { tool });
+  const state = running ? t("agents.openHere") : openElsewhere(t, session);
 
   return (
     <div
@@ -735,6 +737,7 @@ function SessionRow({
       ) : (
         <>
           <span className="agent-row-name">{label}</span>
+          <JobMark session={session} />
           {place && <span className="agent-row-place">{place}</span>}
           <span className="agent-row-end">
             <span className="agent-row-time">{formatAgo(at)}</span>

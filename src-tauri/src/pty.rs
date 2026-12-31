@@ -416,6 +416,7 @@ impl PtyManager {
         for (k, v) in &spec.env {
             cmd.env(k, v);
         }
+        crate::claude_bg::reach(&mut cmd);
         // Entegrasyon env'i kullanici env'inin USTUNE: ZDOTDIR'in bizim
         // kopruyu gostermesi zorunlu, aksi halde kancalar hic yuklenmez.
         // Kullanicinin kendi degeri kaybolmuyor - NTERMINAL_ZDOTDIR olarak

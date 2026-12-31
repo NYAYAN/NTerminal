@@ -24,6 +24,7 @@ const h = vi.hoisted(() => ({
   progress: [] as { received: number; total: number | null }[],
   downloadUpdate: vi.fn(),
   applyUpdate: vi.fn(),
+  jobsBeforeUpdate: vi.fn(),
   saveWorkspace: vi.fn(),
 }));
 
@@ -33,6 +34,7 @@ vi.mock("../lib/ipc", () => ({
       downloadUpdate: (cb: (p: { received: number; total: number | null }) => void) =>
         h.downloadUpdate(cb),
       applyUpdate: () => h.applyUpdate(),
+      jobsBeforeUpdate: (version: string) => h.jobsBeforeUpdate(version),
       saveWorkspace: (w: unknown) => h.saveWorkspace(w),
     } as Record<string, unknown>,
     { get: (target, prop) => target[prop as string] ?? (async () => undefined) },
@@ -80,6 +82,10 @@ beforeEach(() => {
   h.applyUpdate.mockImplementation(async () => {
     h.calls.push("kur");
   });
+  h.jobsBeforeUpdate.mockReset();
+  h.jobsBeforeUpdate.mockImplementation(async (version: string) => {
+    h.calls.push(`sıra ${version}`);
+  });
   h.saveWorkspace.mockReset();
   h.saveWorkspace.mockImplementation(async () => {
     h.calls.push("kaydet");
@@ -92,7 +98,8 @@ describe("uygulama içinden güncelleme", () => {
     await useStore.getState().installUpdate();
 
     expect(asked, "onay sorulmadı").toHaveLength(1);
-    expect(h.calls).toEqual(["indir", "kaydet", "kur"]);
+    // Sıra bilmezse yeni sürüm işleri duraklatılmış açıyor.
+    expect(h.calls).toEqual(["indir", "kaydet", "sıra 0.3.0", "kur"]);
     expect(useStore.getState().updateInstall.phase).toBe("restarting");
   });
 
@@ -103,7 +110,13 @@ describe("uygulama içinden güncelleme", () => {
     });
     await useStore.getState().installUpdate();
     setBeforeUpdate(async () => {});
-    expect(h.calls).toEqual(["indir", "not", "kaydet", "kur"]);
+    expect(h.calls).toEqual(["indir", "not", "kaydet", "sıra 0.3.0", "kur"]);
+  });
+
+  it("işlerin sırası yazılamasa da kuruluyor", async () => {
+    h.jobsBeforeUpdate.mockRejectedValue("disk dolu");
+    await useStore.getState().installUpdate();
+    expect(h.calls).toEqual(["indir", "kaydet", "kur"]);
   });
 
   it("onay penceresi sürümü ve yeniden başlatmayı söylüyor", async () => {

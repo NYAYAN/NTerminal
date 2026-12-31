@@ -336,6 +336,15 @@ describe("oturumunu bildirmeyen aracın oturumu", () => {
     expect(match([run("t1")], [{ ...eski, updatedAt: T + 10 }])).toEqual({});
   });
 
+  it("işe bağlı sekme aynı klasörde sonradan açılan session'a geçmiyor", () => {
+    const bagli = run("t1", { tool: "claude", sessionId: "is" });
+    const is = kayit("is", T + 1000, { tool: "claude", origin: "background" });
+    const yeni = kayit("yeni", T + 90_000, { tool: "claude" });
+    expect(match([bagli], [is, yeni])).toEqual({});
+    // Karşılaştırma: iş olmayan session'da sekme yenisine geçiyor.
+    expect(match([bagli], [{ ...is, origin: "terminal" }, yeni])).toEqual({ t1: "yeni" });
+  });
+
   it("aynı klasörde iki sekme: bir kayıt iki sekmeye verilmiyor", () => {
     const ilk = run("t1", { sessionId: "a" });
     const ikinci = run("t2", { since: T + 60_000 });

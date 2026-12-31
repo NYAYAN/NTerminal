@@ -65,6 +65,24 @@ impl DataPaths {
         self.root.join("agent-sessions.json")
     }
 
+    /// İşler sayfasının sırası (`jobs.rs`).
+    pub fn jobs_file(&self) -> PathBuf {
+        self.root.join("jobs.json")
+    }
+
+    /// Sırayı yürüten kopyanın kilidi: geliştirme yapısı aynı veri klasörünü
+    /// açabiliyor, iki kopya aynı işi iki kez başlatmasın.
+    pub fn jobs_lock_file(&self) -> PathBuf {
+        self.root.join("jobs.lock")
+    }
+
+    /// İşin Claude'a verilen ayar dosyası. Yolu session'ın kayıtlı
+    /// seçeneklerinde: iş bitip Claude'un listesinden çıkana kadar yerinde
+    /// kalıyor, sonra siliniyor (grubun değişkenleri içinde).
+    pub fn job_settings_file(&self, job_id: &str) -> PathBuf {
+        self.root.join("jobs").join(format!("{}.json", sanitize(job_id)))
+    }
+
     pub fn scrollback_dir(&self) -> PathBuf {
         self.root.join("scrollback")
     }

@@ -5,6 +5,7 @@ import { tp, useT } from "../lib/i18n";
 import { api } from "../lib/ipc";
 import { prettyCombo } from "../lib/keys";
 import { groupLabel } from "../lib/labels";
+import { newJob } from "../store/useJobs";
 import { useStore } from "../store/useStore";
 
 interface Action {
@@ -111,6 +112,23 @@ export function CommandPalette() {
         run: () => {
           close();
           store().togglePage("ports");
+        },
+      },
+      {
+        id: "jobs",
+        label: t("jobs.title"),
+        run: () => {
+          close();
+          store().togglePage("jobs");
+        },
+      },
+      {
+        id: "newJob",
+        label: t("jobs.new"),
+        run: () => {
+          close();
+          newJob();
+          setUi({ page: "jobs" });
         },
       },
       {

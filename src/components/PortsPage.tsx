@@ -1,16 +1,13 @@
 import {
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type KeyboardEvent,
   type MouseEvent,
-  type RefObject,
 } from "react";
 
 import { togglePart } from "../lib/agentMeta";
-import { columnHidden } from "../lib/design";
 import { useT } from "../lib/i18n";
 import {
   findSelected,
@@ -28,12 +25,12 @@ import { announcedPorts, usePorts } from "../store/usePorts";
 import { useStore } from "../store/useStore";
 import { PanelSearch } from "./ColumnPanel";
 import { ContextMenu, useContextMenu, type MenuEntry } from "./ContextMenu";
-import { focusPageSearch, focusWorkArea } from "./focusWorkArea";
-import { ArrowIcon, RefreshIcon } from "./Icons";
+import { focusPageSearch } from "./focusWorkArea";
+import { PageBar, usePageFocus, useWidth } from "./FullPage";
+import { RefreshIcon } from "./Icons";
 import { PortDetail } from "./PortDetail";
 import { PART_LABEL } from "./PortParts";
 import { PortTable } from "./PortTable";
-import { SidebarToggle } from "./SidebarToggle";
 
 const REFRESH_MS = 2000;
 
@@ -61,11 +58,6 @@ export function PortsPage() {
   const running = useStore((s) => s.running);
   const history = useStore((s) => s.suggestHistory);
   const closed = useAgents((s) => s.meta.portsClosed);
-  // Kokpit'te sayfa sütunun da üstünde: gizli mi değil mi görünmüyor.
-  const showToggle = useStore(
-    ({ settings: { appearance }, ui }) =>
-      appearance.design !== "kokpit" && columnHidden(appearance, ui.column),
-  );
   const { ports, projects, waiting, lan } = usePorts();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Part | null>(null);
@@ -75,7 +67,7 @@ export function PortsPage() {
   const menu = useContextMenu();
   const page = useRef<HTMLElement>(null);
   const rem = useStore((s) => s.settings.appearance.uiFontSize);
-  const width = useWidth(page) / rem;
+  const width = (useWidth(page) ?? Infinity) / rem;
   usePortsRefresh();
 
   const beside = width >= BESIDE;
@@ -132,19 +124,12 @@ export function PortsPage() {
   useEffect(() => {
     // İlk satır seçili kalsın: üstüne yeni bir port gelince ayrıntı ona atlamasın.
     if (loaded && beside && !selection && rows[0]) select(rows[0]);
-    // Odaktaki düğme satırıyla birlikte silinince odak sayfaya dönüyor.
-    if (document.activeElement === document.body) page.current?.focus();
   });
   useEffect(() => {
     if (!detailOpen || beside) return;
     page.current?.querySelector<HTMLElement>(".ports-back")?.focus();
   }, [detailOpen, beside]);
-  useEffect(() => {
-    if (!page.current?.contains(document.activeElement)) page.current?.focus();
-    return () => {
-      if (document.activeElement === document.body) focusWorkArea();
-    };
-  }, []);
+  usePageFocus(page);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -198,18 +183,7 @@ export function PortsPage() {
         data-owns-escape={!beside && shown ? "" : undefined}
         onKeyDown={onKeyDown}
       >
-        <div className="page-bar">
-          {showToggle && <SidebarToggle />}
-          <button
-            type="button"
-            className="icon-btn"
-            title={t("ports.back")}
-            aria-label={t("ports.back")}
-            onClick={() => useStore.getState().closePage()}
-          >
-            <ArrowIcon dir="left" size={16} />
-          </button>
-          <h1>{t("ports.title")}</h1>
+        <PageBar title={t("ports.title")}>
           {filtered && loaded && (
             <div className="seg" role="group" aria-label={t("ports.part")}>
               {([null, ...PARTS] as const).map((part) => {
@@ -242,7 +216,7 @@ export function PortsPage() {
           >
             <RefreshIcon size={15} />
           </button>
-        </div>
+        </PageBar>
         <div className="ports-body">
           <div className={wide ? "ports-list" : "ports-list narrow"}>
             {loaded &&
@@ -308,18 +282,4 @@ function usePortsRefresh() {
       window.removeEventListener("focus", wake);
     };
   }, [refresh, findProjects]);
-}
-
-/** Öğenin genişliği (piksel); ölçülemiyorsa sonsuz. */
-function useWidth(ref: RefObject<HTMLElement | null>): number {
-  const [width, setWidth] = useState(Infinity);
-  useLayoutEffect(() => {
-    if (!ref.current || typeof ResizeObserver === "undefined") return;
-    const measure = () => setWidth(ref.current?.clientWidth || Infinity);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(ref.current);
-    return () => observer.disconnect();
-  }, [ref]);
-  return width;
 }

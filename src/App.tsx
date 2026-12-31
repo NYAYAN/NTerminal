@@ -9,6 +9,7 @@ import { FilePanel } from "./components/FilePanel";
 import { GroupRail } from "./components/GroupRail";
 import { GroupSidebar } from "./components/GroupSidebar";
 import { HistoryRecall } from "./components/HistoryRecall";
+import { JobsPage } from "./components/JobsPage";
 import { PortsPage } from "./components/PortsPage";
 import { SessionBoard } from "./components/SessionBoard";
 import { SettingsDialog } from "./components/SettingsDialog";
@@ -41,8 +42,9 @@ import { applyWindowTheme } from "./lib/windowTheme";
 import { startMcp } from "./store/mcpTools";
 import { startTurnNotices } from "./store/turnNotices";
 import { startAgents } from "./store/useAgents";
+import { startJobs } from "./store/useJobs";
 import { startLan } from "./store/usePorts";
-import { UPDATE_CHECK_INTERVAL_MS, flushAllState, useStore } from "./store/useStore";
+import { UPDATE_CHECK_INTERVAL_MS, flushAllState, isFullPage, useStore } from "./store/useStore";
 
 /** Etkin terminale giden kısayollar; tam sayfa onu örterken işlemiyorlar. */
 const TERMINAL_KEYS = [
@@ -100,7 +102,7 @@ export function App() {
 
   // Kokpit'te tam sayfa sütunu da örtüyor; öteki tasarımlarda gruplar yalnızca
   // orada, sayfa terminalin yerini alıyor.
-  const columnCovered = kokpit && page === "ports";
+  const columnCovered = kokpit && isFullPage(page);
   const filesShown = treeOpen && page === null;
   const t = useT();
   const key = (action: string) => prettyCombo(settings.keybindings[action] ?? "");
@@ -151,6 +153,10 @@ export function App() {
 
   useEffect(() => {
     if (ready && !bootError) return startLan();
+  }, [ready, bootError]);
+
+  useEffect(() => {
+    if (ready && !bootError) return startJobs();
   }, [ready, bootError]);
 
   // Menü çubuğu / bildirim alanı simgesinin menüsü de arayüz dilini izlesin.
@@ -893,6 +899,7 @@ export function App() {
       </div>
 
       {page === "ports" && <PortsPage />}
+      {page === "jobs" && <JobsPage />}
 
       {paletteOpen && <CommandPalette />}
       {filePaletteOpen && <FilePalette />}
@@ -915,7 +922,22 @@ export function App() {
 
       <ConfirmDialog />
 
-      {toast && <div className={`toast ${toast.tone}`}>{toast.text}</div>}
+      {toast && (
+        <div className={`toast ${toast.tone}`}>
+          {toast.text}
+          {toast.action && (
+            <button
+              type="button"
+              onClick={() => {
+                toast.action?.run();
+                useStore.getState().setUi({ toast: null });
+              }}
+            >
+              {toast.action.label}
+            </button>
+          )}
+        </div>
+      )}
 
       {closing && <div className="toast">{t("app.savingState")}</div>}
     </div>

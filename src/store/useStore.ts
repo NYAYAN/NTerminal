@@ -79,6 +79,11 @@ import type {
  */
 const SUGGEST_SOURCE_LIMIT = 400;
 
+/** Terminalin (Kokpit'te sekme sütununun da) üstünü kaplayan sayfalar. */
+type FullPage = "ports" | "jobs";
+
+export const isFullPage = (page: UiState["page"]) => page === "ports" || page === "jobs";
+
 /** Tam sayfanın altında kalan yerler: biri açılınca sayfa kapanıyor. */
 const UNDER_PAGE = ["column", "historyOpen", "treeOpen", "findOpen"] as const;
 
@@ -272,6 +277,11 @@ export interface ConfirmRequest {
   guarded?: boolean;
 }
 
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 export interface UiState {
   /** Sekme sütununun yerinde duran: "Tüm sessionlar" onun yerine açılıyor. */
   column: "tabs" | "sessions";
@@ -283,7 +293,7 @@ export interface UiState {
    *
    * `session`: "Tüm sessionlar"ın sağındaki ayrıntı; yalnızca o sütun açıkken.
    */
-  page: "ports" | "session" | null;
+  page: FullPage | "session" | null;
   historyOpen: boolean;
   historyScope: HistoryScope;
   panelMode: SidePanelMode;
@@ -476,7 +486,7 @@ export interface UiState {
    * kendi yerel durumunda — bu alan yalnızca AÇILIŞ bölümünü söylüyor.
    */
   settingsSection: Section | null;
-  toast: { text: string; tone: "ok" | "err" | "info" } | null;
+  toast: { text: string; tone: "ok" | "err" | "info"; action?: ToastAction } | null;
   /** Açık onay penceresi; yoksa null. */
   confirm: ConfirmRequest | null;
   /**
@@ -729,7 +739,7 @@ interface Store {
   /** Sekme sütununun yerine paneli açar; o panel açıksa sekmelere döner. */
   toggleColumn: (column: "sessions") => void;
   /** Tam sayfayı açar; açıksa terminale döner. */
-  togglePage: (page: "ports") => void;
+  togglePage: (page: FullPage) => void;
   /** Sayfadan bir öncekine döner: session ayrıntısından sekmelere. */
   closePage: () => void;
   /** Onay penceresini açar; kullanıcı karar verene kadar bekler. */
@@ -816,7 +826,8 @@ interface Store {
    * `false` dönüyor.
    */
   changeDir: (path: string) => boolean;
-  toast: (text: string, tone?: "ok" | "err" | "info") => void;
+  /** `action`: yanındaki düğme ("Geri al"); o zaman daha uzun duruyor. */
+  toast: (text: string, tone?: "ok" | "err" | "info", action?: ToastAction) => void;
 }
 
 export function newId(prefix: string): string {
@@ -1091,6 +1102,13 @@ export const useStore = create<Store>((set, get) => ({
       macOptionIsMeta: false,
       checkUpdates: true,
       notifyClaudeDone: true,
+      jobParallel: 2,
+      jobLimitMin: 120,
+      jobKeepDays: 30,
+      jobNoCommit: true,
+      jobWaitLimit: true,
+      jobKeepAwake: true,
+      jobNotify: true,
     },
     profiles: [],
     defaultProfileId: "",
@@ -2208,6 +2226,8 @@ export const useStore = create<Store>((set, get) => ({
       // Not edilemeyen session güncellemeyi durdurmuyor.
       await beforeUpdate().catch(() => {});
       await flushAllState();
+      // İşlerin sırası yeni sürüm açılınca kaldığı yerden sürsün.
+      await api.jobsBeforeUpdate(update.version).catch(() => {});
       await api.applyUpdate();
     } catch (err) {
       set({ updateInstall: { phase: "failed", error: String(err) } });
@@ -2423,7 +2443,7 @@ export const useStore = create<Store>((set, get) => ({
 
   toggleColumn(column) {
     // Sayfa sütunu örtüyor olabilir: arkada açık duran panel "kapat" değil, "göster".
-    const shown = get().ui.page !== "ports" && get().ui.column === column;
+    const shown = !isFullPage(get().ui.page) && get().ui.column === column;
     get().setUi({ column: shown ? "tabs" : column });
   },
 
@@ -3086,12 +3106,16 @@ export const useStore = create<Store>((set, get) => ({
     });
   },
 
-  toast(text, tone = "info") {
-    set({ ui: { ...get().ui, toast: { text, tone } } });
-    window.setTimeout(() => {
-      const current = get().ui.toast;
-      if (current?.text === text) set({ ui: { ...get().ui, toast: null } });
-    }, 3200);
+  toast(text, tone = "info", action) {
+    const toast = { text, tone, ...(action && { action }) };
+    set({ ui: { ...get().ui, toast } });
+    window.setTimeout(
+      () => {
+        // Metnine değil kendisine: aynı yazıyla yeniden çıkan erken kapanmasın.
+        if (get().ui.toast === toast) set({ ui: { ...get().ui, toast: null } });
+      },
+      action ? 8000 : 3200,
+    );
   },
 }));
 

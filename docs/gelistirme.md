@@ -228,6 +228,7 @@ src/                          arayüz (React + TypeScript)
   store/useStore.ts             gruplar, sekmeler, ayarlar; oturum kayıt defteri
   store/useAgents.ts            "Sessions" bölümü: hangi sekmede hangi AI aracı açık
   store/usePorts.ts             "Portlar ve projeler": projeyi sekmede başlatma, durdurma
+  store/useJobs.ts              "İşler": Rust'taki sıranın görüntüsü, form, iş ile sekme bağı
   store/mcpTools.ts             MCP araçlarının arayüz yarısı: depo eylemleri ve onaylar
   components/                   kenar çubuğu, sekmeler, geçmiş, favoriler, ayarlar
   lib/contrast.ts               palet okunabilirlik süzgeci (WCAG karşıtlık)
@@ -246,6 +247,7 @@ src/                          arayüz (React + TypeScript)
   lib/agentSessions.ts          bir session hangi grupta, hangi sırada, hangi sekmede
   lib/projects.ts               hangi komut başlatıyor ya da derliyor, hangi port hangi projenin
   lib/portItems.ts              "Portlar ve projeler" satırları: durum, arama, seçim
+  lib/jobs.ts                   işlerin gruplanması ve metinleri, listeyi işlere bölme
 src-tauri/
   src/pty.rs                    ConPTY oturumları, çıktı toplama
   src/history.rs                komut geçmişi deposu (JSONL günlük)
@@ -263,8 +265,12 @@ src-tauri/
   src/lan.rs                    ağdan erişim: ne açık, ne zaman kapanıyor
   src/bridge.rs                 ağdan gelen HTTP isteğini yerel sunucuya ileten köprü
   src/network.rs                ağdaki adres, ağın türü, Windows Güvenlik Duvarı
+  src/jobs.rs                   "İşler" sırasının kuralları (saf: saat ve süreçler dışarıdan)
+  src/job_runner.rs             sıranın iş parçacığı, diski ve kilidi
+  src/claude_bg.rs              bütün `claude` çağrıları ve arka plan sessionlarının okunması
   shell-integration/            PowerShell / bash / cmd betikleri
 scripts/                        MSVC ortamı, dev, build, test sarmalayıcıları
+  claude-bg-deneme.mjs          İşler'in dayandığı Claude Code davranışları, token harcamadan
 ```
 
 ### MCP aracı eklemek

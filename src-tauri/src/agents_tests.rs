@@ -207,6 +207,17 @@ fn claude_oturumunun_nerede_acildigi_ayirt_ediliyor() {
     claude_file(&d, A, &[oturum("claude-desktop"), oturum("cli")]);
     assert_eq!(all(&d.roots())[0].origin, Origin::Terminal);
 
+    // Isin session'i; sonradan bir sekmede surdurulse de.
+    let mut arka = oturum("cli");
+    arka["sessionKind"] = json!("bg");
+    let ad = json!({"type": "custom-title", "customTitle": "N-Terminal: Ödeme formu", "sessionId": A});
+    claude_file(&d, A, &[arka, oturum("cli"), ad.clone()]);
+    let is = all(&d.roots()).remove(0);
+    assert_eq!((is.origin, is.title.as_deref()), (Origin::Background, Some("Ödeme formu")));
+    // Kullanicinin kendi verdigi ad oldugu gibi.
+    claude_file(&d, A, &[oturum("cli"), ad]);
+    assert_eq!(all(&d.roots())[0].title.as_deref(), Some("N-Terminal: Ödeme formu"));
+
     let mut yan = oturum("cli");
     yan["isSidechain"] = json!(true);
     claude_file(&d, A, &[yan]);
@@ -870,6 +881,7 @@ fn baska_yerde_acik_oturum_isaretli() {
     assert_eq!(acik(), beklenen(OpenIn::Elsewhere));
     kayit(std::process::id(), "claude-desktop");
     assert_eq!(acik(), beklenen(OpenIn::App));
+    assert!(OpenIn::Background < OpenIn::App && OpenIn::App < OpenIn::Elsewhere);
     // Uygulamada acikken bir terminalde de surdurulmus: hangi surec once
     // gorulurse gorulsun "uygulamada ac" sormali.
     #[cfg(unix)]
@@ -938,6 +950,11 @@ fn acik_oturumun_isi_surec_kaydindan() {
     for bos in [json!("idle"), Value::Null, json!("yeni-bir-durum")] {
         assert_eq!(is(bos), None);
     }
+    // Arka plan isini terminalde surdurmek ona baglaniyor, kopya acmiyor.
+    let bg = json!({"pid": 9, "sessionId": A, "startedAt": simdi, "kind": "bg", "entrypoint": "cli"});
+    d.write("claude/sessions/9.json", &bg.to_string());
+    let acik = claude_open(&d.roots().claude, &proc(9, "claude", None)).unwrap();
+    assert_eq!(acik.1, OpenIn::Background);
     // Iki surecte birden: bekleyen one geciyor.
     assert_eq!(Some(Activity::Busy).max(Some(Activity::Waiting)), Some(Activity::Waiting));
     assert_eq!(None.max(Some(Activity::Busy)), Some(Activity::Busy));
@@ -1292,6 +1309,13 @@ fn biten_turda_yarim_kayit_ve_masaustu() {
     assert!(turns.ended(&d.roots()).is_empty());
     durum(&d, 9, "idle", "cli");
     assert_eq!(turns.ended(&d.roots()), [9]);
+
+    // Isler sayfasinin isi: haberini kendi sirasi veriyor.
+    for status in ["busy", "idle"] {
+        let row = json!({"pid": 11, "sessionId": A, "status": status, "entrypoint": "cli", "kind": "bg"});
+        d.write("claude/sessions/11.json", &row.to_string());
+        assert!(turns.ended(&d.roots()).is_empty());
+    }
 
     // Calisirken kapanan Claude: kaydi siliniyor, haber yok.
     durum(&d, 9, "busy", "cli");

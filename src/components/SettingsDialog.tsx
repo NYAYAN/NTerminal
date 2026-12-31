@@ -20,6 +20,7 @@ import {
   groupBindings,
   prettyCombo,
 } from "../lib/keys";
+import { LIMIT_OPTIONS, limitText, withCurrent } from "../lib/jobs";
 import type { MsgKey } from "../lib/messages";
 import { pickFolder } from "../lib/pickFolder";
 import { defaultFontStack, isMac } from "../lib/platform";
@@ -51,6 +52,7 @@ import {
   ArchiveIcon,
   ClockIcon,
   InfoIcon,
+  JobsIcon,
   KeyboardIcon,
   PlugIcon,
   LayersIcon,
@@ -94,6 +96,7 @@ const SECTION_ICONS: Record<Section, (props: { size?: number }) => React.ReactEl
   groups: LayersIcon,
   keys: KeyboardIcon,
   mcp: PlugIcon,
+  jobs: JobsIcon,
   backup: ArchiveIcon,
   about: InfoIcon,
 };
@@ -108,6 +111,7 @@ const SECTION_DESC: Record<Section, MsgKey> = {
   groups: "settings.descGroups",
   keys: "settings.descKeys",
   mcp: "settings.descMcp",
+  jobs: "settings.descJobs",
   backup: "settings.descBackup",
   about: "settings.descAbout",
 };
@@ -2073,6 +2077,111 @@ export function SettingsDialog() {
           )}
 
           {section === "mcp" && <McpPanel />}
+
+          {section === "jobs" && (
+            <div className="section">
+              <h3>{t("settings.jobs")}</h3>
+              <div className="field" data-setting="settings.jobParallel">
+                <label htmlFor="jobParallel">{t("settings.jobParallel")}</label>
+                <select
+                  id="jobParallel"
+                  value={settings.behavior.jobParallel}
+                  onChange={(e) =>
+                    void store().patchBehavior({ jobParallel: Number(e.target.value) })
+                  }
+                >
+                  {[1, 2, 3, 4].map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+                <SettingHint>{t("settings.jobParallelHint")}</SettingHint>
+                {undoBehavior("jobParallel")}
+              </div>
+              <div className="field" data-setting="settings.jobLimit">
+                <label htmlFor="jobLimit">{t("settings.jobLimit")}</label>
+                <select
+                  id="jobLimit"
+                  value={settings.behavior.jobLimitMin}
+                  onChange={(e) =>
+                    void store().patchBehavior({ jobLimitMin: Number(e.target.value) })
+                  }
+                >
+                  {withCurrent(LIMIT_OPTIONS, settings.behavior.jobLimitMin).map((minutes) => (
+                    <option key={minutes} value={minutes}>
+                      {limitText(minutes)}
+                    </option>
+                  ))}
+                </select>
+                <SettingHint>{t("settings.jobLimitHint")}</SettingHint>
+                {undoBehavior("jobLimitMin")}
+              </div>
+              <div className="field" data-setting="settings.jobKeep">
+                <label htmlFor="jobKeep">{t("settings.jobKeep")}</label>
+                <select
+                  id="jobKeep"
+                  value={settings.behavior.jobKeepDays}
+                  onChange={(e) =>
+                    void store().patchBehavior({ jobKeepDays: Number(e.target.value) })
+                  }
+                >
+                  {withCurrent([7, 30, 0], settings.behavior.jobKeepDays).map((n) => (
+                    <option key={n} value={n}>
+                      {n ? t("settings.jobKeepDays", { n }) : t("settings.jobKeepAll")}
+                    </option>
+                  ))}
+                </select>
+                <SettingHint>{t("settings.jobKeepHint")}</SettingHint>
+                {undoBehavior("jobKeepDays")}
+              </div>
+              <div className="check-row" data-setting="settings.jobNoCommit">
+                <input
+                  id="jobNoCommit"
+                  type="checkbox"
+                  checked={settings.behavior.jobNoCommit}
+                  onChange={(e) => void store().patchBehavior({ jobNoCommit: e.target.checked })}
+                />
+                <label htmlFor="jobNoCommit">{t("settings.jobNoCommit")}</label>
+              </div>
+              <SettingHint>{t("settings.jobNoCommitHint")}</SettingHint>
+              {undoBehavior("jobNoCommit")}
+              <div className="check-row" data-setting="settings.jobWaitLimit">
+                <input
+                  id="jobWaitLimit"
+                  type="checkbox"
+                  checked={settings.behavior.jobWaitLimit}
+                  onChange={(e) => void store().patchBehavior({ jobWaitLimit: e.target.checked })}
+                />
+                <label htmlFor="jobWaitLimit">{t("settings.jobWaitLimit")}</label>
+              </div>
+              <SettingHint>{t("settings.jobWaitLimitHint")}</SettingHint>
+              {undoBehavior("jobWaitLimit")}
+              <div className="check-row" data-setting="settings.jobKeepAwake">
+                <input
+                  id="jobKeepAwake"
+                  type="checkbox"
+                  checked={settings.behavior.jobKeepAwake}
+                  onChange={(e) => void store().patchBehavior({ jobKeepAwake: e.target.checked })}
+                />
+                <label htmlFor="jobKeepAwake">{t("settings.jobKeepAwake")}</label>
+              </div>
+              <SettingHint>{t("settings.jobKeepAwakeHint")}</SettingHint>
+              {undoBehavior("jobKeepAwake")}
+              <div className="check-row" data-setting="settings.jobNotify">
+                <input
+                  id="jobNotify"
+                  type="checkbox"
+                  checked={settings.behavior.jobNotify}
+                  disabled={!settings.behavior.notifyClaudeDone}
+                  onChange={(e) => void store().patchBehavior({ jobNotify: e.target.checked })}
+                />
+                <label htmlFor="jobNotify">{t("settings.jobNotify")}</label>
+              </div>
+              <SettingHint>{t("settings.jobNotifyHint")}</SettingHint>
+              {undoBehavior("jobNotify")}
+            </div>
+          )}
 
           {section === "backup" && <BackupPanel />}
 

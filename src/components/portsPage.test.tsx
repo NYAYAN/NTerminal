@@ -223,7 +223,7 @@ describe("simgesi", () => {
     const labels = [...rail.container.querySelectorAll(".grail-tools button")].map((el) =>
       el.getAttribute("aria-label"),
     );
-    expect(labels.slice(0, 2)).toEqual(["Portlar ve projeler", "Tüm sessionlar"]);
+    expect(labels.slice(0, 3)).toEqual(["Portlar ve projeler", "İşler", "Tüm sessionlar"]);
     const tool = screen.getByRole("button", { name: "Portlar ve projeler" });
     fireEvent.click(tool);
     expect(openPage()).toBe("ports");

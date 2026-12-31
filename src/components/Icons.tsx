@@ -832,6 +832,45 @@ export function PortsIcon(props: IconProps) {
   );
 }
 
+/** İşler — işaretli liste. */
+export function JobsIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M2 4.3 L3.4 5.7 L5.9 2.9 M2 11 L3.4 12.4 L5.9 9.6" />
+      <path d="M8.4 4.5 H14 M8.4 11.2 H14" />
+    </Svg>
+  );
+}
+
+/** Duraklat. */
+export function PauseIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="4.2" y="3.6" width="2.4" height="8.8" rx="0.7" fill="currentColor" />
+      <rect x="9.4" y="3.6" width="2.4" height="8.8" rx="0.7" fill="currentColor" />
+    </Svg>
+  );
+}
+
+/** Onay bekleyecek — el. */
+export function HandIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M5.3 9 V4.3 A0.95 0.95 0 0 1 7.2 4.3 V7.6 V3 A0.95 0.95 0 0 1 9.1 3 V7.6 V4.1 A0.95 0.95 0 0 1 11 4.1 V8 V5.7 A0.95 0.95 0 0 1 12.9 5.7 V9.9 A4 4 0 0 1 8.9 13.9 C6.9 13.9 5.8 13.1 4.9 11.7 L3 8.8 A0.95 0.95 0 0 1 4.6 7.8 L5.3 8.8" />
+    </Svg>
+  );
+}
+
+/** Atla. */
+export function SkipIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M3.6 3.6 L10.2 8 L3.6 12.4 Z" fill="currentColor" />
+      <path d="M12.6 3.8 V12.2" />
+    </Svg>
+  );
+}
+
 /** Ağa açık — küre. */
 export function GlobeIcon(props: IconProps) {
   return (

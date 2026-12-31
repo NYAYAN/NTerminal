@@ -53,6 +53,35 @@ export function Tool({
   );
 }
 
+export function Button({
+  icon,
+  label,
+  title,
+  onClick,
+  primary,
+  disabled,
+}: {
+  icon: ReactNode;
+  label: string;
+  title?: string;
+  onClick: (event: MouseEvent) => void;
+  primary?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className={primary ? "primary" : "outline"}
+      title={title}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+}
+
 /** Kopyaladığını simgesiyle söylüyor. */
 export function CopyTool({ text, label = "ports.copy" }: { text: string; label?: MsgKey }) {
   const t = useT();

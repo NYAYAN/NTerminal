@@ -38,7 +38,7 @@ import {
   unshareApp,
   urlOf,
 } from "./portActions";
-import { CopyTool, Place, STATE_LABEL, Tool, uptime } from "./PortParts";
+import { Button, CopyTool, Place, STATE_LABEL, Tool, uptime } from "./PortParts";
 
 const OUTPUT_LINES = 8;
 const OUTPUT_MS = 1000;
@@ -145,35 +145,6 @@ function Address({ item }: { item: PortItem }) {
         </div>
       )}
     </div>
-  );
-}
-
-function Button({
-  icon,
-  label,
-  title,
-  onClick,
-  primary,
-  disabled,
-}: {
-  icon: ReactNode;
-  label: string;
-  title?: string;
-  onClick: (event: React.MouseEvent) => void;
-  primary?: boolean;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      className={primary ? "primary" : "outline"}
-      title={title}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      {icon}
-      {label}
-    </button>
   );
 }
 

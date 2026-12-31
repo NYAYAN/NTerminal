@@ -1232,7 +1232,10 @@ export const TOOLS: Record<string, Tool> = {
       scan?.sessions.find((s) => s.tool === args.tool && s.id === args.id) ?? fail("No such session.");
     const here = Object.values(runs).some((run) => run.tool === session.tool && run.sessionId === session.id);
     // Deponun kendi sorusu Enter'la onaylanıyor; bir istemci onu açtırmasın.
-    if (!here && session.open) fail("This session is open in another place. The user can open it from N-Terminal.");
+    // Arka plandaki işe sekme yalnızca bağlanıyor.
+    if (!here && session.open && session.open !== "background") {
+      fail("This session is open in another place. The user can open it from N-Terminal.");
+    }
     await confirmRun(call, {
       title: t("mcp.askSessionTitle"),
       message: session.title || session.id,

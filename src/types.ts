@@ -260,6 +260,20 @@ export interface Behavior {
    * bildirimin "Claude bitirdi" olduğu sürümden, kayıtlı ayarda duruyor.
    */
   notifyClaudeDone: boolean;
+  /** İşler: aynı anda çalışan proje. */
+  jobParallel: number;
+  /** İşin süre sınırı (dakika); 0 sınırsız. */
+  jobLimitMin: number;
+  /** Biten işler kaç gün duruyor; 0: hep. */
+  jobKeepDays: number;
+  /** İşin notunda "istemedikçe commit yapma" yazıyor. */
+  jobNoCommit: boolean;
+  /** Kullanım sınırı sıfırlanınca iş kendiliğinden sürüyor. */
+  jobWaitLimit: boolean;
+  /** İş çalışırken bilgisayar uyumuyor. */
+  jobKeepAwake: boolean;
+  /** İş kullanıcıyı bekleyince, takılınca ve proje bitince bildirim. */
+  jobNotify: boolean;
 }
 
 export interface Settings {
@@ -891,13 +905,17 @@ export interface AgentSession {
   branch: string | null;
   createdAt: number;
   updatedAt: number;
-  /** Terminalde mi açılmış, masaüstü uygulamasında / IDE'de mi. */
-  origin: "terminal" | "app";
   /**
-   * Şu anda bir süreçte açıksa nerede: aracın masaüstü uygulamasında (`app`) ya
-   * da bir terminalde, IDE'de (`elsewhere`; uygulamada da açık olabilir).
+   * Nerede açılmış: terminalde, masaüstü uygulamasında / IDE'de ya da arka planda
+   * (İşler sayfası, `claude --bg`).
    */
-  open: "app" | "elsewhere" | null;
+  origin: "terminal" | "app" | "background";
+  /**
+   * Şu anda bir süreçte açıksa nerede: aracın masaüstü uygulamasında (`app`), bir
+   * terminalde ya da IDE'de (`elsewhere`; uygulamada da açık olabilir). İşin
+   * session'ı `background`: sürdürmek ona bağlanıyor, ikinci bir kopya açmıyor.
+   */
+  open: "background" | "app" | "elsewhere" | null;
   /** Açık oturum çalışıyor mu, kullanıcıyı mı bekliyor; boşta ya da bilinmiyorsa null. */
   activity: "busy" | "waiting" | null;
   /** Klasörü artık yok. */
@@ -1040,4 +1058,224 @@ export interface McpStatus {
   url: string;
   /** Sunucu açılamadıysa sebebi (ör. port dolu). */
   error: string | null;
+}
+
+// ------------------------------------------------------------------- işler
+// Rust karşılığı `jobs.rs`, `claude_bg.rs` ve `job_runner.rs`.
+
+/** İşin çalışacağı yer: yeni session, projedeki önceki işinki ya da seçilen. */
+export type JobPlace = "new" | "previous" | "session";
+/** `default`: Claude'un kendi varsayılanı. */
+export type JobPermission = "default" | "edits" | "ask" | "plan";
+export type JobModel = "fable" | "opus" | "sonnet" | "haiku";
+
+/** Kullanıcının formda verdiği iş. */
+export interface JobTask {
+  title: string;
+  text: string;
+  cwd: string;
+  groupId: string | null;
+  place: JobPlace;
+  /** `place` "session" iken. */
+  sessionId: string | null;
+  permission: JobPermission;
+  model: JobModel | null;
+  /** Süre sınırı (dakika); 0 sınırsız. */
+  limitMin: number;
+  /** Claude'a ayrıca söylenen; iş metnine karışmıyor. */
+  note: string;
+  withPrevious: boolean;
+  askFirst: boolean;
+}
+
+export type JobState =
+  | "queued"
+  | "starting"
+  | "running"
+  | "question"
+  | "permission"
+  | "plan"
+  /** Kullanım sınırı doldu. */
+  | "limit"
+  | "notReady"
+  /** Sürdürülecek session başka bir yerde açık. */
+  | "sessionOpen"
+  | "failed"
+  | "interrupted"
+  | "stopped"
+  | "done"
+  | "skipped"
+  /** Claude tanınmayan bir durum bildirdi. */
+  | "unknown";
+
+/** Başlamamış işin beklediği. */
+export type JobWait =
+  | "turn"
+  | "paused"
+  | "approval"
+  | "limit"
+  /** Aynı anda çalışan proje sınırı. */
+  | "slot"
+  /** Klasörde başka bir Claude çalışıyor. */
+  | "folder"
+  | "session"
+  | "retry";
+
+export type JobProblemCode =
+  | "missing"
+  | "old"
+  | "login"
+  | "disabled"
+  | "folder"
+  | "trust"
+  /** Sürdürülecek konuşma silinmiş. */
+  | "talk"
+  /** Sürdürülecek session Claude'un kendi çalışma ağacında. */
+  | "worktree"
+  | "gone"
+  | "stoppedElsewhere"
+  | "lost"
+  /** Turu kapandı ama iş sürer görünüyor. */
+  | "quiet"
+  | "byYou"
+  | "timeLimit"
+  | "timeout"
+  /** Claude'un kendi iletisi (`text`). */
+  | "claude";
+
+export interface JobProblem {
+  code: JobProblemCode;
+  text: string;
+}
+
+/** Listedeki iş; uzun metinler `JobDetail`de. */
+export interface JobView {
+  id: string;
+  title: string;
+  cwd: string;
+  groupId: string | null;
+  /** Projenin anahtarı: aynı depo ya da iç içe klasörler tek proje. */
+  project: string;
+  projectPath: string;
+  state: JobState;
+  wait: JobWait | null;
+  /** Beklediği iş. */
+  ahead: string | null;
+  /** Bir istek yolda; düğmeler bekliyor. */
+  busy: boolean;
+  problem: JobProblem | null;
+  sessionId: string | null;
+  /** Session'ı bir sekmede ya da başka bir pencerede açık. */
+  open: boolean;
+  /** Klasörde başka bir Claude da çalışıyor. */
+  crowded: boolean;
+  place: JobPlace;
+  targetId: string | null;
+  askFirst: boolean;
+  limitMin: number;
+  createdAt: number;
+  startedAt: number | null;
+  /** Claude'un son hareketi. */
+  movedAt: number | null;
+  /** Kullanım sınırı bu anda sıfırlanıyor ve iş kendiliğinden sürecek. */
+  resetsAt: number | null;
+  /** Çalıştığı süre; bekleme ve uyku sayılmıyor. */
+  workedMs: number;
+  tokens: number;
+}
+
+/** Sıra neden değiştirilemiyor ya da saklanamıyor. */
+export type JobsTrouble =
+  /** Başka bir N-Terminal yürütüyor. */
+  | "elsewhere"
+  /** Dosyası şu an okunamıyor. */
+  | "unreadable"
+  /** Dosyasını daha yeni bir N-Terminal yazmış. */
+  | "newer"
+  /** Diske yazılamıyor; yeniden deneniyor, sıra yürüyor. */
+  | "unsaved";
+
+export interface JobsView {
+  /** Yalnızca gösteriliyor, değişiklik yapılamıyor (bkz. `trouble`). */
+  readOnly: boolean;
+  trouble: JobsTrouble | null;
+  /** Görüntünün anı; çalışan işin süresi buradan ilerliyor. */
+  at: number;
+  paused: boolean;
+  /** Açılışta duraklatıldıysa uygulama kapalıyken bitenlerin adları. */
+  reopened: string[] | null;
+  jobs: JobView[];
+}
+
+export interface JobQuestion {
+  question: string;
+  /** Birden çok seçenek işaretlenebiliyor. */
+  multi: boolean;
+  options: { label: string; description: string }[];
+}
+
+export interface JobDetail {
+  task: JobTask;
+  /** Claude'un son mesajı. */
+  said: string;
+  result: string | null;
+  questions: JobQuestion[];
+  plan: string | null;
+  /** İzin beklenen araç ve neyle çalışacağı. */
+  tool: { name: string; detail: string } | null;
+  /** Claude'a verilememiş yanıt. */
+  send: string | null;
+}
+
+/** `restore`: son çıkarılan işi geri alır. */
+export type JobAct =
+  | "start"
+  | "stop"
+  | "resume"
+  | "answer"
+  | "finish"
+  | "skip"
+  | "remove"
+  | "restore";
+
+export interface JobNotice {
+  kind:
+    | "question"
+    | "permission"
+    | "plan"
+    | "approval"
+    /** Kendiliğinden ilerlemeyecek. */
+    | "stuck"
+    /** Projenin bütün işleri bitti. */
+    | "allDone"
+    | "stopFailed";
+  jobId: string;
+  title: string;
+  groupId: string | null;
+  projectPath: string;
+  problem: JobProblem | null;
+  /** Sorunun, komutun ya da sonucun ilk satırı. */
+  text: string;
+}
+
+/** Klasörün projesi ve oraya verilecek işin beklemeden başlayıp başlamayacağı. */
+export interface JobSpot {
+  project: string;
+  projectPath: string;
+  /** İşin çalışacağı klasör: deponun kökü, depo değilse klasörün kendisi. */
+  folder: string;
+  free: boolean;
+}
+
+/** İşler için gerekenlerin hangileri tamam. */
+export interface JobSetup {
+  installed: boolean;
+  /** Kurulu sürüm yeterince yeni. */
+  recent: boolean;
+  version: string | null;
+  login: boolean;
+  /** Claude'un arka plan session'ları kapatılmış. */
+  disabled: boolean;
+  /** Klasör Claude'a tanıtılmış. */
+  trusted: boolean;
 }

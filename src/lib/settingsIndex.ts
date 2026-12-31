@@ -18,6 +18,7 @@ export type Section =
   | "groups"
   | "keys"
   | "mcp"
+  | "jobs"
   | "backup"
   | "about";
 
@@ -31,6 +32,7 @@ export const SECTIONS: { id: Section; key: MsgKey }[] = [
   { id: "groups", key: "settings.groups" },
   { id: "keys", key: "settings.keys" },
   { id: "mcp", key: "settings.mcp" },
+  { id: "jobs", key: "settings.jobs" },
   // Yedekleme: içe / dışa aktarım. Önceden Ayarlar'ın alt çubuğundan açılan
   // ayrı bir pencereydi (gerekçe `BackupPanel` başında).
   { id: "backup", key: "settings.backup" },
@@ -297,6 +299,50 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { section: "mcp", group: "mcp.permissions", key: "mcp.run", hint: "mcp.runHint" },
   { section: "mcp", group: "mcp.connection", key: "mcp.claude", hint: "mcp.claudeHint" },
   { section: "mcp", group: "mcp.connection", key: "mcp.token", hint: "mcp.tokenHint" },
+
+  // ------------------------------------------------------------------ işler
+  {
+    section: "jobs",
+    group: "settings.jobs",
+    key: "settings.jobParallel",
+    hint: "settings.jobParallelHint",
+  },
+  {
+    section: "jobs",
+    group: "settings.jobs",
+    key: "settings.jobLimit",
+    hint: "settings.jobLimitHint",
+  },
+  {
+    section: "jobs",
+    group: "settings.jobs",
+    key: "settings.jobKeep",
+    hint: "settings.jobKeepHint",
+  },
+  {
+    section: "jobs",
+    group: "settings.jobs",
+    key: "settings.jobNoCommit",
+    hint: "settings.jobNoCommitHint",
+  },
+  {
+    section: "jobs",
+    group: "settings.jobs",
+    key: "settings.jobWaitLimit",
+    hint: "settings.jobWaitLimitHint",
+  },
+  {
+    section: "jobs",
+    group: "settings.jobs",
+    key: "settings.jobKeepAwake",
+    hint: "settings.jobKeepAwakeHint",
+  },
+  {
+    section: "jobs",
+    group: "settings.jobs",
+    key: "settings.jobNotify",
+    hint: "settings.jobNotifyHint",
+  },
 
   // -------------------------------------------------------------- yedekleme
   // İki kip düğmesi `BackupPanel` içinde `data-setting` taşıyor; aramada

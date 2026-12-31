@@ -1,22 +1,29 @@
 import { agentKey } from "../lib/agents";
 import { baseName } from "../lib/format";
 import { t } from "../lib/i18n";
-import { api, onNoticeClick, onTurnEnded } from "../lib/ipc";
+import { api, onJobNotice, onNoticeClick, onTurnEnded } from "../lib/ipc";
+import { noticeText } from "../lib/jobs";
 import { groupLabel, tabLabel } from "../lib/labels";
-import type { Group, TabState, TurnEnded } from "../types";
+import type { Group, JobNotice, TabState, TurnEnded } from "../types";
 import { useAgents } from "./useAgents";
+import { jobTab, showJob, useJobs } from "./useJobs";
 import { useStore } from "./useStore";
 
 /**
- * "Claude işini bitirdi" bildirimi ve ona tıklayınca sekmeye gitmek.
+ * "Claude işini bitirdi" ve sıradaki işlerin bildirimleri; tıklayınca sekmeye ya
+ * da işe gitmek.
  *
  * İSTEK: "birden fazla projede claude çalıştırıyorum … bitmesini tek tek
  * tıklayarak bakıyorum … bildirim gönderelim, bildirime tıklayınca ilgili
  * session'a otomatik gitsin."
  *
  * Turun bittiğini Rust buluyor (`watch_turns`), pencereyi de o öne getiriyor.
- * Burada hangi sekmeye bakıldığı ve sekmenin adı var.
+ * Burada hangi sekmeye bakıldığı ve sekmenin adı var. İşlerde de öyle: neyin
+ * bildirileceğini sıra (`jobs.rs`) biliyor.
  */
+
+/** İşin bildirim hedefi; sekmenin kimliğiyle karışmasın. */
+const JOB = "job:";
 
 /** Terminalin ekranını örten bir şey açık mı. */
 function covered(): boolean {
@@ -33,6 +40,15 @@ function looking(tabId: string): boolean {
   return useStore.getState().activeTab()?.tab.id === tabId;
 }
 
+/** İşler sayfasında ya da işin sekmesinde. */
+function lookingAtJob(id: string): boolean {
+  const { page, settingsOpen } = useStore.getState().ui;
+  if (page === "jobs" && !settingsOpen) return !document.hidden && document.hasFocus();
+  const job = useJobs.getState().view?.jobs.find((one) => one.id === id);
+  const tab = job && jobTab(job);
+  return !!tab && looking(tab);
+}
+
 function find(tabId: string) {
   for (const group of useStore.getState().groups) {
     const tab = group.tabs.find((item) => item.id === tabId);
@@ -41,9 +57,9 @@ function find(tabId: string) {
   return null;
 }
 
-/** Zil, grup ve sekme: biri kapalıysa bildirim yok. */
-function silenced({ tab, group }: { tab: TabState; group: Group }): boolean {
-  return !useStore.getState().settings.behavior.notifyClaudeDone || !!group.muted || !!tab.muted;
+/** Zil, grup ve sekme: biri kapalıysa bildirim yok. İşin sekmesi yok, grubu olabiliyor. */
+function silenced({ tab, group }: { tab?: TabState; group?: Group }): boolean {
+  return !useStore.getState().settings.behavior.notifyClaudeDone || !!group?.muted || !!tab?.muted;
 }
 
 async function announce({ tabId, sessionId }: TurnEnded) {
@@ -64,10 +80,24 @@ async function announce({ tabId, sessionId }: TurnEnded) {
   await api.notifyShow(tabId, t("notify.claudeDone", { tab: label }), lines).catch(() => {});
 }
 
-/** Sekmeyi, üstünü örten ne varsa kapatarak açar. */
-function show(tabId: string) {
+async function announceJob(notice: JobNotice) {
+  const { settings, groups, toast } = useStore.getState();
+  const { title, lines } = noticeText(notice, groups);
+  const group = groups.find(({ id }) => id === notice.groupId);
+  const wanted = settings.behavior.jobNotify && !silenced({ group });
+  if (wanted && !lookingAtJob(notice.jobId)) {
+    await api.notifyShow(JOB + notice.jobId, title, lines).catch(() => {});
+  } else if (notice.kind === "stopFailed") {
+    // Ötekiler sayfada görünüyor; bu görünmüyor, iş çalışmayı sürdürüyor.
+    toast(`${title}. ${lines[0]}`, "err");
+  }
+}
+
+/** Sekmeyi ya da işi, üstünü örten ne varsa kapatarak açar. */
+function show(target: string) {
+  const job = target.startsWith(JOB) ? target.slice(JOB.length) : null;
   // Bildirim İşlem Merkezi'nde bekliyor olabilir; sekme o arada kapanmıştır.
-  if (!find(tabId)) return;
+  if (!job && !find(target)) return;
   const store = useStore.getState();
   store.setUi({
     settingsOpen: false,
@@ -77,7 +107,8 @@ function show(tabId: string) {
     branchPicker: null,
     ...(store.ui.viewerPath !== null && { treeOpen: false }),
   });
-  store.setActiveTab(tabId);
+  if (job) showJob(job);
+  else store.setActiveTab(target);
 }
 
 export function startTurnNotices(): () => void {
@@ -85,6 +116,7 @@ export function startTurnNotices(): () => void {
   const stops: (() => void)[] = [];
   const keep = (stop: () => void) => (disposed ? stop() : void stops.push(stop));
   void onTurnEnded((turn) => void announce(turn)).then(keep).catch(() => {});
+  void onJobNotice((notice) => void announceJob(notice)).then(keep).catch(() => {});
   void onNoticeClick(show).then(keep).catch(() => {});
   return () => {
     disposed = true;

@@ -67,12 +67,19 @@ impl Tool {
 pub enum Origin {
     Terminal,
     App,
+    /// Claude Code'un arka planinda (`claude --bg`): bir sekmenin actigi
+    /// session degil, sekmelerle eslestirilmiyor.
+    Background,
 }
 
-/// Oturum su anda nerede acik.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+/// Oturum su anda nerede acik. Sira onemli: iki yerde birden aciksa soru
+/// gerektiren one geciyor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum OpenIn {
+    /// Claude Code'un arka planinda (`claude --bg`); terminalde surdurmek ona
+    /// baglaniyor, ikinci bir kopya acmiyor.
+    Background,
     /// Aracin kendi masaustu uygulamasinda.
     App,
     /// Bir terminalde ya da IDE'de; ayni anda uygulamada da olabilir.
@@ -423,6 +430,11 @@ fn share_open(share: PathBuf, wait: Duration, ask: fn(&Path) -> bool) -> bool {
     answer(&shares).unwrap_or(false)
 }
 
+/// Yol, su an yanit vermeyen bir ag sunucusunda mi; yerel yol hicbir zaman.
+pub fn share_closed(path: &Path) -> bool {
+    share_of(path).is_some_and(|share| !share_open(share, SHARE_WAIT, share_answers))
+}
+
 /// Izin verilmeyen paylasim da ACIK: altindaki klasor okunabiliyor olabilir.
 fn share_answers(share: &Path) -> bool {
     match std::fs::metadata(share) {
@@ -461,8 +473,8 @@ fn share_of(path: &Path) -> Option<PathBuf> {
 /// Silinmis bir klasor (kaldirilmis worktree) var olan en yakin ustunden
 /// araniyor.
 fn locate(path: &Path) -> Place {
-    if share_of(path).is_some_and(|share| !share_open(share, SHARE_WAIT, share_answers)) {
-        // Kapali sunucu: asagisi da hicbir sey bulamaz, yalnizca cok gec soylerdi.
+    if share_closed(path) {
+        // Asagisi da hicbir sey bulamaz, yalnizca cok gec soylerdi.
         let root = path.parent().map(|_| path);
         return Place {
             folder_key: path_key(path),
@@ -489,7 +501,7 @@ fn locate(path: &Path) -> Place {
 ///
 /// Klasor silinmisse var olan en yakin ustu cozuluyor, kalani arkasina
 /// ekleniyor: bagli bir klasorun altindaki eski worktree de ayni projede kalsin.
-fn real_path(path: &Path) -> PathBuf {
+pub(crate) fn real_path(path: &Path) -> PathBuf {
     let mut rest = Vec::new();
     let mut dir = path;
     loop {
@@ -508,7 +520,7 @@ fn real_path(path: &Path) -> PathBuf {
 
 /// Windows'ta `canonicalize` `\\?\C:\...` veriyor; gosterim ve anahtar icin
 /// on eksiz hali.
-fn display_path(path: &Path) -> String {
+pub(crate) fn display_path(path: &Path) -> String {
     let text = path.to_string_lossy();
     match text.strip_prefix(r"\\?\") {
         Some(rest) => match rest.strip_prefix(r"UNC\") {
@@ -521,7 +533,7 @@ fn display_path(path: &Path) -> String {
 
 /// Karsilastirma anahtari: `/` ayirici, sonda ayirici yok, Windows'ta kucuk
 /// harf.
-fn path_key(path: &Path) -> String {
+pub(crate) fn path_key(path: &Path) -> String {
     let text = display_path(path);
     let text = if cfg!(windows) { text.replace('\\', "/").to_lowercase() } else { text };
     let trimmed = text.trim_end_matches('/');
@@ -559,7 +571,7 @@ fn project_root(path: &Path, home: Option<&Path>) -> Option<PathBuf> {
 ///
 /// `gitdir: <ana>/.git/worktrees/<ad>`. Alt modulde yol
 /// `<ana>/.git/modules/<ad>`: o ayri bir proje, `None`.
-fn worktree_main(git_file: &Path) -> Option<PathBuf> {
+pub(crate) fn worktree_main(git_file: &Path) -> Option<PathBuf> {
     let text = std::fs::read_to_string(git_file).ok()?;
     let target = Path::new(text.trim().strip_prefix("gitdir:")?.trim()).to_path_buf();
     let target = if target.is_absolute() { target } else { git_file.parent()?.join(target) };
@@ -588,7 +600,7 @@ fn read_range(path: &Path, start: u64, len: u64) -> Option<Vec<u8>> {
     Some(out)
 }
 
-fn read_json(path: &Path) -> Option<Value> {
+pub(crate) fn read_json(path: &Path) -> Option<Value> {
     if stamp(path)?.len > WHOLE_MAX {
         return None;
     }
@@ -650,11 +662,11 @@ fn tail_rows_to(
     }
 }
 
-fn text<'a>(row: &'a Value, key: &str) -> Option<&'a str> {
+pub(crate) fn text<'a>(row: &'a Value, key: &str) -> Option<&'a str> {
     row.get(key)?.as_str()
 }
 
-fn time_of(row: &Value) -> Option<i64> {
+pub(crate) fn time_of(row: &Value) -> Option<i64> {
     parse_iso(text(row, "timestamp")?)
 }
 
@@ -673,7 +685,7 @@ pub fn valid_id(id: &str) -> bool {
 }
 
 /// Gosterilecek baslik: tek satir, denetim karakteri yok, en cok 160 harf.
-fn clean_title(raw: &str) -> Option<String> {
+pub(crate) fn clean_title(raw: &str) -> Option<String> {
     let line = raw
         .split(|c: char| c.is_whitespace() || c.is_control())
         .filter(|w| !w.is_empty())
@@ -747,17 +759,17 @@ fn digits(value: &str, len: usize) -> Option<i64> {
 }
 
 /// Klasorun girdileri; okunamayan girdi atlaniyor.
-fn entries(dir: &Path) -> Vec<PathBuf> {
+pub(crate) fn entries(dir: &Path) -> Vec<PathBuf> {
     std::fs::read_dir(dir)
         .map(|it| it.flatten().map(|e| e.path()).collect())
         .unwrap_or_default()
 }
 
-fn stem(path: &Path) -> Option<&str> {
+pub(crate) fn stem(path: &Path) -> Option<&str> {
     path.file_stem()?.to_str()
 }
 
-fn has_ext(path: &Path, ext: &str) -> bool {
+pub(crate) fn has_ext(path: &Path, ext: &str) -> bool {
     path.extension().is_some_and(|e| e == ext)
 }
 
@@ -785,9 +797,13 @@ fn claude_files(projects: &Path) -> Vec<PathBuf> {
 }
 
 /// Calisma klasorunun Claude'daki klasor adi.
-fn claude_dir_name(cwd: &str) -> String {
+pub(crate) fn claude_dir_name(cwd: &str) -> String {
     cwd.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect()
 }
+
+/// Isler sayfasinin Claude'a verdigi adin on eki: `claude agents` listesinde
+/// kimin isi oldugu gorunsun. Burada yazilmiyor, isin simgesi var.
+pub(crate) const JOB_PREFIX: &str = "N-Terminal: ";
 
 /// Bir Claude konusmasi.
 ///
@@ -820,6 +836,7 @@ fn claude_read(path: &Path) -> Option<Raw> {
         rows.iter().any(|r| text(r, "entrypoint") == Some(want))
     };
     let origin = match head.iter().chain(&tail).find_map(|r| text(r, "entrypoint")) {
+        _ if text(first, "sessionKind") == Some("bg") => Origin::Background,
         // Masaustunde baslayip terminalde surdurulmus: terminalin de oturumu.
         _ if entry(&tail, "cli") => Origin::Terminal,
         None | Some("cli") => Origin::Terminal,
@@ -840,7 +857,11 @@ fn claude_read(path: &Path) -> Option<Raw> {
         .or_else(|| named("ai-title", "aiTitle"))
         .or_else(|| named("summary", "summary"))
         .or_else(|| claude_prompt(&head))
-        .or_else(|| named("last-prompt", "lastPrompt"));
+        .or_else(|| named("last-prompt", "lastPrompt"))
+        .map(|title| match title.strip_prefix(JOB_PREFIX) {
+            Some(own) if origin == Origin::Background => own.to_string(),
+            _ => title,
+        });
 
     let started = head.iter().chain(&tail).find_map(time_of)?;
     let updated_at = last_time(&tail).unwrap_or(started);
@@ -898,7 +919,7 @@ fn claude_prompt(head: &[Value]) -> Option<String> {
 }
 
 /// `content` duz metin ya da `[{type:"text", text}]` olabiliyor.
-fn message_texts(content: &Value) -> Vec<&str> {
+pub(crate) fn message_texts(content: &Value) -> Vec<&str> {
     match content {
         Value::String(s) => vec![s.as_str()],
         Value::Array(parts) => parts
@@ -1514,13 +1535,19 @@ fn claude_open(home: &Path, proc: &Proc) -> Option<(String, OpenIn, Option<Activ
         return None;
     }
     let id = text(&row, "sessionId").filter(|id| valid_id(id))?;
-    let desktop = text(&row, "entrypoint") == Some("claude-desktop");
+    let at = if text(&row, "entrypoint") == Some("claude-desktop") {
+        OpenIn::App
+    } else if text(&row, "kind") == Some("bg") {
+        OpenIn::Background
+    } else {
+        OpenIn::Elsewhere
+    };
     let activity = match text(&row, "status") {
         Some("busy") => Some(Activity::Busy),
         Some("waiting") => Some(Activity::Waiting),
         _ => None,
     };
-    Some((id.to_string(), if desktop { OpenIn::App } else { OpenIn::Elsewhere }, activity))
+    Some((id.to_string(), at, activity))
 }
 
 /// Claude'un turu bitirdigini surec kayitlarindan anlayan izleyici.
@@ -1530,7 +1557,8 @@ fn claude_open(home: &Path, proc: &Proc) -> Option<(String, OpenIn, Option<Activ
 /// izin sorarken `waiting`. Arkada komut birakan tur `idle` degil `shell` ile
 /// bitiyor: yalnizca `idle`a bakilsaydi sunucu baslatan Claude haber vermezdi.
 ///
-/// Masaustu uygulamasinin surecleri atlaniyor, onlar bir sekmede degil.
+/// Masaustu uygulamasinin ve arka plan islerinin surecleri atlaniyor, onlar bir
+/// sekmede degil.
 #[derive(Default)]
 pub struct Turns {
     busy: HashSet<u32>,
@@ -1555,7 +1583,7 @@ impl Turns {
                 }
                 continue;
             };
-            if text(&row, "entrypoint") == Some("claude-desktop") {
+            if text(&row, "entrypoint") == Some("claude-desktop") || text(&row, "kind") == Some("bg") {
                 continue;
             }
             match text(&row, "status") {
@@ -1599,9 +1627,7 @@ fn open_sessions(roots: &Roots) -> HashMap<(Tool, String), (OpenIn, Option<Activ
         if let Some((id, at, activity)) = claude_open(&roots.claude, &proc) {
             // Hem uygulamada hem terminalde: soruyu gerektiren terminal.
             let known = out.entry((Tool::Claude, id)).or_insert((at, activity));
-            if at == OpenIn::Elsewhere {
-                known.0 = at;
-            }
+            known.0 = known.0.max(at);
             known.1 = known.1.max(activity);
         }
     }
@@ -1634,7 +1660,7 @@ fn grok_open(list: Option<&Value>, proc: &Proc) -> Option<String> {
 }
 
 /// Kayit bu surecin mi. Iki saniye pay: iki saat ayni kaynaktan okunmuyor.
-fn belongs(proc: &Proc, opened: Option<i64>, names: &[&str]) -> bool {
+pub(crate) fn belongs(proc: &Proc, opened: Option<i64>, names: &[&str]) -> bool {
     match (proc.started_at, opened) {
         (Some(started), Some(opened)) => opened + 2000 >= started,
         _ => {

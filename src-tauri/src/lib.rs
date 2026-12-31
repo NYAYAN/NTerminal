@@ -2,11 +2,14 @@
 
 mod agents;
 mod bridge;
+mod claude_bg;
 mod favorites;
 mod files;
 mod git;
 mod history;
 mod instance;
+mod job_runner;
+mod jobs;
 mod lan;
 mod mcp;
 mod model;
@@ -452,8 +455,112 @@ fn watch_turns(app: tauri::AppHandle) {
 
 /// Isletim sistemi bildirimi; tiklaninca `notify::CLICK_EVENT` geliyor.
 #[tauri::command]
-fn notify_show(app: tauri::AppHandle, tab_id: String, title: String, lines: Vec<String>) -> CmdResult<()> {
-    notify::show(&app, &notify::Notice { tab_id, title, lines }).map_err(fail)
+fn notify_show(app: tauri::AppHandle, target: String, title: String, lines: Vec<String>) -> CmdResult<()> {
+    notify::show(&app, &notify::Notice { target, title, lines }).map_err(fail)
+}
+
+// -------------------------------------------------------------------- isler
+
+type Jobs = std::sync::Arc<job_runner::Jobs>;
+
+/// Islerin uygulamadan aldiklari. Tutamak `setup`ta geliyor.
+struct JobHost(std::sync::Arc<std::sync::OnceLock<tauri::AppHandle>>);
+
+impl job_runner::Host for JobHost {
+    fn settings(&self) -> (model::Behavior, bool) {
+        let Some(app) = self.0.get() else { return Default::default() };
+        let state = app.state::<AppState>();
+        let settings = state.settings.lock();
+        (settings.behavior.clone(), settings.language == "en")
+    }
+
+    fn group_env(&self, id: Option<&str>) -> std::collections::BTreeMap<String, String> {
+        let Some(app) = self.0.get() else { return Default::default() };
+        let state = app.state::<AppState>();
+        let workspace = state.workspace.lock();
+        let group = workspace.groups.iter().find(|group| Some(group.id.as_str()) == id);
+        group.map(|group| group.env.clone()).unwrap_or_default()
+    }
+
+    fn emit(&self, event: &str, payload: serde_json::Value) {
+        use tauri::Emitter;
+        if let Some(app) = self.0.get() {
+            let _ = app.emit_to("main", event, payload);
+        }
+    }
+}
+
+/// Sira diske yaziliyor ve klasorler okunuyor: arayuzun is parcaciginda degil.
+async fn on_jobs<T: Send + 'static>(
+    jobs: State<'_, Jobs>,
+    work: impl FnOnce(&job_runner::Jobs) -> T + Send + 'static,
+) -> CmdResult<T> {
+    let jobs = jobs.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || work(&jobs)).await.map_err(fail)
+}
+
+#[tauri::command]
+async fn jobs_state(jobs: State<'_, Jobs>) -> CmdResult<jobs::View> {
+    on_jobs(jobs, |jobs| jobs.state()).await
+}
+
+#[tauri::command]
+async fn jobs_add(jobs: State<'_, Jobs>, tasks: Vec<jobs::Task>) -> CmdResult<jobs::View> {
+    on_jobs(jobs, |jobs| jobs.add(tasks)).await?
+}
+
+#[tauri::command]
+async fn job_edit(jobs: State<'_, Jobs>, id: String, task: jobs::Task) -> CmdResult<jobs::View> {
+    on_jobs(jobs, move |jobs| jobs.edit(&id, task)).await?
+}
+
+#[tauri::command]
+async fn job_act(jobs: State<'_, Jobs>, id: String, act: jobs::Act, text: String) -> CmdResult<jobs::View> {
+    on_jobs(jobs, move |jobs| jobs.act(&id, act, &text)).await?
+}
+
+/// `before` yoksa projenin sonuna.
+#[tauri::command]
+async fn job_move(jobs: State<'_, Jobs>, id: String, before: Option<String>) -> CmdResult<jobs::View> {
+    on_jobs(jobs, move |jobs| jobs.shift(&id, before.as_deref())).await?
+}
+
+#[tauri::command]
+async fn job_detail(jobs: State<'_, Jobs>, id: String) -> CmdResult<Option<jobs::Detail>> {
+    on_jobs(jobs, move |jobs| jobs.detail(&id)).await
+}
+
+#[tauri::command]
+async fn jobs_pause(jobs: State<'_, Jobs>, on: bool) -> CmdResult<jobs::View> {
+    on_jobs(jobs, move |jobs| jobs.pause(on)).await?
+}
+
+/// Guncelleme kurulmadan hemen once: yeni surum acilinca sira suruyor.
+#[tauri::command]
+async fn jobs_before_update(jobs: State<'_, Jobs>, version: String) -> CmdResult<jobs::View> {
+    on_jobs(jobs, move |jobs| jobs.before_update(&version)).await?
+}
+
+/// Sekmelerde acik Claude session'lari.
+#[tauri::command]
+async fn jobs_tabs(jobs: State<'_, Jobs>, sessions: Vec<String>) -> CmdResult<()> {
+    on_jobs(jobs, |jobs| jobs.tabs(sessions)).await
+}
+
+/// Klasorun projesi ve oraya verilecek is hemen baslar mi.
+#[tauri::command]
+async fn jobs_spot(jobs: State<'_, Jobs>, cwd: String, group_id: Option<String>) -> CmdResult<jobs::Spot> {
+    on_jobs(jobs, move |jobs| jobs.spot(&cwd, group_id.as_deref())).await
+}
+
+/// Isler icin kurulum: `claude` kurulu mu, oturum acik mi, klasor tanitilmis mi.
+#[tauri::command]
+async fn jobs_setup(
+    jobs: State<'_, Jobs>,
+    cwd: Option<String>,
+    group_id: Option<String>,
+) -> CmdResult<claude_bg::Setup> {
+    on_jobs(jobs, move |jobs| jobs.setup(cwd.as_deref(), group_id.as_deref())).await
 }
 
 /// Masaustu uygulamasi kurulu olan araclar: "uygulamada ac" yalnizca onlarda.
@@ -562,12 +669,18 @@ async fn projects_scan(folders: Vec<projects::Folder>) -> CmdResult<Vec<projects
 
 /// Session'in son mesajlari; okunamiyorsa `None` (bkz. `agents::messages`).
 #[tauri::command]
-async fn agent_messages(session: agents::SessionRef) -> CmdResult<Option<Vec<agents::Message>>> {
-    tauri::async_runtime::spawn_blocking(move || {
-        agents::messages(&agents::Roots::from_env()?, &session)
+async fn agent_messages(
+    jobs: State<'_, Jobs>,
+    session: agents::SessionRef,
+) -> CmdResult<Option<Vec<agents::Message>>> {
+    on_jobs(jobs, move |jobs| {
+        let mut roots = agents::Roots::from_env()?;
+        if let Some(dir) = jobs.talk_dir(&session.id) {
+            roots.claude = dir;
+        }
+        agents::messages(&roots, &session)
     })
     .await
-    .map_err(fail)
 }
 
 /// Session'lari cope tasir; tasinanlari donduruyor (bkz. `agents::delete`).
@@ -1842,6 +1955,8 @@ pub fn run() {
             app.emit_to("main", mcp::CALL_EVENT, call).map_err(fail)
         }),
     );
+    let job_app = std::sync::Arc::new(std::sync::OnceLock::<tauri::AppHandle>::new());
+    let job_queue = job_runner::Jobs::new(data_paths.clone(), Box::new(JobHost(job_app.clone())));
 
     let state = AppState {
         paths: data_paths,
@@ -1866,6 +1981,7 @@ pub fn run() {
         .manage(update::Pending::default())
         .manage(mcp_server)
         .manage(lan)
+        .manage(job_queue.clone())
         .setup(move |app| {
             // Ilk cizimden once: pencere varsayilan boyutta gorunup sonra
             // ziplamasin. Yapilandirmadaki pencere bu noktada kurulmus oluyor.
@@ -1878,6 +1994,8 @@ pub fn run() {
             std::thread::Builder::new()
                 .name("nterm-turns".into())
                 .spawn(move || watch_turns(handle))?;
+            let _ = job_app.set(app.handle().clone());
+            job_queue.start()?;
             // Uygulama yeniden acildiginda gelen haber (bkz. instance.rs).
             let handle = app.handle().clone();
             instance.on_activate(move || tray::show_main(&handle));
@@ -1912,6 +2030,17 @@ pub fn run() {
             agent_running,
             agent_open_tools,
             notify_show,
+            jobs_state,
+            jobs_add,
+            job_edit,
+            job_act,
+            job_move,
+            job_detail,
+            jobs_pause,
+            jobs_before_update,
+            jobs_tabs,
+            jobs_spot,
+            jobs_setup,
             agent_apps,
             agent_open_app,
             agent_messages,

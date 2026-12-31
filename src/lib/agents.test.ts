@@ -54,6 +54,10 @@ describe("komuttan araç", () => {
     for (const command of [
       "claude mcp list",
       "claude update",
+      // İşi arka plana verip dönen ve onları yöneten komutlar.
+      'claude --bg "özetle"',
+      "claude agents --json",
+      "claude stop 1a2b3c4d",
       'claude -p "özetle"',
       'codex exec "testleri koş"',
       "codex login",

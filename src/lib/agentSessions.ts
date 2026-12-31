@@ -327,6 +327,8 @@ export function matchRuns(
       x.tool === run.tool && x.folderKey === run.folderKey;
     if (run.sessionId && open.filter(here).length > 1) continue;
     const current = sessions.find((s) => s.tool === run.tool && s.id === run.sessionId);
+    // İşe bağlı sekme: kimliğini bildirmiyor ama başka bir session'a da geçmiyor.
+    if (current?.origin === "background") continue;
     const found = sessions
       .filter((s) => {
         // Sekmede açılan oturumu araç terminal oturumu olarak yazıyor.

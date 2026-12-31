@@ -3,13 +3,13 @@ import { useEffect, useRef, useState } from "react";
 import { groupTree, groupWithin, type SessionGroup } from "../lib/agentMeta";
 import { AGENT_TOOLS, copyCommands } from "../lib/agents";
 import { formatFullDate } from "../lib/format";
-import type { Translate } from "../lib/i18n";
+import { useT, type Translate } from "../lib/i18n";
 import { api } from "../lib/ipc";
 import { useStore } from "../store/useStore";
 import type { AgentSession, AgentTool } from "../types";
 import type { MenuEntry } from "./ContextMenu";
 import { focusWorkArea } from "./focusWorkArea";
-import { ClaudeIcon } from "./Icons";
+import { ClaudeIcon, JobsIcon } from "./Icons";
 
 /**
  * Oturum satırının iki yerde aynı olan parçaları: sekmelerin altındaki bölüm
@@ -94,6 +94,8 @@ export interface SessionMenuActions extends MoveActions {
   renamed: boolean;
   open: () => void;
   openInApp: () => void;
+  /** İşler sayfasında bu session'a yeni bir iş; yalnızca Claude'da. */
+  giveJob: () => void;
   rename: () => void;
   resetName: () => void;
 }
@@ -106,6 +108,7 @@ export function sessionMenu(
   const item = (label: string, run: () => void): MenuEntry => ({ kind: "item", label, run });
   return [
     item(t(actions.here ? "agents.goToTab" : "agents.resume"), actions.open),
+    ...(session.tool === "claude" ? [item(t("agents.giveJob"), actions.giveJob)] : []),
     ...(actions.hasApp
       ? [item(t("agents.openInApp", { tool: AGENT_TOOLS[session.tool].name }), actions.openInApp)]
       : []),
@@ -143,6 +146,26 @@ export function useMinuteTick() {
     }, 60_000);
     return () => window.clearInterval(timer);
   }, []);
+}
+
+/** Session sekmelerin dışında açıksa nerede. */
+export function openElsewhere(t: Translate, { tool, open }: AgentSession): string | null {
+  if (!open) return null;
+  if (open === "background") return t("agents.openBackground");
+  return t(open === "app" ? "agents.openThereApp" : "agents.openThere", {
+    tool: AGENT_TOOLS[tool].name,
+  });
+}
+
+/** İşler sayfasından ya da `claude --bg` ile başlatılmış session'ın işareti. */
+export function JobMark({ session }: { session: AgentSession }) {
+  const t = useT();
+  if (session.origin !== "background") return null;
+  return (
+    <span className="agent-job" role="img" aria-label={t("agents.isJob")} title={t("agents.isJob")}>
+      <JobsIcon size={12} />
+    </span>
+  );
 }
 
 export function ToolMark({ tool }: { tool: AgentTool }) {

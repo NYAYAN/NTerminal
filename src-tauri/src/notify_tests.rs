@@ -9,7 +9,7 @@ fn metin_xml_olarak_kacisli() {
     // terminal kacisi bulunabilir. Kacissiz `&` ya da ESC butun bildirimi
     // dusururdu, hata da arayuzde gorunmezdi.
     let xml = toast_xml(&Notice {
-        tab_id: "tab-\"1".into(),
+        target: "tab-\"1".into(),
         title: "a & b".into(),
         lines: vec!["<toast>\"x\"\u{1b}[0m\n".into(), "şİ✳".into()],
     });

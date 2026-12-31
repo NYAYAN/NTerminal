@@ -2893,6 +2893,105 @@ toparladı. Anahtarla ve N-Terminal'den çıkınca hemen, "Durdur"la üç saniye
 ve 8, Angular 21 ve 22, ASP.NET (`https`e yönlendirme, giriş) ve Python'un sunucusu ayrıca
 bilgisayarın içinde denendi.
 
+### 1.47 İşler: Claude'a sırayla iş yaptırmak
+
+**İstek:** sessionları yönetecek bir orkestrasyon. Tasarım sohbette çizilerek gösterildi,
+kullanıcı onayladı ("Yapalım", 30 Aralık 2026).
+
+**Motor Claude Code'un kendisi.** İş, sekmeye yazılarak değil `claude --bg` ile çalışıyor:
+çalıştığını, sorduğunu ve bittiğini Claude söylüyor, N-Terminal kapanınca iş sürüyor,
+soruya aynı sohbette yanıt verilebiliyor. `claude -p` seçilmedi: soruya ve izne yanıt
+verilemiyor. Bedeli, arka plan sessionlarının Claude Code'da "araştırma önizlemesi" olması;
+bütün `claude` çağrıları bu yüzden tek dosyada, `claude_bg.rs`de.
+
+**Üç katman.** `jobs.rs` kurallar: saati, süreçleri ve Claude'un listesini dışarıdan alıyor,
+yapılacak çağrıyı veri olarak veriyor. `job_runner.rs` iş parçacığı, disk ve kilit.
+`claude_bg.rs` çağrılar ve konuşma dosyasının okunması. Sıra Rust'ta, çünkü pencere
+gizliyken WebView zamanlayıcıları kısıyor (§1.45). İş yokken hiçbir şey çalışmıyor.
+
+**Ölçülenler.** Gerçek Claude Code 2.1.358, Windows, sahte yanıt sunucusu. Hiçbiri belgede
+yazmıyor; kodda bunlara dayanan yerde "OLCULDU" var:
+
+- Durdurup hemen sürdürmek sessizce KOPYA açıyor (0/4). Süreç kapanıp `daemon/roster.json`dan
+  düşene kadar beklenince aynı session (14/14, en uzun 6,3 sn). Listedeki session'a yeniden
+  bayrak vermek de kopya açıyor; `claude rm`den sonra bayraklar geçerli.
+- Hizmet ortamını onu başlatan İLK çağrıdan alıyor ve sonraki bütün işlere veriyor; iş başına
+  değişen yalnızca PATH. Grubun değişkenleri bu yüzden sürecin ortamına değil, işin kendi
+  ayar dosyasına (`--settings`) yazılıyor. Tersi, bir projenin anahtarını ötekine verirdi.
+- O dosya silinirse listedeki session `--bg` ile açılmıyor (`failed`). İş Claude'un
+  listesinden çıkana kadar duruyor.
+- `worktree.bgIsolation: "none"` yoksa Claude yazmadan önce ayrı bir worktree istiyor.
+  `CLAUDE_CODE_DISABLE_BG_EXIT_HANDOFF=1` yoksa işin arkada açtığı sunucu işten sonra da açık.
+- Bağlanan sekmede `/clear`: session kimliği her seferinde değişiyor, listedeki kısa kimlik
+  kalıyor ve `claude stop` yalnızca onu tanıyor. Süreç kapanınca satır ilk sohbete dönüyor.
+  İş ikisini de saklıyor (`session`, `agent`).
+- **`claude rm`, session Claude'un kendi açtığı bir worktree'deyse onu ve dalını da siliyor**
+  (kaydedilmemiş ya da gönderilmemiş iş yoksa), worktree'yi kullanıcı açmış olsa bile. İki
+  işareti var: `claude stop` "worktree kept at" yazıyor, konuşmada `worktree-state` satırı
+  duruyor. Böyle session listede bırakılıyor ve ona yeni iş verilmiyor; "Baştan başlat" işi
+  yeni bir session'da açıyor.
+- "Birazdan testleri koşacağım" deyip turunu kapatan iş listede `working` kalıyor. On dakika
+  hareketsizse "Bilinmiyor" oluyor ve haber çıkıyor.
+- Kullanım sınırının saati kayıtta sayı olarak var (`quotaLimits.resetsAt`), ama yalnızca
+  abonelikte. `--session-id`, `--bg` ile yok sayılıyor.
+- Hiç açılmamış bir Claude'da (`hasCompletedOnboarding` yok) `--bg` çalışıyor: ilk açılış
+  ekranı için ayrı bir kurulum adımı gerekmiyor.
+- "Trust this folder?" sorusunda hazır seçili satır "No, exit" (2.1.358): düz Enter Claude'u
+  kapatıyor, klasör tanıtılmıyor. Adım bu yüzden hangi satırın seçileceğini yazıyor.
+
+**Kurulan `claude`u sekmeler de buluyor** (`claude_bg::reach`). Resmî kurucu programı
+`~/.local/bin`e koyuyor ama PATH'e eklemiyor, yalnızca söylüyor
+([belge](https://code.claude.com/docs/en/troubleshoot-install)). İşler onu orada buluyordu,
+sekme ise "bulunamadı" derdi: kurulumun ikinci adımı (`claude auth login`), "Sekmede aç" ve
+izin vermek çalışmazdı. Klasör, içinde `claude` varsa ve zaten PATH'te değilse sekmenin
+PATH'inin sonuna ekleniyor. Kullanıcının kayıtlı PATH'ini değiştiren bir kurulum adımı
+seçilmedi: fazladan adım, üstelik yalnızca bizim için gereken kalıcı bir değişiklik.
+
+**Sıra neden duruyor.** Sıradaki iş yalnızca önceki "Bitti" ya da "Atlandı" olunca başlıyor:
+yarım kalanın arkasındaki yanlış temelin üstüne yürürdü. Claude'un `done` dediği ama soruyla
+biten iş de "Soru sordu" sayılıyor, son yanıtı hata olan iş hiçbir zaman "Bitti" değil.
+
+**Aynı işi iki kez yaptırmamak.** `claude --bg` yanıt vermezse iş "başlamadı" sayılmıyor,
+listede kimliği ya da adıyla iki dakika aranıyor. Kendiliğinden yinelenen üç başlatma var:
+sıfırlanan kullanım sınırı (iş başına üç kez), hiç başlamamış işin denetimleri (dakikada bir)
+ve session'ı açık olduğu için iletilemeyen yanıt (üç kez). `jobs.lock` da bunun için:
+geliştirme yapısı kurulu uygulamanın veri klasörünü açabiliyor, kilidi alamayan kopya sırayı
+yalnızca gösteriyor. Daha yeni bir sürümün yazdığı `jobs.json`a dokunulmuyor.
+
+**Kullanıcıda kalanlar.** İzin ve plan onayı yalnızca sekmede. N-Terminal commit atmıyor. İş
+yalnızca ekrandan başlıyor, MCP ile eklenemiyor. Uygulama kapanıp açılınca sıra duraklatılmış
+geliyor; güncellemeden sonra sürüyor.
+
+**Öteki özelliklerle birlikte.**
+
+- Bildirim Ayarlar'daki kendi kutusuna, zile ve projenin grubuna uyuyor (`turnNotices.ts`
+  `silenced`). Durdurulamayan iş hepsi kapalıyken de söyleniyor, ama pencerenin içinde.
+- İşin sekmesi güncellemeden sonra aynı session'la geri açılıyor (`reopenJob`). Çalışan işe
+  bağlanan Claude süreç kaydı yazmıyor: session komuttan biliniyor, "konuşması yok" yanıtı
+  onun için sayılmıyor. Sayılsaydı sekme boş bir Claude ile açılırdı.
+- Sıra, arayüz sekmelerini bildirene kadar iş başlatmıyor (`Inner::tabs_known`, en çok 15
+  saniye). Güncellemeden sonra session'ının kapanmasını bekleyen iş, sekme daha geri
+  açılmadan o session'a girerdi. Bildirim açılıştan yarım saniye kadar sonra geliyor.
+- Kapalı ağ sunucusundaki klasör sırayı 42 saniye kilitlerdi: projenin kökü sıra
+  kilitliyken aranıyor. Session listesinin denetimi kullanılıyor (`agents::share_closed`).
+
+**Agora** ([ersinkoc/Agora](https://github.com/ersinkoc/Agora)) kullanıcının isteğiyle
+incelendi. Terminale yazıp durumu kancalardan ve ekrandan okuyor, ajanları bir akış diliyle
+bağlıyor; `--bg` kullanmıyor. Oradaki uyarılardan çıkanlar: kesilen iş sürdürülürken önce
+duruma baktırmak, önceki sonucu çit içinde vermek, saat geri alınınca donmamak, Claude'un
+kendi bildirimini kullanıcı iletisi saymamak. Akış dili, roller ve ajanlar arası ileti
+alınmadı.
+
+**Doğrulama.** Dayanılan davranışlar: `node scripts/claude-bg-deneme.mjs`, yaklaşık bir
+dakika, token harcamıyor. **Claude Code güncellenince onu koşun**, hangisinin değiştiğini
+söylüyor. Kurallar: `jobs_tests.rs`, `claude_bg_tests.rs`, `job_runner_tests.rs`,
+`jobsPage.test.tsx`, `useJobs.test.ts`, `jobs.test.ts`. Gerçek pencerede (Windows 11,
+geliştirme derlemesi, gerçek Claude Code, sahte API): kurulumdan sonuca bütün durumlar,
+yanıtlama, sekmede izin, işin sekmesinde `/clear` yazıp durdurmak ve sürdürmek, Claude'un iş
+sırasında açtığı worktree'nin kalması, uygulama ölünce süren iş (tam başlarken ölünce de),
+yazılamayan ve daha yeni sürümden kalan `jobs.json`, dar pencere, açık ve koyu tema, üç
+tasarım, zil ve sessiz grup, güncelleme gibi kapatılıp açılınca işe bağlı sekme.
+
 ## 2. Açık işler
 
 Sıra önerisi yukarıdan aşağı.
@@ -3333,6 +3432,26 @@ Bkz. §1.45.
 - **Kaldırınca** `AppUserModelId` altındaki üç değer kayıt defterinde kalıyor.
 - **Ekranda bekleyen başka bir bildirim** (ör. Claude masaüstününki) varsa afiş onun
   kapanmasını bekliyor; Windows'un sırası.
+
+### 2.15 İşlerin açık uçları
+
+Bkz. §1.47.
+
+- **Gerçek hesapla denenmedi** (kullanıcı atladı, 31 Aralık 2026). Orada bakılacaklar:
+  Türkçe işte "bitti" ile "soru sordu" ayrımı (kararı Claude Code'un küçük bir isteği
+  veriyor), arkadaki `auto` izin kipi (izin seçilmeyen iş onunla çalışıyor), gerçek sınır
+  iletisi, uzun sohbet sürdürülürken çıkabilen "Resume this conversation?" penceresi.
+- **macOS ve Linux'ta denenmedi.** macOS'ta PATH oturum kabuğundan okunuyor (`login_path`).
+- **Kendi worktree'sindeki session'a iş verilemiyor.** İş bitince worktree silinmesin diye
+  session listede kalıyor, sonraki iş de orada kendi izniyle çalışamazdı.
+- **Sekmeden İşler'e dönüş düğmesi yok.** Çizimde vardı, `TerminalArea.tsx`i değiştirmek
+  gerekiyor.
+- **Arkada kalan komut.** Claude bir testi arkada başlatıp bitirirse iş kapanınca test de
+  kapanıyor, sonuçta söylenmiyor.
+- **Sonraki sürümler.** Denetim komutu (kalırsa çıktısını Claude'a geri vermek), değişen
+  dosyalar, işi böldürme, MCP'den iş önerme; ardından ayrı worktree'lerde paralel iş ve
+  Codex. İzni sayfadan yanıtlamak mümkün (`PermissionRequest` kancası) ama "N-Terminal izin
+  vermez" kuralını değiştirir, kullanıcıya sorulmalı.
 
 ---
 

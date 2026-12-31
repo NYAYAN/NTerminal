@@ -5,16 +5,18 @@
 //! platformda da isletim sisteminin kendi arayuzu var; ikisinin crate'i de
 //! Tauri'nin derleme grafiginde zaten bulunuyordu.
 //!
-//! Her sekmenin tek bildirimi var: yenisi eskisinin yerine geciyor.
+//! Her hedefin (sekme ya da is) tek bildirimi var: yenisi eskisinin yerine
+//! geciyor.
 
 use tauri::{AppHandle, Emitter};
 
-/// Bildirime tiklandi; yuk sekmenin kimligi. Arayuzdeki karsiligi
+/// Bildirime tiklandi; yuk bildirimin hedefi. Arayuzdeki karsiligi
 /// `NOTIFY_CLICK_EVENT` (`ipc.ts`).
 pub const CLICK_EVENT: &str = "notify:click";
 
 pub struct Notice {
-    pub tab_id: String,
+    /// Tiklaninca acilacak: sekmenin kimligi ya da `job:<is>`.
+    pub target: String,
     pub title: String,
     /// Basligin altindaki satirlar; Windows en cok ikisini gosteriyor.
     pub lines: Vec<String>,
@@ -27,16 +29,16 @@ pub fn show(app: &AppHandle, notice: &Notice) -> anyhow::Result<()> {
 }
 
 /// Tiklamalari dinlemeye baslar. Acilista: onceki calismadan kalan bildirimler
-/// de dogru sekmeyi aciyor, sekme kimlikleri calisma alaninda kalici.
+/// de dogru yeri aciyor, sekmelerin ve islerin kimlikleri diskte kalici.
 pub fn setup(app: &AppHandle) {
     platform::setup(app);
 }
 
 /// Pencere gizli, simge durumunda ya da arkada olabilir: once o gelsin.
 #[cfg(any(windows, target_os = "macos"))]
-fn clicked(app: &AppHandle, tab_id: &str) {
+fn clicked(app: &AppHandle, target: &str) {
     crate::tray::show_main(app);
-    let _ = app.emit_to("main", CLICK_EVENT, tab_id);
+    let _ = app.emit_to("main", CLICK_EVENT, target);
 }
 
 /// Metni bildirim XML'ine koyar. Denetim karakterleri XML 1.0'da yasak ve
@@ -63,7 +65,7 @@ fn toast_xml(notice: &Notice) -> String {
         .chain(&notice.lines)
         .map(|line| format!("<text>{}</text>", xml(line)))
         .collect();
-    let launch = xml(&notice.tab_id);
+    let launch = xml(&notice.target);
     format!("<toast launch=\"{launch}\"><visual><binding template=\"ToastGeneric\">{texts}</binding></visual></toast>")
 }
 
@@ -194,8 +196,8 @@ mod platform {
             _count: u32,
         ) -> windows::core::Result<()> {
             // SAFETY: `launch` metni, NUL ile bitiyor.
-            let tab_id = unsafe { args.to_string() }?;
-            clicked(&self.0, &tab_id);
+            let target = unsafe { args.to_string() }?;
+            clicked(&self.0, &target);
             Ok(())
         }
     }
@@ -205,7 +207,7 @@ mod platform {
         doc.LoadXml(&HSTRING::from(toast_xml(notice)))?;
         let toast = ToastNotification::CreateToastNotification(&doc)?;
         toast.SetGroup(&HSTRING::from(GROUP))?;
-        toast.SetTag(&HSTRING::from(tag(&notice.tab_id)))?;
+        toast.SetTag(&HSTRING::from(tag(&notice.target)))?;
         let id = HSTRING::from(own_identity(app).0);
         ToastNotificationManager::CreateToastNotifierWithId(&id)?.Show(&toast)?;
         Ok(())
@@ -213,9 +215,9 @@ mod platform {
 
     /// Etiket en cok 64 karakter; sekme kimligi disaridan (elle duzenlenmis
     /// `workspace.json`) daha uzun gelebilir.
-    fn tag(tab_id: &str) -> String {
+    fn tag(target: &str) -> String {
         let mut hash = DefaultHasher::new();
-        tab_id.hash(&mut hash);
+        target.hash(&mut hash);
         format!("{:016x}", hash.finish())
     }
 
@@ -287,8 +289,8 @@ mod platform {
                 response: &UNNotificationResponse,
                 done: &DynBlock<dyn Fn()>,
             ) {
-                let tab_id = response.notification().request().identifier().to_string();
-                clicked(self.ivars(), &tab_id);
+                let target = response.notification().request().identifier().to_string();
+                clicked(self.ivars(), &target);
                 done.call(());
             }
         }
@@ -320,7 +322,7 @@ mod platform {
         content.setBody(&NSString::from_str(&notice.lines.join("\n")));
         content.setSound(Some(&UNNotificationSound::defaultSound()));
         let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
-            &NSString::from_str(&notice.tab_id),
+            &NSString::from_str(&notice.target),
             &content,
             None,
         );

@@ -30,7 +30,11 @@ vi.mock("../lib/ipc", async (original) => {
     ...actual,
     ...Object.fromEntries(listeners.map((name) => [name, async () => () => {}])),
     api: new Proxy(
-      { openPorts: async () => [POSTGRES], projectsScan: async () => [] } as Record<string, unknown>,
+      {
+        openPorts: async () => [POSTGRES],
+        projectsScan: async () => [],
+        jobsState: async () => ({ readOnly: false, trouble: null, at: 1, paused: false, reopened: null, jobs: [] }),
+      } as Record<string, unknown>,
       { get: (target, prop) => target[prop as string] ?? (async () => undefined) },
     ),
   };
@@ -207,6 +211,34 @@ describe("kenar çubuğu düğmesi", () => {
     expect(place()).toEqual(["grail-head"]);
     await push();
     expect([place(), ui().page]).toEqual([[], "ports"]);
+  });
+});
+
+/** İşler aynı katmanda; formdaki tuşlar altta kalan terminale gitmemeli. */
+describe("İşler sayfası", () => {
+  const jobs = () => screen.queryByRole("region", { name: "İşler" });
+
+  it("sütunu ve terminali örtüyor; Esc ve Ctrl+W kapatıyor", async () => {
+    await app();
+    for (const combo of ["Escape", "Ctrl+W"]) {
+      await act(async () => useStore.getState().setUi({ page: "jobs" }));
+      expect(jobs()).not.toBe(null);
+      expect([covered(".column-slot"), covered(".main")]).toEqual([true, true]);
+      await press(combo);
+      expect(jobs()).toBe(null);
+      expect(tabs()).toEqual(["web", "api", "ev"]);
+    }
+  });
+});
+
+describe("bildirim", () => {
+  it("düğmesi işini yapıp bildirimi kapatıyor", async () => {
+    await app();
+    const run = vi.fn();
+    await act(async () => useStore.getState().toast("Çıkarıldı", "info", { label: "Geri al", run }));
+    fireEvent.click(screen.getByRole("button", { name: "Geri al" }));
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(ui().toast).toBe(null);
   });
 });
 

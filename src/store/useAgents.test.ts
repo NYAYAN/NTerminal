@@ -32,6 +32,7 @@ const h = vi.hoisted(() => ({
   metaSave: vi.fn(async (_meta: unknown) => {}),
   apps: [] as AgentTool[],
   openApp: vi.fn(async (_tool: AgentTool, _id: string) => {}),
+  jobTabs: [] as string[][],
   remove: vi.fn(async (refs: SessionRef[]) => refs),
 }));
 
@@ -55,6 +56,7 @@ vi.mock("../lib/ipc", () => ({
       agentApps: async () => h.apps,
       agentOpenApp: (tool: AgentTool, id: string) => h.openApp(tool, id),
       agentDelete: (refs: SessionRef[]) => h.remove(refs),
+      jobsTabs: async (ids: string[]) => void h.jobTabs.push(ids),
     } as Record<string, unknown>,
     { get: (target, prop) => target[prop as string] ?? (async () => undefined) },
   ),
@@ -63,7 +65,7 @@ vi.mock("../lib/ipc", () => ({
 }));
 
 const { sessions: terminals, useStore } = await import("./useStore");
-const { startAgents, useAgents } = await import("./useAgents");
+const { launch, startAgents, useAgents } = await import("./useAgents");
 const { emptyMeta } = await import("../lib/agentMeta");
 
 const A = "11111111-1111-4111-8111-111111111111";
@@ -194,6 +196,7 @@ beforeEach(() => {
   h.openApp.mockClear();
   h.openTools.mockReset().mockResolvedValue([]);
   h.applyUpdate.mockReset().mockResolvedValue(undefined);
+  h.jobTabs = [];
   scan();
   terminals.clear();
   useAgents.setState({ meta: emptyMeta(), loaded: false, scan: null, runs: {}, reopening: [] });
@@ -455,6 +458,16 @@ describe("oturumu açmak", () => {
     expect(useStore.getState().groups[0].tabs).toHaveLength(3);
   });
 
+  it("arka planda çalışan işe sormadan bağlanıyor", async () => {
+    const ask = vi.fn(async () => false);
+    useStore.setState({ askConfirm: ask });
+    scan({ ...S, open: "background" });
+    await basla();
+    await useAgents.getState().open(S, "app");
+    expect(ask).not.toHaveBeenCalled();
+    expect(useStore.getState().groups[0].tabs).toHaveLength(3);
+  });
+
   it("klasörü silinmiş oturum projesinin kökünde açılıyor", async () => {
     const eski = session(A, { cwd: "/w/app/.claude/worktrees/x", missing: true });
     scan(eski);
@@ -550,6 +563,15 @@ describe("güncellemeden sonra geri açmak", () => {
     expect(not()).toEqual({ t1: { command: `claude ${YOLO}`, key: null } });
   });
 
+  it("çalışan bir işe bağlı sekme aynı session'la açılıyor", async () => {
+    await basla();
+    await komut("t1", `claude --resume ${A}`);
+    // Bağlanan Claude'un kaydı yok, hangi session olduğunu bildirmiyor.
+    h.openTools.mockResolvedValue([acik("t1", { sessionId: null, saved: false, args: ["--resume", A] })]);
+    await guncelle();
+    expect(not()).toEqual({ t1: { command: `claude --resume ${A}`, key: `claude:${A}` } });
+  });
+
   it("hangi session olduğu bilinmiyorsa ve kabuk istemini bildirmiyorsa not yok", async () => {
     await basla();
     await komut("t1", "claude");
@@ -641,6 +663,105 @@ describe("güncellemeden sonra geri açmak", () => {
   });
 });
 
+describe("sekmeye yalnızca yazılan komut", () => {
+  const YAZILAN = "claude auth login";
+  const kutu = (acik: boolean) =>
+    useStore.setState(({ settings }) => ({
+      settings: { ...settings, behavior: { ...settings.behavior, appInput: acik } },
+    }));
+
+  /** Yeni sekmede bekleyen komut; kabuğu isteme gelmiş. */
+  async function yaz() {
+    await basla();
+    const yeni = launch(YAZILAN, "app", null, null, false)!;
+    const kabuk = terminal({ atPrompt: true, integration: true });
+    terminals.set(yeni, kabuk as never);
+    sinyal(yeni, true);
+    await vi.advanceTimersByTimeAsync(0);
+    return { yeni, kabuk };
+  }
+
+  afterEach(() => useStore.getState().setAppInputSink(null));
+
+  it("Enter kullanıcının; ikinci istemde yeniden yazılmıyor", async () => {
+    kutu(false);
+    const { yeni, kabuk } = await yaz();
+    sinyal(yeni, false);
+    sinyal(yeni, true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kabuk.insertCommand).toHaveBeenCalledExactlyOnceWith(YAZILAN, false);
+    expect(run(yeni)).toBe(undefined);
+  });
+
+  it("komut kutusu açıkken terminale değil kutuya; kutu çizilene kadar bekliyor", async () => {
+    // Görülen: komut ızgarada duruyor, altındaki kutu "Komut yazın" diyordu.
+    kutu(true);
+    const { kabuk } = await yaz();
+    const alici = vi.fn();
+    useStore.getState().setAppInputSink(alici);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(alici).toHaveBeenCalledExactlyOnceWith(YAZILAN, "replace");
+    expect(kabuk.insertCommand).not.toHaveBeenCalled();
+    useStore.getState().setAppInputSink(vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(alici).toHaveBeenCalledTimes(1);
+  });
+
+  it("öteki sekmenin kutusuna düşmüyor, sekmeye dönülünce yazılıyor", async () => {
+    kutu(true);
+    const { yeni } = await yaz();
+    const alici = vi.fn();
+    useStore.getState().setActiveTab("t1");
+    useStore.getState().setAppInputSink(alici);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(alici).not.toHaveBeenCalled();
+    useStore.getState().setActiveTab(yeni);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(alici).toHaveBeenCalledExactlyOnceWith(YAZILAN, "replace");
+  });
+});
+
+/**
+ * Sıra, sekmede açık olan session'ı arkasından dürtmesin diye bunları biliyor;
+ * bağlanan sekme süreç kaydı yazmadığı için Rust kendisi göremiyor.
+ */
+describe("işlerin sırasına bildirilen session'lar", () => {
+  const S = session(A);
+
+  it("açılır açılmaz ve kapanınca; değişmeyen liste yeniden gitmiyor", async () => {
+    scan(S);
+    await basla();
+    await useAgents.getState().open(S, "app");
+    const yeni = activeTab()!;
+    // Boş ilk bildirim: sıra onu bekliyor. Sonraki, kabuk daha doğmadan.
+    expect(h.jobTabs).toEqual([[], [A]]);
+    terminals.set(yeni, terminal({ atPrompt: true, integration: true }) as never);
+    sinyal(yeni, true);
+    await komut(yeni, `claude --resume ${A}`);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.jobTabs).toEqual([[], [A]]);
+    await bitti(yeni);
+    expect(h.jobTabs).toEqual([[], [A], []]);
+  });
+
+  it("güncellemeden sonra geri açılacaklar ilk bildirimde", async () => {
+    h.meta = { reopen: { w1: { command: `claude --resume ${A}`, key: `claude:${A}` } } };
+    await basla();
+    expect(h.jobTabs).toEqual([[A]]);
+  });
+
+  it("sekme kapanınca da; başka araçların session'ı gitmiyor", async () => {
+    await basla();
+    await komut("t1", `codex resume ${B}`);
+    expect(h.jobTabs).toEqual([[]]);
+    await komut("w1", `claude --resume ${A}`);
+    expect(h.jobTabs).toEqual([[], [A]]);
+    useStore.setState({ groups: [group("app", [tab("t1"), tab("t2")]), group("web", [])] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.jobTabs).toEqual([[], [A], []]);
+  });
+});
+
 describe("kullanıcının düzeni", () => {
   it("okunmadan önce yazılmıyor, okununca olduğu gibi geliyor", async () => {
     h.meta = { names: { "claude:x": "Ad" } };
@@ -676,11 +797,15 @@ describe("masaüstü uygulamasında açmak", () => {
     // Başka bir terminalde; liste eski, bilgi tıklayınca okunuyor.
     scan({ ...S, open: "elsewhere" });
     await useAgents.getState().openInApp(S);
+    // Arka planda çalışan iş de: uygulama onu ikinci kez açardı.
+    scan({ ...S, open: "background" });
+    await useAgents.getState().openInApp(S);
     // Bir sekmede: süreç kaydı olmayan araçta (Codex) da biliniyor.
     scan(S);
     await komut("w1", `claude --resume ${A}`);
     await useAgents.getState().openInApp(S);
     expect(ask.mock.calls.map(([request]) => request.title)).toEqual([
+      "Session başka bir yerde açık",
       "Session başka bir yerde açık",
       "Session bir sekmede açık",
     ]);

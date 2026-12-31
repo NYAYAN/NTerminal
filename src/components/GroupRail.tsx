@@ -8,8 +8,9 @@ import { portLabel } from "../lib/serverLinks";
 import { isLocked, visibleGroups } from "../lib/tabs";
 import { readableAccent } from "../lib/themes";
 import { useAgents } from "../store/useAgents";
+import { useJobsWaiting } from "../store/useJobs";
 import { usePorts } from "../store/usePorts";
-import { sessions, useStore } from "../store/useStore";
+import { isFullPage, sessions, useStore } from "../store/useStore";
 import type { Group, TabState } from "../types";
 import { AgentSessions } from "./AgentSessions";
 import { ContextMenu, useContextMenu, type MenuEntry } from "./ContextMenu";
@@ -25,6 +26,7 @@ import {
   SessionsIcon,
   CloseIcon,
   GearIcon,
+  JobsIcon,
   LayersIcon,
   PlusIcon,
   PortsIcon,
@@ -45,7 +47,7 @@ type RailTip = { text: string; left: number; top: number } | null;
 
 /**
  * Geniş rayın inebileceği ve çıkabileceği genişlik (px); `kokpit.css` ile aynı.
- * Alt sınırda dipteki beş araç hâlâ yan yana, üst sınır kenar çubuğununki.
+ * Alt sınırda dipteki araçlar hâlâ yan yana, üst sınır kenar çubuğununki.
  */
 const MIN_WIDTH = 200;
 const MAX_WIDTH = 480;
@@ -156,6 +158,7 @@ export function GroupRail() {
   const column = useStore((s) => s.ui.column);
   const page = useStore((s) => s.ui.page);
   const shared = usePorts((s) => !!s.lan?.open.length);
+  const { waiting: jobsWaiting, label: jobsLabel } = useJobsWaiting();
   const setUi = useStore((s) => s.setUi);
   const store = useStore.getState;
   const key = (action: string) => prettyCombo(keybindings[action] ?? "");
@@ -217,7 +220,7 @@ export function GroupRail() {
 
   // Tam sayfanın altında kalan panel açık sayılmıyor: düğmesi onu gösteriyor.
   const panelOn = (mode: string) => !page && historyOpen && panelMode === mode;
-  const boardOn = page !== "ports" && column === "sessions";
+  const boardOn = !isFullPage(page) && column === "sessions";
   const togglePanel = (mode: "history" | "favorites" | "git") =>
     setUi(panelOn(mode) ? { historyOpen: false } : { historyOpen: true, panelMode: mode });
 
@@ -672,6 +675,17 @@ export function GroupRail() {
         >
           <PortsIcon size={15} />
           {shared && <span className="lan-dot" />}
+        </button>
+        <button
+          type="button"
+          className={page === "jobs" ? "grail-tool on" : "grail-tool"}
+          aria-pressed={page === "jobs"}
+          aria-label={jobsLabel}
+          {...tipProps(jobsLabel)}
+          onClick={() => store().togglePage("jobs")}
+        >
+          <JobsIcon size={15} />
+          {jobsWaiting > 0 && <b className="jobs-badge">{jobsWaiting}</b>}
         </button>
         {/* İSTEK: "komut geçmişi iconu kaldır, yerine Tüm Sessionlar burada da
             olsun". Geçmiş sağ panelin sekmesinde ve kısayolunda. */}

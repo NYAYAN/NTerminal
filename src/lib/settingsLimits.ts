@@ -39,6 +39,11 @@ export const LIMITS = {
   scrollbackSaveLines: { min: 0, max: 20_000, fallback: 2_000 },
   historyLimit: { min: 100, max: 500_000, fallback: 50_000 },
   mcpPort: { min: 1024, max: 65_535, fallback: 47_821 },
+  jobParallel: { min: 1, max: 4, fallback: 2 },
+  /** Dakika; 0 sınırsız. */
+  jobLimitMin: { min: 0, max: 1_440, fallback: 120 },
+  /** Gün; 0 hep. */
+  jobKeepDays: { min: 0, max: 3_650, fallback: 30 },
 } as const satisfies Record<string, Limit>;
 
 /** Sayıyı aralığa çeker; sayı değilse `fallback`. */
@@ -93,6 +98,9 @@ export function sanitizeBehavior(b: Behavior): Behavior {
     ...b,
     scrollbackSaveLines: clampInt(b.scrollbackSaveLines, LIMITS.scrollbackSaveLines),
     historyLimit: clampInt(b.historyLimit, LIMITS.historyLimit),
+    jobParallel: clampInt(b.jobParallel, LIMITS.jobParallel),
+    jobLimitMin: clampInt(b.jobLimitMin, LIMITS.jobLimitMin),
+    jobKeepDays: clampInt(b.jobKeepDays, LIMITS.jobKeepDays),
   };
   return sameFields(b, next) ? b : next;
 }

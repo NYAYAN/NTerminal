@@ -152,7 +152,11 @@ function turnsOf(list: readonly AgentMessage[]): AgentMessage[][] {
  * İSTEK: "Siz, Claude şeklinde geldi, daha iyi anlaşılır olması adına revize
  * edelim". Sohbet: kullanıcının yazdıkları sağda balonda, aracınkiler solda.
  */
-function Messages({ session: { tool, id, updatedAt } }: { session: AgentSession }) {
+export function Messages({
+  session: { tool, id, updatedAt },
+}: {
+  session: Pick<AgentSession, "tool" | "id"> & { updatedAt: number | null };
+}) {
   const t = useT();
   // `undefined`: okunuyor. `null`: okunamıyor.
   const [list, setList] = useState<AgentMessage[] | null | undefined>(undefined);

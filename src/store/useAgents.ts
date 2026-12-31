@@ -22,6 +22,7 @@ import { matchRuns, type AgentRun } from "../lib/agentSessions";
 import { t, tp } from "../lib/i18n";
 import { api } from "../lib/ipc";
 import { opensShell } from "../lib/labels";
+import type { TerminalSession } from "../terminal/TerminalSession";
 import type {
   AgentOpenTool,
   AgentRunning,
@@ -119,7 +120,8 @@ export const useAgents = create<AgentsState>((set, get) => ({
     if (shown) return store.setActiveTab(shown);
 
     const now = await latest(session);
-    if (now.open) {
+    // İşin session'ını sürdürmek ona bağlanıyor, ikinci bir kopya açmıyor.
+    if (now.open && now.open !== "background") {
       const ok = await store.askConfirm({
         title: t("agents.openElsewhereTitle"),
         message: t("agents.openElsewhere"),
@@ -147,7 +149,7 @@ export const useAgents = create<AgentsState>((set, get) => ({
     const now = await latest(session);
     const inTab = tabOf(agentKey(session)) !== null;
     // Uygulamanın kendisinde açıksa soru yok: bağlantı onu öne getiriyor.
-    if (inTab || now.open === "elsewhere") {
+    if (inTab || (now.open && now.open !== "app")) {
       const ok = await store.askConfirm({
         title: t(inTab ? "agents.openInTabTitle" : "agents.openElsewhereTitle"),
         message: t(inTab ? "agents.openInTab" : "agents.openElsewhere"),
@@ -211,11 +213,19 @@ async function latest(session: AgentSession): Promise<AgentSession> {
 
 // ----------------------------------------------------- yeni sekmede komut
 
-/** Kabuğu açılmakta olan sekmelere yazılacak komutlar; `quiet` odağı almıyor. */
-const pending = new Map<string, ReopenJob & { sent: boolean; quiet?: boolean }>();
+/** Kabuğu açılmakta olan sekmelere yazılacak komutlar. */
+interface PendingCommand extends ReopenJob {
+  /** `false`: yalnızca yazılıyor, Enter kullanıcının. */
+  run: boolean;
+  sent: boolean;
+  /** Güncellemeden sonra geri açılan: odağı almıyor. */
+  quiet?: boolean;
+}
+
+const pending = new Map<string, PendingCommand>();
 
 /** Oturumun açık olduğu (ya da açılmakta olduğu) sekme. */
-function tabOf(key: AgentKey): string | null {
+export function tabOf(key: AgentKey): string | null {
   for (const run of Object.values(useAgents.getState().runs)) {
     if (run.sessionId && agentKey({ tool: run.tool, id: run.sessionId }) === key) return run.tabId;
   }
@@ -229,15 +239,17 @@ export function launch(
   groupId: string,
   cwd: string | null,
   key: AgentKey | null = null,
+  run = true,
 ): string | null {
   const tabId = useStore.getState().addTab({ groupId, cwd });
-  if (tabId) pending.set(tabId, { command, key, sent: false });
+  if (tabId) pending.set(tabId, { command, key, run, sent: false });
+  reportTabs();
   return tabId;
 }
 
 /** Komutu var olan bir sekmede çalıştırır: kabuk istemdeyse hemen, değilse gelince. */
 export function launchIn(tabId: string, command: string) {
-  pending.set(tabId, { command, key: null, sent: false });
+  pending.set(tabId, { command, key: null, run: true, sent: false });
   sendPending();
 }
 
@@ -254,12 +266,57 @@ function sendPending() {
     if (job.sent || !terminal || terminal.pid === null) continue;
     const { atPrompt, integration } = terminal.inputSignals();
     if (!atPrompt && (integration || job.quiet)) continue;
+    if (!job.run) {
+      // Çalıştırmak kullanıcının: bitmesi beklenen bir komut yok.
+      if (typeOnly(tabId, terminal, job.command)) pending.delete(tabId);
+      continue;
+    }
     job.sent = true;
     if (job.quiet) terminal.submitCommand(job.command);
     else terminal.insertCommand(job.command, true);
     // Entegrasyonlu kabuk komutun başladığını kendisi bildirecek.
     if (!integration) commandStarted(tabId, job.command);
   }
+}
+
+/**
+ * Komutu satıra koyar, çalıştırmaz; `false`: henüz konamadı.
+ *
+ * Uygulama komut satırı açıkken satır kabukta değil kutuda, kutu da yalnızca
+ * etkin sekmenin: başka sekmeye geçildiyse geri dönülene kadar bekliyor.
+ */
+function typeOnly(tabId: string, terminal: TerminalSession, command: string): boolean {
+  const state = useStore.getState();
+  const { settings, appInputSink } = state;
+  if (!settings.behavior.appInput || !terminal.inputSignals().integration) {
+    terminal.insertCommand(command, false);
+    return true;
+  }
+  if (activeTabId(state) !== tabId || !appInputSink) return false;
+  appInputSink(command, "replace");
+  return true;
+}
+
+/** En son bildirilen; `null`: daha hiç. */
+let reported: string | null = null;
+
+/**
+ * Sekmelerde açık Claude session'larını sıraya bildirir: iş onların arkasından
+ * dürtülmesin. Çalışan bir işe bağlanan sekme süreç kaydı yazmıyor, Rust bunu
+ * kendisi göremiyor.
+ */
+function reportTabs() {
+  const runs = Object.values(useAgents.getState().runs);
+  const keys = [
+    ...runs.map(({ tool, sessionId }) => sessionId && agentKey({ tool, id: sessionId })),
+    ...[...pending.values()].map(({ key }) => key),
+  ];
+  const claude = agentKey({ tool: "claude", id: "" });
+  const ids = keys.filter((key) => !!key && key.startsWith(claude)) as AgentKey[];
+  const list = [...new Set(ids)].map((key) => key.slice(claude.length)).sort();
+  if (list.join() === reported) return;
+  reported = list.join();
+  void api.jobsTabs(list).catch(() => {});
 }
 
 // ------------------------------------------- güncellemeden sonra geri açma
@@ -295,7 +352,9 @@ function reopenJob(tabId: string, answer: AgentOpenTool | undefined): ReopenJob 
   const own = answer?.tool === run.tool ? answer : null;
   const sessionId = own?.sessionId ?? run.sessionId;
   if (!sessionId || (!own && !typed)) return null;
-  const saved = own?.saved ?? true;
+  // Çalışan bir işe bağlanan Claude süreç kaydı yazmıyor: `saved` o zaman
+  // komuttan bilinen session için değil, sekme boş bir Claude ile açılırdı.
+  const saved = own?.sessionId ? own.saved : true;
   const folder = own && own.folderKey !== tabFolderKey(tabId) ? own.cwd : null;
   const agent = { tool: run.tool, sessionId, saved, typed, args: own?.args ?? [], folder };
   const command = reopenCommand(agent, terminal.family());
@@ -309,7 +368,9 @@ function reopenNoted(jobs: AgentMeta["reopen"]) {
   // Not önce siliniyor: yarıda kalan açılış aynı komutları bir daha çalıştırmasın.
   void api.agentMetaSave(useAgents.getState().meta).catch(() => {});
   const known = Object.entries(jobs).filter(([tabId]) => tabById(tabId));
-  for (const [tabId, job] of known) pending.set(tabId, { ...job, sent: false, quiet: true });
+  for (const [tabId, job] of known) {
+    pending.set(tabId, { ...job, run: true, sent: false, quiet: true });
+  }
   useAgents.setState({ reopening: known.map(([tabId]) => tabId) });
   sendPending();
 }
@@ -339,6 +400,7 @@ function setRun(tabId: string, run: AgentRun | null) {
   if (run) next[tabId] = run;
   else delete next[tabId];
   useAgents.setState({ runs: next });
+  reportTabs();
   if (runs[tabId]?.tool !== run?.tool) followActive();
 }
 
@@ -360,12 +422,14 @@ function commandStarted(tabId: string, command: string | null) {
   startedAt.set(tabId, Date.now());
   const agent = commandAgent(command);
   if (agent) setRun(tabId, newRun(tabId, at.groupId, agent));
+  reportTabs();
   rearm();
 }
 
 function commandEnded(tabId: string) {
   startedAt.delete(tabId);
   if (pending.get(tabId)?.sent) pending.delete(tabId);
+  reportTabs();
   const run = useAgents.getState().runs[tabId];
   if (!run) return;
   setRun(tabId, null);
@@ -442,6 +506,15 @@ function withSession(run: AgentRun, sessionId: string, exact: boolean): AgentRun
   if (run.sessionId === sessionId) return run.exact === exact ? run : { ...run, exact };
   // Araç içinde başka bir oturuma geçildi: onun açılışı şimdi.
   return { ...run, sessionId, exact, since: run.sessionId ? Date.now() : run.since };
+}
+
+/** İşin session'ı değişti (bağlı sekmede `/clear`): sekmesi yenisini gösteriyor. */
+export function moveSession(from: string, to: string) {
+  for (const run of Object.values(useAgents.getState().runs)) {
+    if (run.tool === "claude" && run.sessionId === from) {
+      setRun(run.tabId, withSession(run, to, false));
+    }
+  }
 }
 
 /**
@@ -564,10 +637,16 @@ function onStoreChange(state: StoreState, prev: StoreState) {
     if (pending.size > 0) queueMicrotask(sendPending);
     arm();
   }
+  const tabChanged = activeTabId(state) !== activeTabId(prev);
+  // Kutu yeni sekmede kendini boşaltıyor; yazılacak komut ondan sonra.
+  if (pending.size > 0 && (tabChanged || state.appInputSink !== prev.appInputSink)) {
+    window.setTimeout(sendPending);
+  }
   if (state.groups === prev.groups && state.activeGroupId === prev.activeGroupId) return;
   for (const id of pending.keys()) if (!tabById(id)) pending.delete(id);
   for (const id of Object.keys(useAgents.getState().runs)) if (!tabById(id)) commandEnded(id);
-  if (activeTabId(state) !== activeTabId(prev)) {
+  if (reported) reportTabs();
+  if (tabChanged) {
     followActive();
     arm();
   }
@@ -596,7 +675,9 @@ export function startAgents(): () => void {
       // Seçilmiş ana klasörler belgede; ilk tarama onlardan önce başladı.
       if (Object.keys(useAgents.getState().meta.folders).length > 0) watchFolders();
     })
-    .catch(() => {});
+    .catch(() => {})
+    // Boşsa da: işlerin sırası, geri açılan sekmeleri öğrenmeden iş başlatmıyor.
+    .then(reportTabs);
   void useAgents.getState().refresh();
   findApps();
   setBeforeUpdate(noteOpen);
@@ -622,5 +703,6 @@ export function startAgents(): () => void {
     folderTimer = null;
     startedAt.clear();
     pending.clear();
+    reported = null;
   };
 }

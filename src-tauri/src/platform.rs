@@ -290,6 +290,65 @@ pub fn copy_secret(text: String) -> Result<(), arboard::Error> {
     set.text(text)
 }
 
+/// Bilgisayarın kendiliğinden uyumasını bırakılana kadar engeller: sıradaki iş
+/// yarıda kalmasın. Ekran yine kapanabiliyor, kapak kapatılınca yine uyuyor.
+///
+/// Windows'ta istek onu yapan İŞ PARÇACIĞINA ait: bırakan da o olmalı, bu
+/// yüzden başka bir iş parçacığına taşınamıyor.
+pub struct Awake {
+    #[cfg(target_os = "macos")]
+    helper: std::process::Child,
+    _thread: std::marker::PhantomData<*const ()>,
+}
+
+/// Sistemin reddettiği istekte `None`.
+pub fn keep_awake() -> Option<Awake> {
+    #[cfg(windows)]
+    {
+        // SAFETY: yalnızca bayrak alıyor, belleğe dokunmuyor.
+        let before = unsafe { power::SetThreadExecutionState(power::CONTINUOUS | power::SYSTEM_REQUIRED) };
+        (before != 0).then_some(Awake { _thread: std::marker::PhantomData })
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // `-w`: uygulama çökse de yardımcı onunla birlikte kapanıyor.
+        let helper = std::process::Command::new("/usr/bin/caffeinate")
+            .args(["-i", "-w", &std::process::id().to_string()])
+            .spawn()
+            .ok()?;
+        Some(Awake { helper, _thread: std::marker::PhantomData })
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    None
+}
+
+impl Drop for Awake {
+    fn drop(&mut self) {
+        #[cfg(windows)]
+        // SAFETY: yukarıdaki gibi; aynı iş parçacığı (tür `Send` değil).
+        unsafe {
+            power::SetThreadExecutionState(power::CONTINUOUS);
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let _ = self.helper.kill();
+            let _ = self.helper.wait();
+        }
+    }
+}
+
+/// `winbase.h`: uyku.
+#[cfg(windows)]
+mod power {
+    pub const SYSTEM_REQUIRED: u32 = 0x1;
+    pub const CONTINUOUS: u32 = 0x8000_0000;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        pub fn SetThreadExecutionState(flags: u32) -> u32;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -362,6 +421,21 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn uyutmama_istegi_birakilinca_kalkiyor() {
+        // Çağrı önceki isteği döndürüyor: o anki hâli görmenin yolu bu.
+        // SAFETY: yalnızca bayrak alıyor.
+        let now = || unsafe { power::SetThreadExecutionState(power::CONTINUOUS) };
+        now();
+        let awake = keep_awake().expect("istek reddedildi");
+        assert_ne!(now() & power::SYSTEM_REQUIRED, 0, "istek kaydedilmedi");
+        let again = keep_awake().expect("istek reddedildi");
+        drop(again);
+        assert_eq!(now() & power::SYSTEM_REQUIRED, 0, "istek bırakılmadı");
+        drop(awake);
+    }
+
     #[test]
     fn dosya_yoneticisi_adi_bos_degil() {
         assert!(!file_manager_name().is_empty());
@@ -388,7 +462,7 @@ mod tests {
 ///
 /// Kullanici EYLEMIYLE acilan pencereler (dosya yoneticisi, tarayici) bu
 /// yardimciyi kullanmiyor: orada pencere zaten istenen sey.
-pub fn quiet_command(program: &str) -> std::process::Command {
+pub fn quiet_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
     // `mut` yalnizca Windows dalinda gerekiyor (`creation_flags`); digerlerinde
     // olu kalan uyariyi orada susturuyoruz, Windows'ta gercek uyari korunsun.
     #[cfg_attr(not(windows), allow(unused_mut))]

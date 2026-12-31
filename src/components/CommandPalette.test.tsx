@@ -22,6 +22,7 @@ vi.mock("../lib/ipc", () => ({
 }));
 
 const { useStore } = await import("../store/useStore");
+const { useJobs } = await import("../store/useJobs");
 const { setLanguage } = await import("../lib/i18n");
 const { CommandPalette } = await import("./CommandPalette");
 
@@ -121,6 +122,15 @@ describe("komut paleti", () => {
     fireEvent.click(container.querySelector(".palette-row")!);
     expect(useStore.getState().ui.settingsOpen).toBe(true);
     expect(useStore.getState().ui.paletteOpen).toBe(false);
+  });
+
+  it("yeni iş: İşler sayfası formuyla açılıyor", () => {
+    const { container } = render(<CommandPalette />);
+    fireEvent.change(input(container), { target: { value: "yeni iş" } });
+    expect(rows(container)[0]).toBe("Yeni iş");
+    fireEvent.keyDown(input(container), { key: "Enter" });
+    expect(useStore.getState().ui).toMatchObject({ page: "jobs", paletteOpen: false });
+    expect(useJobs.getState().chosen).toEqual({ kind: "form", key: "new" });
   });
 
   it("içe / dışa aktarma eylemi Ayarlar › Yedekleme'yi açıyor", () => {

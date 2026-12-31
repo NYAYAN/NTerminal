@@ -81,6 +81,13 @@ function settings(patch: Partial<Settings["appearance"]> = {}, behavior = {}): S
       closeAction: "background",
       checkUpdates: true,
       notifyClaudeDone: true,
+      jobParallel: 2,
+      jobLimitMin: 120,
+      jobKeepDays: 30,
+      jobNoCommit: true,
+      jobWaitLimit: true,
+      jobKeepAwake: true,
+      jobNotify: true,
       ...behavior,
     },
     profiles: [],
@@ -195,6 +202,9 @@ describe("Rust sınırlarıyla aynı", () => {
     ["scrollback", "SCROLLBACK"],
     ["scrollbackSaveLines", "SCROLLBACK_SAVE_LINES"],
     ["historyLimit", "HISTORY_LIMIT"],
+    ["jobParallel", "JOB_PARALLEL"],
+    ["jobLimitMin", "JOB_LIMIT_MIN"],
+    ["jobKeepDays", "JOB_KEEP_DAYS"],
   ];
 
   for (const [ts, rs] of pairs) {

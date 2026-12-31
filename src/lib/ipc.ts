@@ -30,6 +30,13 @@ import type {
   ImageData,
   ImportOptions,
   ImportResult,
+  JobAct,
+  JobDetail,
+  JobNotice,
+  JobSetup,
+  JobSpot,
+  JobsView,
+  JobTask,
   LanOpened,
   LanStatus,
   McpCall,
@@ -129,9 +136,31 @@ export const api = {
   agentRunning: (tabIds: string[]) => invoke<AgentRunning[]>("agent_running", { tabIds }),
   /** Aynı araçlar, yeniden açmaya yetecek bilgiyle; güncellemeden önce bir kez. */
   agentOpenTools: (tabIds: string[]) => invoke<AgentOpenTool[]>("agent_open_tools", { tabIds }),
-  /** İşletim sistemi bildirimi; tıklanınca `onNoticeClick`. Sekme başına bir tane. */
-  notifyShow: (tabId: string, title: string, lines: string[]) =>
-    invoke<void>("notify_show", { tabId, title, lines }),
+  /**
+   * İşletim sistemi bildirimi; tıklanınca `onNoticeClick`. Hedef sekmenin
+   * kimliği ya da `job:<iş>`; hedef başına bir bildirim duruyor.
+   */
+  notifyShow: (target: string, title: string, lines: string[]) =>
+    invoke<void>("notify_show", { target, title, lines }),
+
+  /** İşler sayfasının sırası; her değişiklik yeni görüntüyü döndürüyor. */
+  jobsState: () => invoke<JobsView>("jobs_state"),
+  jobsAdd: (tasks: JobTask[]) => invoke<JobsView>("jobs_add", { tasks }),
+  jobEdit: (id: string, task: JobTask) => invoke<JobsView>("job_edit", { id, task }),
+  jobAct: (id: string, act: JobAct, text = "") => invoke<JobsView>("job_act", { id, act, text }),
+  /** Bekleyen işi `before`un önüne, null ise projenin sonuna taşır. */
+  jobMove: (id: string, before: string | null) => invoke<JobsView>("job_move", { id, before }),
+  jobDetail: (id: string) => invoke<JobDetail | null>("job_detail", { id }),
+  jobsPause: (on: boolean) => invoke<JobsView>("jobs_pause", { on }),
+  /** Güncelleme kurulmadan hemen önce: yeni sürüm açılınca sıra sürüyor. */
+  jobsBeforeUpdate: (version: string) => invoke<JobsView>("jobs_before_update", { version }),
+  /** Sekmelerde açık Claude session'ları: iş onların arkasından dürtülmesin. */
+  jobsTabs: (sessions: string[]) => invoke<void>("jobs_tabs", { sessions }),
+  jobsSpot: (cwd: string, groupId: string | null) =>
+    invoke<JobSpot>("jobs_spot", { cwd, groupId }),
+  /** `claude`i birkaç kez çalıştırıyor: bir iki saniye sürebiliyor. */
+  jobsSetup: (cwd: string | null, groupId: string | null) =>
+    invoke<JobSetup>("jobs_setup", { cwd, groupId }),
   /** Masaüstü uygulaması kurulu olan araçlar. */
   agentApps: () => invoke<AgentTool[]>("agent_apps"),
   /** Session'ı aracın masaüstü uygulamasında açar; uygulama yoksa hata. */
@@ -472,8 +501,8 @@ export function onTurnEnded(handler: (turn: TurnEnded) => void): Promise<Unliste
 /** Rust'taki `CLICK_EVENT` ile aynı (`notify.rs`). */
 export const NOTIFY_CLICK_EVENT = "notify:click";
 
-/** Bildirime tıklandı; pencereyi Rust öne getirdi, yük sekmenin kimliği. */
-export function onNoticeClick(handler: (tabId: string) => void): Promise<UnlistenFn> {
+/** Bildirime tıklandı; pencereyi Rust öne getirdi, yük bildirimin hedefi. */
+export function onNoticeClick(handler: (target: string) => void): Promise<UnlistenFn> {
   return listen<string>(NOTIFY_CLICK_EVENT, (event) => handler(event.payload));
 }
 
@@ -482,6 +511,20 @@ export const LAN_CHANGED_EVENT = "lan:changed";
 
 export function onLanChanged(handler: (lan: LanStatus) => void): Promise<UnlistenFn> {
   return listen<LanStatus>(LAN_CHANGED_EVENT, (event) => handler(event.payload));
+}
+
+/** Rust'taki `CHANGED_EVENT` ile aynı (`job_runner.rs`). */
+export const JOBS_CHANGED_EVENT = "jobs:changed";
+
+export function onJobsChanged(handler: (view: JobsView) => void): Promise<UnlistenFn> {
+  return listen<JobsView>(JOBS_CHANGED_EVENT, (event) => handler(event.payload));
+}
+
+/** Rust'taki `NOTICE_EVENT` ile aynı (`job_runner.rs`). */
+export const JOB_NOTICE_EVENT = "jobs:notice";
+
+export function onJobNotice(handler: (notice: JobNotice) => void): Promise<UnlistenFn> {
+  return listen<JobNotice>(JOB_NOTICE_EVENT, (event) => handler(event.payload));
 }
 
 /** Rust'taki `OPEN_FILE_EVENT` ile aynı: fark penceresi ana pencereye dosya açtırıyor. */

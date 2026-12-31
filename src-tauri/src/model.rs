@@ -399,6 +399,21 @@ pub struct Behavior {
     /// Varsayilan acik: istegin kendisi bu, ve bakilan sekme icin zaten
     /// gosterilmiyor.
     pub notify_claude_done: bool,
+    /// Isler: kendiliginden baslayan isler ayni anda en cok kac projede.
+    pub job_parallel: u32,
+    /// Yeni isin sure siniri, dakika; 0 sinirsiz. Yalnizca calistigi sure.
+    pub job_limit_min: u32,
+    /// Biten isler kac gun dursun; 0 hep. Claude Code da konusmalari
+    /// varsayilanda 30 gun sonra siliyor.
+    pub job_keep_days: u32,
+    /// Yeni isin notuna "ben istemedikce commit, push ve PR yapma" eklensin.
+    pub job_no_commit: bool,
+    /// Kullanim siniri sifirlaninca is kendiliginden surdurulsun.
+    pub job_wait_limit: bool,
+    /// Is calisirken bilgisayar kendiliginden uyumasin.
+    pub job_keep_awake: bool,
+    /// Is kullaniciyi bekleyince, takilinca ve proje bitince bildirim.
+    pub job_notify: bool,
 }
 
 impl Default for Behavior {
@@ -429,6 +444,13 @@ impl Default for Behavior {
             close_action: "background".into(),
             check_updates: true,
             notify_claude_done: true,
+            job_parallel: 2,
+            job_limit_min: 120,
+            job_keep_days: 30,
+            job_no_commit: true,
+            job_wait_limit: true,
+            job_keep_awake: true,
+            job_notify: true,
         }
     }
 }
@@ -491,6 +513,11 @@ pub mod limits {
     pub const SCROLLBACK: (u32, u32) = (500, 200_000);
     pub const SCROLLBACK_SAVE_LINES: (u32, u32) = (0, 20_000);
     pub const HISTORY_LIMIT: (u32, u32) = (100, 500_000);
+    pub const JOB_PARALLEL: (u32, u32) = (1, 4);
+    /// Bir gun; 0 sinirsiz.
+    pub const JOB_LIMIT_MIN: (u32, u32) = (0, 1_440);
+    /// 0 hep.
+    pub const JOB_KEEP_DAYS: (u32, u32) = (0, 3_650);
 }
 
 /// Degeri degistirir ve degistiyse isaretler.
@@ -560,6 +587,12 @@ impl Settings {
         fix(&mut b.scrollback_save_lines, save, &mut changed);
         let history = b.history_limit.clamp(HISTORY_LIMIT.0, HISTORY_LIMIT.1);
         fix(&mut b.history_limit, history, &mut changed);
+        let parallel = b.job_parallel.clamp(JOB_PARALLEL.0, JOB_PARALLEL.1);
+        fix(&mut b.job_parallel, parallel, &mut changed);
+        let limit = b.job_limit_min.clamp(JOB_LIMIT_MIN.0, JOB_LIMIT_MIN.1);
+        fix(&mut b.job_limit_min, limit, &mut changed);
+        let keep = b.job_keep_days.clamp(JOB_KEEP_DAYS.0, JOB_KEEP_DAYS.1);
+        fix(&mut b.job_keep_days, keep, &mut changed);
 
         changed
     }

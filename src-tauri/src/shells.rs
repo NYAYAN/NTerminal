@@ -127,7 +127,7 @@ mod win {
             return Vec::new();
         };
         // Konsol penceresi cakmasin: profil taramasi arka planda kosuyor.
-        let output = crate::platform::quiet_command(&wsl.to_string_lossy()).args(["-l", "-q"]).output();
+        let output = crate::platform::quiet_command(&wsl).args(["-l", "-q"]).output();
         let Ok(out) = output else { return Vec::new() };
         if !out.status.success() {
             return Vec::new();

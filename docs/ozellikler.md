@@ -72,7 +72,7 @@ tanınmaz.
 **Claude bitince bildirim.** Bir sekmedeki Claude Code yanıtını bitirince işletim
 sistemi bildirimi çıkar: başlıkta sekmenin adı, altında sessionın adı, grup ve
 klasör. Bildirime tıklayınca N-Terminal öne gelir (küçültülmüş ya da arka planda
-gizli olsa bile) ve o sekme açılır; Portlar, *Tüm sessionlar* ya da Ayarlar açıksa
+gizli olsa bile) ve o sekme açılır; Portlar, İşler, *Tüm sessionlar* ya da Ayarlar açıksa
 kapanır.
 
 - Zaten o sekmeye bakıyorsanız çıkmaz.
@@ -576,7 +576,7 @@ toplanmış ayarlar ve onay kutuları yerine açık/kapalı anahtarları.
 **Kokpit** (varsayılan; yeni kurulum da güncellenen uygulama da bununla açılır,
 seçilen tasarım ise korunur) Premium'un görünüşüyle başka bir yerleşim: solda
 grupların baş harfleriyle durduğu **grup bölmesi** (komut çalışan grupta nokta;
-altta Portlar ve projeler, Tüm sessionlar, Favoriler, Değişiklikler ve Ayarlar), yanında yalnızca etkin
+altta Portlar ve projeler, İşler, Tüm sessionlar, Favoriler, Değişiklikler ve Ayarlar), yanında yalnızca etkin
 grubun sekmeleri kart olarak (klasör, son komut, çalışan sunucunun portu),
 sekme şeridinin yerinde "grup › sekme" yolu ve terminalin üstüne açılmak yerine
 yanında sabit duran yan panel. Kenar çubuğu kapatılınca sekme şeridi geri
@@ -1001,6 +1001,65 @@ Açmadan önce bilin:
 - Adres `http`'dir, uygulamanız `https` olsa bile. Tarayıcı bu yüzden ziyaretçide kamerayı,
   konumu ve panoya kopyalamayı kapatır.
 
+### İşler
+
+Raydaki **İşler** simgesi (Premium ve Klasik tasarımda sütun başlığında, komut paletinde
+**İşler** ve **Yeni iş**) Claude Code'a sırayla yaptırılacak işleri gösterir. İşleri
+yazarsınız, her projede biri bitince sonraki kendi başlar. Sizi bekleyen iş varsa simgede
+sayısı durur. İşler sekmede değil arkada çalışır; sekme yalnızca bakmak ya da izin vermek
+için açılır.
+
+- **Gerekenler.** Bu bilgisayarda kurulu ve oturumu açık Claude Code (2.1.299 ya da
+  yenisi). Eksik olanı boş sayfadaki kurulum adımları gösterir; **Sekmeye yaz** komutu yeni
+  bir sekmeye yazar, Enter'a siz basarsınız. Yeni bir projede Claude klasöre güvenip
+  güvenmediğinizi sorar: **Yes, I trust this folder** satırını seçin, düz Enter Claude'u
+  kapatır. Kurucu `claude`u PATH'e eklemez: N-Terminal'in sekmeleri onu yine bulur, başka
+  bir terminalde kullanacaksanız `~/.local/bin` klasörünü PATH'e siz eklersiniz. İşler
+  Claude hesabınızın kullanım sınırından harcar.
+- **Yeni iş.** Proje, etkin sekmenin klasöründen gelir. Dosyayı `@yolu` ile gösterebilir,
+  `/komut` ile başlayabilirsiniz. **Nerede**: yeni bir sessionda, önceki işin sessionında ya da
+  listeden seçtiğiniz bir sessionda. Session listelerindeki **İş ver…** de o sessionla açar;
+  Claude'un kendi açtığı bir worktree'deki (`claude --worktree`) sessiona iş verilemez,
+  **Baştan başlat** öyle bir işi yeni bir sessionda çalıştırır.
+  Numaralı ya da işaretli bir liste yapıştırınca her madde ayrı iş yapılabilir.
+- **Önceki işin sonucunu da ver** işaretliyse iş, öncekinin son mesajını da görür.
+  **Başlamadan bana sor** işaretli iş sırası gelince onayınızı bekler.
+- **Diğer seçenekler.** İzin, model, süre sınırı ve Claude'a ayrıca söylenecek not. Not,
+  Claude'dan takılınca nedenini yazıp tek bir soru sormasını ister, böylece sıra yarım bir
+  işin üstüne yürümez. Commit, push ve PR'ı size bırakan cümle de ondadır.
+- **Sıra.** Bir projede aynı anda tek iş çalışır; aynı git deposunun klasörleri tek proje,
+  ayrı worktree'ler ayrı proje sayılır. En çok iki projede birden iş çalışır (ayardan 1-4).
+  Klasörde başka bir Claude çalışıyorsa iş bekler. Bekleyen işler sürüklenerek ya da
+  **Yukarı** / **Aşağı** ile taşınır; duraklat düğmesi çalışanı bırakır, yenisini
+  başlatmaz.
+- **Soru sorarsa** yanıtı sayfadan yazarsınız, seçenekli soruda seçeneğe basmak yeter. İş aynı
+  sohbette sürer. **İzni ve planı yalnızca siz, sekmede** verirsiniz.
+- **Kullanım sınırı dolarsa** iş, sınır sıfırlanınca kendiliğinden sürer (iş başına en çok üç
+  kez). O sırada öteki projelerin sırası da bekler.
+- **Bitince** sonucu, süresi ve token sayısı ayrıntıda kalır, Claude'un süreci kapanır.
+  İşin arkada açık bıraktığı sunucular da kapanır. **Sohbeti gör** konuşmanın tamamını, **Devam
+  işi ekle** aynı sohbette yeni bir işi açar. Projenin başlığına tıklayınca bütün sonuçlar bir
+  arada görünür ve tek seferde kopyalanır. Biten işler 30 gün saklanır.
+- **Takılan iş** ("Hata verdi", "Yarım kaldı", "Durduruldu") sırayı durdurur: **Sürdür**
+  kaldığı yerden devam ettirir, **Bitti say** ve **Atla** sıradakine geçirir. Süresi iki saati
+  dolan iş durdurulur; sizi ya da sınırı beklediği süre sayılmaz.
+- **N-Terminal kapanırsa** çalışan iş sürer, sıradaki başlamaz. Yeniden açılınca ne bittiği
+  yazar ve sıra siz sürdürene kadar duraklatılmış bekler. Uygulama güncellemesinden sonra
+  kendiliğinden sürer. İş çalışırken bilgisayar kendiliğinden uyumaz; kapağı kapatmak uyutur.
+- **Bildirim** bir iş sizi beklediğinde, takıldığında ve projenin bütün işleri bitince çıkar;
+  tıklayınca iş açılır. Tek tek biten işler için çıkmaz. Soldaki zil ya da projenin grubunda
+  bildirimler kapalıysa hiçbiri çıkmaz.
+
+İş, projesinin grubundaki ortam değişkenlerini görür; kabuk profilinde tanımlananlar ona
+ulaşmaz. N-Terminal bir işe izin vermez, commit atmaz ve iş metnini kabuktan geçirmez. İşler
+yalnızca bu ekrandan başlar: MCP ile bağlanan bir istemci iş ekleyemez. Aynı veri klasörünü iki
+N-Terminal açtıysa sırayı biri yürütür, öteki yalnızca gösterir. Codex işleri, WSL ve SSH
+klasörleri yok.
+
+`↑` `↓` satırlarda gezer, formda `Ctrl+Enter` (macOS'ta `⌘Enter`) işi ekler. Dar pencerede
+ayrıntı ve form listenin üstünde açılır. Yarım kalan iş metni ve gönderilmemiş yanıt, sayfadan
+çıkıp dönünce durur.
+
 ## Kabuk entegrasyonu
 
 Komut geçmişinin doğru olması için uygulamanın *hangi komutun çalıştığını, ne
@@ -1212,6 +1271,8 @@ Varsayılan konum `%APPDATA%\NTerminal`:
 | `history.jsonl` | Komut geçmişi (append-only günlük) |
 | `favorites.json` | Favori komutlar |
 | `mcp.json` | MCP sunucusunun izinleri ve token'ı; dışa aktarılmaz |
+| `jobs.json` | İşler sayfasındaki işler, sonuçları ve süreleri; dışa aktarılmaz |
+| `jobs/<iş>.json` | Süren işin Claude'a verilen ayarları, grubun ortam değişkenleriyle; iş Claude'un listesinden çıkınca silinir |
 | `agent-sessions.json` | Sessions bölümündeki adlar, session grupları ve renkleri, seçilen ana klasörler ve hangi sessionın hangi grupta çalıştırıldığı |
 | `scrollback/<sekme>.ansi` | Sekme başına kaydedilmiş ekran çıktısı |
 | `shell-integration/` | Kabuğa yüklenen betikler |
@@ -1305,12 +1366,13 @@ Gruplarda *birleştir*, gelen grupları mevcutların yanına ekler; ad çakış�
 
 ## Ayarlar penceresi
 
-On bir bölüm, dikey gezinme: **Genel** (dil, görünüm kipi), **Görünüm** (tema,
+On iki bölüm, dikey gezinme: **Genel** (dil, görünüm kipi), **Görünüm** (tema,
 terminal yazı tipi, **arayüz yazı tipi**, imleç), **Terminal** (kopyala/yapıştır,
 bağlantılar, komut önerisi),
 **Oturum** (devamlılık, bildirimler, sekme kapatma onayı), **Geçmiş**, **Profiller**,
 **Gruplar**, **Kısayollar**, **MCP** (bkz.
-[MCP](#mcp-uygulamayı-dışarıdan-kontrol-etmek)), **Yedekleme**, **Hakkında**.
+[MCP](#mcp-uygulamayı-dışarıdan-kontrol-etmek)), **İşler** (bkz. [İşler](#işler)),
+**Yedekleme**, **Hakkında**.
 
 **Hakkında.** Sürüm ve veri dosyalarının yanında geliştirici bilgileri de burada:
 ad, kaynak deposunun adresi (yanındaki düğme varsayılan tarayıcıda açıyor) ve

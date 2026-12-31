@@ -2738,6 +2738,12 @@ button.hit-head:hover {
   font-size: 0.8077rem;
 }
 
+.agent-job {
+  flex: none;
+  display: grid;
+  color: var(--text-dim);
+}
+
 /* Dolu nokta: bir sekmede açık. Halka: başka bir terminalde ya da uygulamada
    açık. İkisi de değilse sönük. */
 .agent-dot {
@@ -3868,6 +3874,11 @@ p.ports-empty {
   color: var(--ok);
 }
 
+.ports-chip.warn {
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+  color: var(--warn);
+}
+
 .ports-chip.wait {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   color: var(--accent);
@@ -4122,6 +4133,399 @@ p.ports-empty {
 .ports-commands > li > .ports-dim {
   flex: 1;
   min-width: 0;
+}
+
+/* İşler. Çerçevesi ve ayrıntı parçaları Portlar sayfasıyla ortak (`.ports-*`). */
+.jobs-strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 4px 20px 4px 14px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  font-size: 0.9615rem;
+}
+
+.jobs-strip > svg {
+  flex: none;
+  color: var(--warn);
+}
+
+.jobs-list {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding-bottom: 12px;
+}
+
+.jobs-list p.ports-empty {
+  margin: 32px 14px;
+}
+
+.jobs-list .jobs-line {
+  width: 100%;
+  min-height: 35px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  font-weight: 400;
+  text-align: left;
+}
+
+.jobs-list .jobs-line:active {
+  transform: none;
+}
+
+.jobs-list .jobs-line:hover {
+  background: var(--hover);
+}
+
+.jobs-list .jobs-line[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.jobs-list .jobs-line:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.jobs-head {
+  gap: 8px;
+}
+
+.jobs-head > strong {
+  flex: none;
+  max-width: 50%;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.jobs-head > .ports-dim {
+  flex: 1;
+  min-width: 0;
+}
+
+.jobs-list .jobs-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 8.6rem 4.4rem;
+  gap: 9px;
+}
+
+.jobs-row > svg {
+  justify-self: center;
+  color: var(--text-dim);
+}
+
+.jobs-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.jobs-row.over .jobs-name {
+  color: var(--text-dim);
+}
+
+.jobs-n {
+  position: relative;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  color: var(--text-dim);
+  font-size: 0.8077rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sıranın çizgisi: numarayı üstündekine bağlıyor. */
+.jobs-row + .jobs-row > .jobs-n::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  height: 17px;
+  border-left: 1px solid var(--line-strong);
+}
+
+.jobs-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-dim);
+  font-size: 0.9615rem;
+}
+
+.jobs-state.ok {
+  color: var(--ok);
+}
+
+.jobs-state.warn,
+.jobs-warn {
+  color: var(--warn);
+}
+
+.jobs-state > svg {
+  flex: none;
+}
+
+.jobs-state > .ports-dot {
+  margin: 0 3px;
+  background: currentColor;
+}
+
+.jobs-time {
+  color: var(--text-dim);
+  font-size: 0.9615rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.jobs-row.dragging {
+  opacity: 0.45;
+}
+
+.jobs-row[data-drop="before"]::after,
+.jobs-row[data-drop="after"]::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  right: 12px;
+  left: 12px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.jobs-row[data-drop="after"]::after {
+  top: auto;
+  bottom: -2px;
+}
+
+.jobs-detail {
+  outline: none;
+  width: clamp(max(30rem, 390px), 43%, 52rem);
+  gap: 14px;
+}
+
+.jobs-detail.alone {
+  flex: 1;
+  width: auto;
+  border-left: 0;
+}
+
+.jobs-detail > * {
+  box-sizing: border-box;
+  max-width: 46rem;
+}
+
+.jobs-detail section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.jobs-detail :is(.md, .jobs-text, .jobs-why, code) {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.jobs-text {
+  white-space: pre-wrap;
+}
+
+.jobs-hint {
+  color: var(--text-dim);
+}
+
+.jobs-error {
+  color: var(--err);
+}
+
+.jobs-detail > .session-messages {
+  flex: 1;
+  min-height: 0;
+  padding-right: 8px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+  outline-offset: -2px;
+}
+
+/* Claude'un sorusu, istediği izin ya da planı. */
+.jobs-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--surface);
+}
+
+.jobs-box > [role="group"] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.jobs-box > code,
+.jobs-command > code {
+  font-family: var(--mono-font);
+  font-size: 0.9231rem;
+  white-space: pre-wrap;
+}
+
+/* `:root`lu olan: `premium.css`in üzerine gelme rengi seçili hâli örtüyordu. */
+.jobs-box button.outline.on,
+:root .jobs-box button.outline.on:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.jobs-answer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px;
+}
+
+.jobs-answer > textarea {
+  min-height: 32px;
+  max-height: 10rem;
+  box-sizing: border-box;
+  resize: none;
+  field-sizing: content;
+}
+
+.jobs-answer > button {
+  min-height: 32px;
+}
+
+.jobs-answer > p {
+  grid-column: 1 / -1;
+}
+
+.jobs-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.jobs-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.jobs-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.jobs-field > label,
+.jobs-form summary {
+  color: var(--text-dim);
+}
+
+.jobs-form :is(select, textarea, input[type="text"]) {
+  width: 100%;
+  min-height: 30px;
+  box-sizing: border-box;
+}
+
+.jobs-form textarea {
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.jobs-check {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.jobs-check > input {
+  flex: none;
+}
+
+.jobs-form summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.jobs-form details[open] > summary {
+  margin-bottom: 8px;
+}
+
+.jobs-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jobs-steps > li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 10px;
+  color: var(--text-dim);
+}
+
+.jobs-steps > li[aria-current] {
+  color: var(--text);
+}
+
+.jobs-n.done {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.jobs-command {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--text);
+}
+
+.jobs-steps .jobs-command {
+  margin-top: 6px;
+}
+
+/* Beni bekleyen işlerin sayısı, düğmenin köşesinde. */
+.jobs-open {
+  position: relative;
+}
+
+.jobs-badge {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--warn);
+  color: var(--surface);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
 }
 
 /* ----------------------------------------------------------- komut onerisi */
@@ -9762,6 +10166,18 @@ button.pop-group {
   max-width: 70vw;
 }
 
+.toast:has(> button) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 6px;
+}
+
+.toast > button {
+  flex: none;
+  color: var(--accent);
+}
+
 .toast.ok {
   border-color: color-mix(in srgb, var(--ok) 50%, transparent);
 }
@@ -9872,12 +10288,27 @@ button.pop-group {
 
 .sidebar-caption {
   margin-right: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
+/* Altı düğme varsayılan genişliğe (240) sığmıyor, "Yeni grup" dışarıda
+   kalıyordu. Önce düğmeler daralıyor, sonra başlık kısalıyor; en dar çubukta
+   (170) da hepsi içeride. */
 .sidebar-head-actions {
   display: flex;
+  flex-shrink: 1000;
+  min-width: 125px;
   align-items: center;
   gap: 1px;
+}
+
+.sidebar-head-actions > .icon-btn {
+  width: 26px;
+  min-width: 20px;
+  padding-inline: 0;
+  justify-content: center;
 }
 
 .group-star {
