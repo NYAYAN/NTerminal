@@ -33,13 +33,14 @@ use crate::platform;
 use crate::procs::{self, Proc};
 use crate::store::write_atomic;
 use anyhow::{Context, Result};
-use parking_lot::Mutex;
+use parking_lot::{Condvar, Mutex};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 /// Oturumlarini okuyabildigimiz araclar. Arayuzdeki karsiligi `lib/agents.ts`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -271,6 +272,11 @@ const MAX_CODEX_FILES: usize = 4000;
 /// Arac calisirken tarama birkac saniyede bir tekrarlaniyor ve yuzlerce
 /// oturumluk listeyi her seferinde arayuze gecirmek gereksiz.
 pub fn scan(roots: &Roots, folders: &[String], since: Option<&str>) -> Option<AgentScan> {
+    // Kapali sunucular ayni anda bekleniyor, art arda degil.
+    for share in folders.iter().filter_map(|path| share_of(Path::new(path))) {
+        share_open(share, Duration::ZERO, share_answers);
+    }
+
     let mut places: HashMap<String, Place> = HashMap::new();
     let mut place = |path: &str| -> Place {
         places
@@ -374,6 +380,68 @@ struct Place {
     missing: bool,
 }
 
+/// Kapali ag sunucusuna taninan sure; acik olan milisaniyelerde yanit veriyor.
+const SHARE_WAIT: Duration = Duration::from_secs(3);
+/// Yanitin omru; dolunca paylasim yeniden soruluyor.
+const SHARE_FRESH: Duration = Duration::from_secs(30);
+
+/// Bir ag paylasimina sorulan son soru; `open` yanit gelene kadar bos.
+struct Share {
+    at: Instant,
+    open: Option<bool>,
+}
+
+/// Ag paylasimi simdi yanit veriyor mu? `ask` diske soran is.
+///
+/// OLCULDU: kapali sunucudaki TEK bir klasoru sormak 42 sn suruyor. `scan` her
+/// sekmenin ve her oturumun klasorunu soruyor; 32 ms suren liste o kadar gec
+/// geliyordu. Soru bu yuzden ayri bir is parcaciginda: sure dolunca
+/// beklenmiyor, gec gelen yaniti sonraki tarama goruyor. Yanit gelmeden ayni
+/// paylasim bir daha sorulmuyor.
+fn share_open(share: PathBuf, wait: Duration, ask: fn(&Path) -> bool) -> bool {
+    static SHARES: Mutex<BTreeMap<PathBuf, Share>> = Mutex::new(BTreeMap::new());
+    static ANSWERED: Condvar = Condvar::new();
+
+    let mut shares = SHARES.lock();
+    let asked = match shares.get(&share) {
+        Some(last) if last.open.is_none() || last.at.elapsed() < SHARE_FRESH => last.at,
+        _ => {
+            let at = Instant::now();
+            shares.insert(share.clone(), Share { at, open: None });
+            let share = share.clone();
+            std::thread::spawn(move || {
+                let open = Some(ask(&share));
+                SHARES.lock().insert(share, Share { at: Instant::now(), open });
+                ANSWERED.notify_all();
+            });
+            at
+        }
+    };
+    let answer = |all: &BTreeMap<PathBuf, Share>| all.get(&share).and_then(|last| last.open);
+    let left = wait.saturating_sub(asked.elapsed());
+    ANSWERED.wait_while_for(&mut shares, |all| answer(all).is_none(), left);
+    answer(&shares).unwrap_or(false)
+}
+
+/// Izin verilmeyen paylasim da ACIK: altindaki klasor okunabiliyor olabilir.
+fn share_answers(share: &Path) -> bool {
+    match std::fs::metadata(share) {
+        Ok(_) => true,
+        Err(e) => e.kind() == std::io::ErrorKind::PermissionDenied,
+    }
+}
+
+/// Yolun ag paylasimi (`\\sunucu\pay\`); yerel yolda ve Windows disinda yok.
+fn share_of(path: &Path) -> Option<PathBuf> {
+    use std::path::{Component, Prefix};
+    match path.components().next()? {
+        Component::Prefix(p) if matches!(p.kind(), Prefix::UNC(..) | Prefix::VerbatimUNC(..)) => {
+            Some(Path::new(p.as_os_str()).join(r"\"))
+        }
+        _ => None,
+    }
+}
+
 /// Klasoru ve ait oldugu PROJEYI bulur.
 ///
 /// "Sessionlar proje bazli gosterilmeli, karismamali" kuralinin zemini. Proje,
@@ -393,6 +461,16 @@ struct Place {
 /// Silinmis bir klasor (kaldirilmis worktree) var olan en yakin ustunden
 /// araniyor.
 fn locate(path: &Path) -> Place {
+    if share_of(path).is_some_and(|share| !share_open(share, SHARE_WAIT, share_answers)) {
+        // Kapali sunucu: asagisi da hicbir sey bulamaz, yalnizca cok gec soylerdi.
+        let root = path.parent().map(|_| path);
+        return Place {
+            folder_key: path_key(path),
+            root_key: root.map(path_key),
+            root: root.map(display_path),
+            missing: true,
+        };
+    }
     let real = real_path(path);
     let folder_key = path_key(&real);
     let home = dirs::home_dir().map(|h| real_path(&h));

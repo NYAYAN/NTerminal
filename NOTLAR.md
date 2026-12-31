@@ -187,6 +187,10 @@ sorunlardı:
   ve kapatma boşa düşerdi. Kapsam dışı: bağlı ağ sürücüsü (`Z:`) ve profilin kendi
   klasörü hâlâ orada soruluyor. Sunucu kapalıyken açılan sekme ev klasörüne düşüyor ve
   kayda da o geçiyor, kilitli sekmede bile; eski davranış, değişmedi.
+  Session taraması da aynı soruda takılıyordu: her sekmenin klasörüne bakıyor, kapalı tek
+  sunucu 32 ms'lik listeyi 42 saniye geciktiriyordu. [`agents.rs`](src-tauri/src/agents.rs)
+  `share_open` paylaşımı ayrı bir iş parçacığında soruyor; 3 saniyede yanıt gelmezse
+  klasörleri diske bakmadan yazılıyor, geç gelen yanıtı sonraki tarama görüyor.
 - **Boş çalışma alanı yazımı.** Açılış tamamlanmadan `persistNow` çağrılırsa
   diskteki dokuz sekmelik düzen boş bir dosyayla değişiyordu (bir kez oldu;
   Rust'ın `snapshot_if_shrinking` yedeği kurtardı). Artık açılış bitmeden ve

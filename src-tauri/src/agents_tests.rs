@@ -599,6 +599,64 @@ fn sembolik_bagli_klasor_ayni_proje() {
     assert_eq!(locate(&d.0.join("bag/yok/alt")).folder_key, format!("{}/yok/alt", key(&d.0.join("asil"))));
 }
 
+/// Yanit vermeyen paylasim beklenmiyor ve bir daha sorulmuyor; gec gelen yanit
+/// sonraki soruda isliyor.
+#[test]
+fn susan_paylasim_beklenmiyor() {
+    static SUNUCU: Mutex<()> = Mutex::new(());
+    static SORULDU: AtomicU32 = AtomicU32::new(0);
+    let sor = |_: &Path| {
+        SORULDU.fetch_add(1, Ordering::SeqCst);
+        drop(SUNUCU.lock());
+        true
+    };
+    let pay = || PathBuf::from("deneme-susan");
+    let kisa = Duration::from_millis(20);
+
+    let susuyor = SUNUCU.lock();
+    assert!(!share_open(pay(), kisa, sor));
+    assert!(!share_open(pay(), kisa, sor));
+    drop(susuyor);
+    assert!(share_open(pay(), Duration::from_secs(30), sor), "gec yanit gorulmedi");
+    assert!(share_open(pay(), kisa, sor));
+    assert_eq!(SORULDU.load(Ordering::SeqCst), 1, "ayni paylasim yeniden soruldu");
+
+    assert!(!share_open(PathBuf::from("deneme-yok"), Duration::from_secs(30), |_| false));
+}
+
+/// HATA: kapali sunucudaki tek bir sekme Sessions listesini 42 sn bekletiyordu.
+///
+/// Adres belgeler icin ayrilmis (RFC 5737), orada kimse yok. Klasorun kimligi
+/// yine yazildigi gibi: sunucu donunce ayni projeye dusuyor.
+#[test]
+#[cfg(windows)]
+fn kapali_sunucudaki_klasor_taramayi_bekletmiyor() {
+    let basla = Instant::now();
+    let at = locate(Path::new(r"\\192.0.2.7\pay\Proje"));
+    assert!(basla.elapsed() < Duration::from_secs(15), "{:?} surdu", basla.elapsed());
+    assert!(at.missing);
+    assert_eq!(at.folder_key, "//192.0.2.7/pay/proje");
+    assert_eq!(at.root_key.as_deref(), Some("//192.0.2.7/pay/proje"));
+    // Paylasimin kendisi proje degil, tipki surucu koku gibi.
+    assert_eq!(locate(Path::new(r"\\192.0.2.7\pay")).root_key, None);
+}
+
+#[test]
+#[cfg(windows)]
+fn ag_paylasimi_yoldan_cikariliyor() {
+    for (yol, pay) in [
+        (r"\\sunucu\pay\proje\alt", Some(r"\\sunucu\pay\")),
+        ("//sunucu/pay/proje", Some(r"\\sunucu\pay\")),
+        (r"\\?\UNC\sunucu\pay\proje", Some(r"\\?\UNC\sunucu\pay\")),
+        (r"C:\proje", None),
+        (r"\\?\C:\proje", None),
+        ("/home/ali", None),
+        ("///sunucu/pay", None),
+    ] {
+        assert_eq!(share_of(Path::new(yol)), pay.map(PathBuf::from), "{yol}");
+    }
+}
+
 // ------------------------------------------------------------------ tarama
 
 #[test]
