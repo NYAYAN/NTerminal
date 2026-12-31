@@ -240,9 +240,14 @@ impl PtyHarness {
         false
     }
 
+    /// Metin ve Enter TEK yazmada, uygulamadaki gibi (`submitCommand`).
+    ///
+    /// Istem gelir gelmez iki yazmada gidince Windows'un konsolu Enter'i bir
+    /// sonraki tusa kadar bekletebiliyor. Olculdu (cmd): iki yazmada 120
+    /// denemenin 16'si, tek yazmada 1920 denemenin 1'i; istemden 5 ms sonra
+    /// yazinca 900 denemede hic.
     fn send_line(&mut self, line: &str) {
-        self.writer.write_all(line.as_bytes()).expect("yazma");
-        self.writer.write_all(b"\r").expect("yazma");
+        self.writer.write_all(format!("{line}\r").as_bytes()).expect("yazma");
         self.writer.flush().expect("flush");
     }
 
