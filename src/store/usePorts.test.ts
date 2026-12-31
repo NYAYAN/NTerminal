@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Group, HistoryEntry, Killed, OpenPort, Project, TabState } from "../types";
+import type {
+  Group,
+  HistoryEntry,
+  Killed,
+  LanStatus,
+  OpenPort,
+  Project,
+  TabState,
+} from "../types";
 
 /** "Portlar ve projeler" sayfasının deposu: komut hangi sekmede koşuyor, nasıl duruyor. */
 
@@ -14,6 +22,9 @@ const h = vi.hoisted(() => ({
   hold: Promise.resolve(),
   kill: async (_pid: number, _port: number): Promise<Killed> => "closed",
   admin: async (_pid: number, _port: number, _service: string | null): Promise<Killed> => "closed",
+  lan: async (): Promise<LanStatus | null> => null,
+  /** Ağdan erişim olayını dinleyen. */
+  onLan: null as ((lan: LanStatus) => void) | null,
 }));
 
 vi.mock("../lib/ipc", () => ({
@@ -27,6 +38,7 @@ vi.mock("../lib/ipc", () => ({
       portKill: (pid: number, port: number) => h.kill(pid, port),
       portKillAsAdmin: (pid: number, port: number, service: string | null) =>
         h.admin(pid, port, service),
+      lanStatus: () => h.lan(),
       historyQuery: async () => ({ entries: h.history, total: 0, grandTotal: 0 }),
       projectsScan: async (folders: { path: string; deep: boolean }[]) => {
         h.asked = folders;
@@ -37,11 +49,15 @@ vi.mock("../lib/ipc", () => ({
   ),
   onPtyData: async () => () => {},
   onPtyExit: async () => () => {},
+  onLanChanged: async (handler: (lan: LanStatus) => void) => {
+    h.onLan = handler;
+    return () => (h.onLan = null);
+  },
 }));
 
 const { sessions: terminals, useStore } = await import("./useStore");
 const { startAgents } = await import("./useAgents");
-const { usePorts } = await import("./usePorts");
+const { startLan, usePorts } = await import("./usePorts");
 
 const WEB = "C:\\is\\Web";
 const SIGINT = "\u0003";
@@ -550,6 +566,34 @@ it("yönetici izniyle kapatmak: hizmetin anahtarı gidiyor, sonuç söyleniyor",
   await kill(port(5432, null), true);
   expect(admin).toHaveBeenLastCalledWith(open.pid, 5432, null);
   admin.mockRestore();
+});
+
+it("ağdan erişim: açılışta ve tazelemede okunuyor; okuma sürerken gelen olay ondan yeni", async () => {
+  const address = "192.168.1.20";
+  const none = { address, open: [] };
+  const open = { address, open: [{ port: 5173, at: 5173, with: [] }] };
+  const lan = () => usePorts.getState().lan;
+  h.lan = async () => open;
+  const stopLan = startLan();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(lan()).toEqual(open);
+
+  h.lan = async () => none;
+  await refresh();
+  expect(lan()).toEqual(none);
+
+  let answer = (_: LanStatus) => {};
+  h.lan = () => new Promise((resolve) => (answer = resolve));
+  void refresh();
+  h.onLan!(open);
+  answer(none);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(lan()).toEqual(open);
+
+  stopLan();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.onLan).toBe(null);
+  h.lan = async () => null;
 });
 
 it("projeler gruplarıyla geliyor", async () => {

@@ -8,6 +8,7 @@ import { portLabel } from "../lib/serverLinks";
 import { isLocked, visibleGroups } from "../lib/tabs";
 import { readableAccent } from "../lib/themes";
 import { useAgents } from "../store/useAgents";
+import { usePorts } from "../store/usePorts";
 import { sessions, useStore } from "../store/useStore";
 import type { Group, TabState } from "../types";
 import { AgentSessions } from "./AgentSessions";
@@ -154,6 +155,7 @@ export function GroupRail() {
   const panelMode = useStore((s) => s.ui.panelMode);
   const column = useStore((s) => s.ui.column);
   const page = useStore((s) => s.ui.page);
+  const shared = usePorts((s) => !!s.lan?.open.length);
   const setUi = useStore((s) => s.setUi);
   const store = useStore.getState;
   const key = (action: string) => prettyCombo(keybindings[action] ?? "");
@@ -369,6 +371,7 @@ export function GroupRail() {
   const editingTab = (tab: TabState) => edit?.kind === "renameTab" && edit.id === tab.id;
 
   const newGroupLabel = t("app.newGroupTitle", { keys: key("newGroup") });
+  const portsLabel = shared ? `${t("ports.title")} · ${t("ports.lanSome")}` : t("ports.title");
   const favoritesLabel = t("app.favoritesTitle", { keys: key("favorites") });
   const settingsLabel = t("app.settingsTitle", { keys: key("settings") });
   const toggleLabel = t(expanded ? "rail.hideNames" : "rail.showNames");
@@ -663,11 +666,12 @@ export function GroupRail() {
           type="button"
           className={page === "ports" ? "grail-tool on" : "grail-tool"}
           aria-pressed={page === "ports"}
-          aria-label={t("ports.title")}
-          {...tipProps(t("ports.title"))}
+          aria-label={portsLabel}
+          {...tipProps(portsLabel)}
           onClick={() => store().togglePage("ports")}
         >
           <PortsIcon size={15} />
+          {shared && <span className="lan-dot" />}
         </button>
         {/* İSTEK: "komut geçmişi iconu kaldır, yerine Tüm Sessionlar burada da
             olsun". Geçmiş sağ panelin sekmesinde ve kısayolunda. */}

@@ -1,10 +1,11 @@
 import { t } from "../lib/i18n";
 import { api } from "../lib/ipc";
-import { isEnding, type PortItem } from "../lib/portItems";
+import type { MsgKey } from "../lib/messages";
+import { isEnding, sharedAs, type PortItem } from "../lib/portItems";
 import { hotReloadOf, isHotReload, type ProjectRow } from "../lib/projects";
 import { usePorts } from "../store/usePorts";
 import { sessions, useStore } from "../store/useStore";
-import type { OpenPort } from "../types";
+import type { LanOpened, LanStatus, OpenPort } from "../types";
 import type { MenuEntry } from "./ContextMenu";
 
 /**
@@ -18,6 +19,15 @@ export const openUrl = (url: string) => void api.openExternal(url).catch(() => {
 export function urlOf({ port, tabId }: OpenPort): string {
   const urls = (tabId && sessions.get(tabId)?.runUrls()) || [];
   return urls.find((url) => url.endsWith(`:${port}`)) ?? `http://localhost:${port}`;
+}
+
+/** Aynı ağdakilerin açacağı adres; kapalıysa ya da ağ yoksa `null`. */
+export function networkUrlOf(port: OpenPort, lan: LanStatus | null): string | null {
+  if (!lan?.address) return null;
+  // Kendisi ağa açık olanın adresi kendi yazdığı: `https` olabilir.
+  if (port.exposed) return `${new URL(urlOf(port)).protocol}//${lan.address}:${port.port}`;
+  const shared = sharedAs(port, lan);
+  return shared ? `http://${lan.address}:${shared.at}` : null;
 }
 
 export const copyText = (text: string) =>
@@ -112,6 +122,57 @@ export async function killPorts(ports: OpenPort[]) {
     if (ok) await kill(port, true);
   }
 }
+
+/** Uygulamanın ağa neden açılmadığı. */
+const NOT_SHARED: Partial<Record<LanOpened["kind"], MsgKey>> = {
+  blocked: "ports.lanStillBlocked",
+  locked: "ports.lanLocked",
+  notHttp: "ports.lanNotHttp",
+  offline: "ports.lanOffline",
+};
+
+/**
+ * Uygulamayı aynı ağdakilere açar. Ağ herkese açıksa ya da güvenlik duvarı
+ * engelliyorsa önce soruluyor, ikisi de en çok bir kez.
+ */
+export async function shareApp({ name, ports: [port] }: PortItem) {
+  const { askConfirm, toast } = useStore.getState();
+  let sure = false;
+  let allowed = false;
+  for (;;) {
+    const result = await api
+      .lanOpen(port.pid, port.port, port.tabId, sure)
+      .catch(() => null);
+    if (result?.kind === "open") return;
+    if (result?.kind === "ask" && !sure) {
+      const { network, public: open } = result;
+      sure = await askConfirm({
+        title: t(open ? "ports.lanPublicTitle" : "ports.lanAskTitle"),
+        message: t(open ? "ports.lanPublicMessage" : "ports.lanAskMessage", { name, network }),
+        detail: t("ports.lanUntil"),
+        confirmLabel: t(open ? "ports.lanPublicConfirm" : "ports.lanAskConfirm"),
+        guarded: true,
+      });
+      if (!sure) return;
+    } else if (result?.kind === "blocked" && !allowed) {
+      allowed = await askConfirm({
+        title: t("ports.lanBlockedTitle"),
+        message: t("ports.lanBlockedMessage"),
+        detail: t("ports.lanBlockedDetail"),
+        confirmLabel: t("ports.adminConfirm"),
+      });
+      if (!allowed) return;
+      if ((await api.lanAllow().catch(() => null)) === false) {
+        return toast(t("ports.lanDeclined", { name }), "info");
+      }
+    } else {
+      return toast(t((result && NOT_SHARED[result.kind]) ?? "ports.lanFailed", { name }), "err");
+    }
+  }
+}
+
+export const unshareApp = ({ ports: [port] }: PortItem) =>
+  api.lanClose(port.port).catch(() => {});
 
 /**
  * Satırın "Durdur"u: süren komut Ctrl+C ile, geri kalanı süreci kapatarak.

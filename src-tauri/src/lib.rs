@@ -1,13 +1,16 @@
 //! NTerminal - Tauri komut yuzeyi ve uygulama durumu.
 
 mod agents;
+mod bridge;
 mod favorites;
 mod files;
 mod git;
 mod history;
 mod instance;
+mod lan;
 mod mcp;
 mod model;
+mod network;
 mod nodever;
 mod notify;
 mod osinfo;
@@ -63,6 +66,14 @@ pub struct AppState {
     favorites: FavoriteStore,
     pty: PtyManager,
     integration_dir: PathBuf,
+}
+
+impl AppState {
+    /// Sekmeler ve kabuklarinin pid'leri.
+    fn shells(&self) -> Vec<(String, u32)> {
+        let tabs = self.pty.list().into_iter();
+        tabs.filter_map(|id| self.pty.pid(&id).map(|pid| (id, pid))).collect()
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -462,10 +473,55 @@ async fn agent_open_app(tool: agents::Tool, id: String) -> CmdResult<()> {
 
 /// Dinlenen portlar; sekmelerde acilanlar sekmesiyle (bkz. `ports`).
 #[tauri::command]
-async fn open_ports(state: State<'_, AppState>) -> CmdResult<Vec<ports::OpenPort>> {
-    let tabs = state.pty.list().into_iter();
-    let shells: Vec<_> = tabs.filter_map(|id| state.pty.pid(&id).map(|pid| (id, pid))).collect();
-    tauri::async_runtime::spawn_blocking(move || ports::list(&shells)).await.map_err(fail)
+async fn open_ports(
+    state: State<'_, AppState>,
+    lan: State<'_, std::sync::Arc<lan::Lan>>,
+) -> CmdResult<Vec<ports::OpenPort>> {
+    let (shells, bridges) = (state.shells(), lan.held());
+    let list = tauri::async_runtime::spawn_blocking(move || ports::list(&shells));
+    let mut open = list.await.map_err(fail)?;
+    open.retain(|port| !(port.own && bridges.contains(&port.port)));
+    Ok(open)
+}
+
+/// Agdaki adres ve aga acik uygulamalar (bkz. `lan`).
+#[tauri::command]
+async fn lan_status(lan: State<'_, std::sync::Arc<lan::Lan>>) -> CmdResult<lan::Status> {
+    Ok(lan.status().await)
+}
+
+#[tauri::command]
+async fn lan_open(
+    lan: State<'_, std::sync::Arc<lan::Lan>>,
+    pid: u32,
+    port: u16,
+    tab_id: Option<String>,
+    sure: bool,
+) -> CmdResult<lan::Opened> {
+    let opened = lan.open(pid, port, tab_id, sure).await?;
+    lan.watch();
+    Ok(opened)
+}
+
+#[tauri::command]
+async fn lan_close(lan: State<'_, std::sync::Arc<lan::Lan>>, port: u16) -> CmdResult<()> {
+    lan.close(port).await;
+    Ok(())
+}
+
+/// Guvenlik duvarina izin; kullanici vermediyse `false` (bkz. `network::allow`).
+#[tauri::command]
+async fn lan_allow(window: tauri::WebviewWindow) -> CmdResult<bool> {
+    #[cfg(windows)]
+    {
+        let owner = window.hwnd().map_or(0, |hwnd| hwnd.0 as isize);
+        tauri::async_runtime::spawn_blocking(move || network::allow(owner)).await.map_err(fail)?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = window;
+        Err("yalnizca Windows'ta".into())
+    }
 }
 
 /// Portu dinleyen sureci kapatir (bkz. `ports::kill`).
@@ -1776,6 +1832,7 @@ pub fn run() {
     // Pencere `setup`tan once kuruluyor; arayuzun ilk cagrisi yonetilmeyen bir
     // duruma carpmasin diye MCP burada hazirlaniyor, tutamagi sonra geliyor.
     let mcp_app = std::sync::Arc::new(std::sync::OnceLock::<tauri::AppHandle>::new());
+    let lan = lan::Lan::new(lan::App(mcp_app.clone()));
     let mcp_target = mcp_app.clone();
     let mcp_server = mcp::Mcp::new(
         &data_paths.root,
@@ -1808,6 +1865,7 @@ pub fn run() {
         .manage(state)
         .manage(update::Pending::default())
         .manage(mcp_server)
+        .manage(lan)
         .setup(move |app| {
             // Ilk cizimden once: pencere varsayilan boyutta gorunup sonra
             // ziplamasin. Yapilandirmadaki pencere bu noktada kurulmus oluyor.
@@ -1861,6 +1919,10 @@ pub fn run() {
             open_ports,
             port_kill,
             port_kill_as_admin,
+            lan_status,
+            lan_open,
+            lan_close,
+            lan_allow,
             projects_scan,
             session_board_read,
             agent_meta_load,

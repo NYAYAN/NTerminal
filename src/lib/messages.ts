@@ -1062,6 +1062,63 @@ export const MESSAGES = {
   "ports.local": ["Yalnızca bu bilgisayardan erişilir", "Reachable from this computer only"],
   "ports.exposedShort": ["Ağa açık", "Network"],
   "ports.localShort": ["Yerel", "Local"],
+  "ports.lan": ["Ağdan erişim", "Network access"],
+  "ports.lanOff": ["Ağdan erişim kapalı", "Network access is off"],
+  "ports.lanCopy": ["Ağ adresini kopyala", "Copy network address"],
+  "ports.lanAlready": ["Zaten açık", "Already open"],
+  "ports.lanItself": [
+    "Sunucu kendisi ağa açık başlamış, buradan kapanmaz",
+    "The server started open to the network, it cannot be closed here",
+  ],
+  "ports.lanWith": ["Birlikte açılan", "Opened with it"],
+  // Bildirim alanı simgesinin ipucunda da (`tray.rs`).
+  "ports.lanSome": ["Ağa açık uygulama var", "An app is open to the network"],
+  "ports.lanPublicTitle": ["Herkese açık ağda açılsın mı?", "Open on a public network?"],
+  "ports.lanPublicMessage": [
+    "“{network}” herkese açık bir ağ. {name} uygulamasını bu ağdaki tanımadığınız kişiler de açabilir.",
+    "“{network}” is a public network. People you do not know on it will be able to open {name} too.",
+  ],
+  "ports.lanPublicConfirm": ["Yine de aç", "Open anyway"],
+  "ports.lanAskTitle": ["Ağa açılsın mı?", "Open to the network?"],
+  "ports.lanAskMessage": [
+    "{name} uygulamasını bağlı olduğunuz ağdaki herkes açabilir. Kafe ya da otel gibi herkese açık bir ağdaysanız açmayın.",
+    "Everyone on the network you are connected to will be able to open {name}. Do not open it on a public network, such as in a café or hotel.",
+  ],
+  "ports.lanAskConfirm": ["Ağa aç", "Open to network"],
+  "ports.lanUntil": [
+    "Kapatana kadar ya da ağ değişene kadar açık kalır.",
+    "It stays open until you turn it off or the network changes.",
+  ],
+  "ports.lanBlockedTitle": ["Güvenlik duvarına izin eklensin mi?", "Allow through the firewall?"],
+  "ports.lanBlockedMessage": [
+    "Windows Güvenlik Duvarı ağdan gelen bağlantıları engelliyor. İzni eklemek için Windows yönetici izni isteyecek.",
+    "Windows Firewall blocks connections from the network. Windows will ask for administrator permission to allow them.",
+  ],
+  "ports.lanBlockedDetail": [
+    "İzin yalnızca N-Terminal için ve yalnızca aynı ağdaki cihazlara. Bir kez eklenir.",
+    "Only for N-Terminal and only for devices on the same network. It is added once.",
+  ],
+  "ports.lanDeclined": [
+    "Yönetici izni verilmedi, {name} ağa açılmadı.",
+    "Administrator permission was not given, so {name} was not opened to the network.",
+  ],
+  "ports.lanStillBlocked": [
+    "Güvenlik duvarı hâlâ engelliyor, {name} ağa açılmadı. N-Terminal için bir engelleme kuralı olabilir.",
+    "The firewall still blocks it, so {name} was not opened to the network. There may be a rule that blocks N-Terminal.",
+  ],
+  "ports.lanLocked": [
+    "{name} ağa açılamıyor: güvenlik duvarını kuruluşunuz yönetiyor ve gelen bağlantıları engelliyor.",
+    "{name} cannot be opened to the network because your organization manages the firewall and blocks incoming connections.",
+  ],
+  "ports.lanNotHttp": [
+    "{name} ağa açılamıyor: bu portta bir web sunucusu yanıt vermedi.",
+    "{name} cannot be opened to the network because no web server answered on this port.",
+  ],
+  "ports.lanOffline": [
+    "{name} ağa açılamıyor: bilgisayar bir ağa bağlı değil.",
+    "{name} cannot be opened because the computer is not connected to a network.",
+  ],
+  "ports.lanFailed": ["{name} ağa açılamadı.", "{name} could not be opened to the network."],
   "ports.outside": ["N-Terminal dışında çalışıyor", "Running outside N-Terminal"],
   "ports.goToTab": ["Sekmesine git", "Go to its tab"],
   "ports.openTab": ["Klasöründe sekme aç", "Open a tab in its folder"],

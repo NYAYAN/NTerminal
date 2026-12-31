@@ -14,6 +14,7 @@ import { columnHidden } from "../lib/design";
 import { useT } from "../lib/i18n";
 import {
   findSelected,
+  openedWith,
   PARTS,
   portItems,
   withHeldPorts,
@@ -65,7 +66,7 @@ export function PortsPage() {
     ({ settings: { appearance }, ui }) =>
       appearance.design !== "kokpit" && columnHidden(appearance, ui.column),
   );
-  const { ports, projects, waiting } = usePorts();
+  const { ports, projects, waiting, lan } = usePorts();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Part | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
@@ -268,6 +269,7 @@ export function PortsPage() {
             <PortDetail
               key={shown.project?.path ?? shown.key}
               item={shown}
+              openedWith={openedWith(shown, view, lan)}
               onBack={beside ? undefined : closeDetail}
               onMenu={openMenu}
             />

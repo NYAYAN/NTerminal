@@ -975,7 +975,31 @@ export interface OpenPort {
   system: boolean;
   /** Süreci çalıştıran Windows hizmeti: anahtarı ve gösterilen adı. */
   service?: { name: string; display: string };
+  /** Ağa açılamıyor: veritabanı, hizmet, işletim sistemi, N-Terminal'in kendisi. */
+  sealed?: boolean;
 }
+
+/** Bu bilgisayarın ağdaki adresi ve ağa açılan uygulamalar (`lan::Status`). */
+export interface LanStatus {
+  /** Ağa bağlı değilse `null`. */
+  address: string | null;
+  open: LanShared[];
+}
+
+export interface LanShared {
+  /** Sunucunun portu. */
+  port: number;
+  /** Ağdaki portu; aynısı doluysa başka bir port. */
+  at: number;
+  /** Sayfası çağırdığı için birlikte açılanlar. */
+  with: number[];
+}
+
+/** Ağa açma isteğinin sonucu (`lan::Opened`). */
+export type LanOpened =
+  | { kind: "open" | "blocked" | "locked" | "notHttp" | "offline" }
+  /** Önce sorulacak; `public` değilse ağın türü bilinmiyor. */
+  | { kind: "ask"; network: string; public: boolean };
 
 /** Port kapatma isteğinin sonucu (`ports::Killed`). */
 export type Killed = "closed" | "needsAdmin" | "declined" | "dependents";

@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { formatWhen } from "../lib/format";
 import { useT } from "../lib/i18n";
-import { isEnding, isMoving, type PortItem } from "../lib/portItems";
+import { canShare, isEnding, isMoving, type PortItem } from "../lib/portItems";
 import { commandName, isHotReload, type ProjectRow } from "../lib/projects";
 import { usePorts } from "../store/usePorts";
 import { sessions, useStore } from "../store/useStore";
@@ -14,6 +14,7 @@ import {
   FlameIcon,
   FolderIcon,
   GearIcon,
+  GlobeIcon,
   OpenAppIcon,
   PlayIcon,
   RefreshIcon,
@@ -25,13 +26,16 @@ import {
   buildProject,
   goToTab,
   hotReloadAction,
+  networkUrlOf,
   openMcpSettings,
   openTabIn,
   openUrl,
   restartTab,
   revealFolder,
   runCommand,
+  shareApp,
   stopOf,
+  unshareApp,
   urlOf,
 } from "./portActions";
 import { CopyTool, Place, STATE_LABEL, Tool, uptime } from "./PortParts";
@@ -44,10 +48,13 @@ type OnMenu = (event: React.MouseEvent, entries: MenuEntry[]) => void;
 /** Seçilen satırın ayrıntısı. */
 export function PortDetail({
   item,
+  openedWith,
   onBack,
   onMenu,
 }: {
   item: PortItem;
+  /** Onunla birlikte ağa açılanlar. */
+  openedWith: { port: number; name: string }[];
   /** Dar sayfada listenin üstünde duruyor; oraya dönen düğme. */
   onBack?: () => void;
   onMenu: OnMenu;
@@ -79,12 +86,7 @@ export function PortDetail({
           {time && <span>· {time}</span>}
         </p>
       </header>
-      {ports.length > 0 && (
-        <div className="ports-address">
-          <span>{urlOf(ports[0])}</span>
-          <CopyTool text={urlOf(ports[0])} />
-        </div>
-      )}
+      {ports.length > 0 && <Address item={item} />}
       <div className="ports-buttons">
         {own ? (
           <Button icon={<GearIcon size={14} />} label={t("ports.ownSettings")} onClick={openMcpSettings} />
@@ -92,10 +94,57 @@ export function PortDetail({
           <Actions item={item} onMenu={onMenu} />
         )}
       </div>
-      <Facts item={item} />
+      <Facts item={item} openedWith={openedWith} />
       {outputTab && <Output key={outputTab} tabId={outputTab} />}
       {project && <Commands project={project} />}
     </aside>
+  );
+}
+
+/** Bu bilgisayardaki adresi, altında ağdaki adresi ve ağdan erişimin anahtarı. */
+function Address({ item }: { item: PortItem }) {
+  const t = useT();
+  const lan = usePorts((s) => s.lan);
+  const [busy, setBusy] = useState(false);
+  const [port] = item.ports;
+  const url = urlOf(port);
+  const network = networkUrlOf(port, lan);
+  const change = async () => {
+    if (busy) return;
+    setBusy(true);
+    await (network ? unshareApp(item) : shareApp(item));
+    setBusy(false);
+  };
+  return (
+    <div className="ports-address">
+      <div>
+        <span>{url}</span>
+        <CopyTool text={url} />
+      </div>
+      {canShare(item) && (network || !port.exposed) && (
+        <div className={network ? "ports-lan on" : "ports-lan"}>
+          <GlobeIcon size={14} />
+          <span>{network ?? t("ports.lanOff")}</span>
+          {network && <CopyTool label="ports.lanCopy" text={network} />}
+          {port.exposed ? (
+            <em>{t("ports.lanAlready")}</em>
+          ) : (
+            <button
+              type="button"
+              role="switch"
+              className="switch"
+              title={t("ports.lan")}
+              aria-label={t("ports.lan")}
+              aria-checked={!!network}
+              // `disabled` olsaydı odak düğmeden kaçardı.
+              aria-disabled={busy}
+              disabled={isMoving(item)}
+              onClick={() => void change()}
+            />
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -203,11 +252,18 @@ function Actions({ item, onMenu }: { item: PortItem; onMenu: OnMenu }) {
   );
 }
 
-function Facts({ item }: { item: PortItem }) {
+function Facts({
+  item,
+  openedWith,
+}: {
+  item: PortItem;
+  openedWith: { port: number; name: string }[];
+}) {
   const t = useT();
   const { ports, helpers, folder, command, project, state } = item;
   const built = usePorts((s) => (project ? s.built[project.path] : undefined));
   const [first, ...others] = ports;
+  const exposed = ports.some((port) => port.exposed);
   const pids = [...new Set(ports.map(({ pid }) => pid))].filter(Boolean);
   return (
     <dl className="ports-facts">
@@ -232,11 +288,29 @@ function Facts({ item }: { item: PortItem }) {
           />
         </Fact>
       )}
-      {first && (
+      {/* Anahtarı olanın erişimi adresinin altında yazıyor. */}
+      {first && (exposed || !canShare(item)) && (
         <Fact name={t("ports.colAccess")}>
-          <Text warn={ports.some(({ exposed }) => exposed)}>
-            {t(ports.some(({ exposed }) => exposed) ? "ports.exposed" : "ports.local")}
+          <Text warn={exposed}>
+            {t(
+              !exposed
+                ? "ports.local"
+                : first.exposed && canShare(item)
+                  ? "ports.lanItself"
+                  : "ports.exposed",
+            )}
           </Text>
+        </Fact>
+      )}
+      {openedWith.length > 0 && (
+        <Fact name={t("ports.lanWith")}>
+          <span className="ports-with">
+            {openedWith.map(({ port, name }) => (
+              <span key={port}>
+                {name} <span className="mono">:{port}</span>
+              </span>
+            ))}
+          </span>
         </Fact>
       )}
       {first && (first.process || pids.length > 0) && (

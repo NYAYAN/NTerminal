@@ -8,7 +8,7 @@ use crate::projects;
 use crate::winservice::Service;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -19,6 +19,9 @@ pub struct OpenPort {
     pub port: u16,
     /// Yalnizca bu bilgisayara bagli degil: agdan da ulasilabilir.
     pub exposed: bool,
+    /// Bu bilgisayardan ulasilan adresi.
+    #[serde(skip)]
+    pub host: IpAddr,
     /// Okunamiyorsa 0.
     pub pid: u32,
     /// Surecin adi, `.exe`siz; okunamiyorsa bos.
@@ -34,7 +37,20 @@ pub struct OpenPort {
     /// Sureci calistiran Windows hizmeti; durdurmak yonetici izni istiyor.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub service: Option<Service>,
+    /// Aga acilamiyor (bkz. `lan`): N-Terminal, sistem, hizmet ya da veritabani.
+    pub sealed: bool,
+    /// Calisan dosya ve komut satiri.
+    #[serde(skip)]
+    pub command: Vec<PathBuf>,
 }
+
+/// Aga acilmayan programlar: veritabanlari ve baska bir N-Terminal'in MCP
+/// sunucusu. Sekmeden de baslatilabiliyorlar, bazilari HTTP'ye yanit veriyor.
+const SEALED: [&str; 18] = [
+    "nterminal", "postgres", "mysqld", "mariadbd", "mongod", "mongos", "sqlservr", "tnslsnr",
+    "redis-server", "valkey-server", "memurai", "memcached", "clickhouse", "influxd", "cockroach",
+    "etcd", "qdrant", "meilisearch",
+];
 
 /// Dinleyen bir soket.
 struct Listener {
@@ -73,9 +89,9 @@ pub enum Killed {
 /// `shells`: sekme ve kabugunun pid'i.
 pub fn list(shells: &[(String, u32)]) -> Vec<OpenPort> {
     // Ayni sunucu IPv4 ve IPv6'da ayri iki soket.
-    let mut open = BTreeMap::<(u16, u32), bool>::new();
+    let mut open = BTreeMap::<(u16, u32), Vec<IpAddr>>::new();
     for Listener { ip, port, pid } in platform::listeners() {
-        *open.entry((port, pid)).or_default() |= !ip.to_canonical().is_loopback();
+        open.entry((port, pid)).or_default().push(ip.to_canonical());
     }
     let pids: BTreeSet<u32> = open.keys().map(|(_, pid)| *pid).collect();
     let about = platform::describe(&pids, shells);
@@ -84,22 +100,49 @@ pub fn list(shells: &[(String, u32)]) -> Vec<OpenPort> {
         .filter_map(|(pid, p)| Some((*pid, projects::of_process(&p.files, p.cwd.as_deref())?)))
         .collect();
     open.into_iter()
-        .map(|((port, pid), exposed)| {
+        .map(|((port, pid), ips)| {
             let process = about.get(&pid);
+            let name = process.map(|p| p.name.clone()).unwrap_or_default();
+            let own = pid == std::process::id();
+            // Sahibi okunamayan port baska bir kullanicinin, pratikte sistemin.
+            let system = process.is_none_or(|p| p.system);
+            let service = process.and_then(|p| p.service.clone());
             OpenPort {
                 port,
-                exposed,
+                exposed: ips.iter().any(|ip| !ip.is_loopback()),
+                host: local(&ips),
                 pid,
-                process: process.map(|p| p.name.clone()).unwrap_or_default(),
                 tab_id: process.and_then(|p| p.tab_id.clone()),
                 folder: folders.get(&pid).cloned(),
-                own: pid == std::process::id(),
-                // Sahibi okunamayan port baska bir kullanicinin, pratikte sistemin.
-                system: process.is_none_or(|p| p.system),
-                service: process.and_then(|p| p.service.clone()),
+                own,
+                system,
+                sealed: own
+                    || system
+                    || service.is_some()
+                    || SEALED.iter().any(|program| name.eq_ignore_ascii_case(program)),
+                process: name,
+                service,
+                command: process.map(|p| p.files.clone()).unwrap_or_default(),
             }
         })
         .collect()
+}
+
+/// Dinlenen portlar ve surecleri; surecin ne oldugu okunmuyor (ucuz).
+pub fn listening() -> BTreeSet<(u16, u32)> {
+    platform::listeners().iter().map(|l| (l.port, l.pid)).collect()
+}
+
+/// Bu adresleri dinleyene buradan nasil ulasilir; IPv4 varsa o.
+fn local(ips: &[IpAddr]) -> IpAddr {
+    ips.iter()
+        .map(|ip| match ip {
+            IpAddr::V4(ip) if ip.is_unspecified() => Ipv4Addr::LOCALHOST.into(),
+            IpAddr::V6(ip) if ip.is_unspecified() => Ipv6Addr::LOCALHOST.into(),
+            ip => *ip,
+        })
+        .min_by_key(|ip| (!ip.is_loopback(), ip.is_ipv6()))
+        .unwrap_or(Ipv4Addr::LOCALHOST.into())
 }
 
 /// Kapanmasi beklenen sure; Unix'te bundan sonra SIGKILL.
@@ -492,13 +535,30 @@ mod tests {
         for port in [local, open] {
             assert_eq!(port.pid, std::process::id());
             assert_eq!(port.tab_id.as_deref(), Some("t1"));
-            assert!(port.own && !port.system);
+            assert_eq!(port.host, IpAddr::from([127, 0, 0, 1]));
+            assert!(port.own && port.sealed && !port.system);
+            assert!(listening().contains(&(port.port, port.pid)));
             assert!(port.process.starts_with("nterminal_lib"), "{}", port.process);
         }
         // Test ikilisi `src-tauri/target/debug` altinda: projesi bu depo.
         let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let name = |path: &str| path.replace('\\', "/").to_lowercase();
         assert_eq!(local.folder.as_deref().map(name), Some(name(&repo.to_string_lossy())));
+    }
+
+    #[test]
+    fn sunucuya_buradan_ulasilan_adres() {
+        let host = |ips: &[&str]| {
+            let ips: Vec<IpAddr> = ips.iter().map(|ip| ip.parse().unwrap()).collect();
+            local(&ips).to_string()
+        };
+        // Vite ve Next yalnizca `::1`i dinleyebiliyor.
+        assert_eq!(host(&["::1"]), "::1");
+        assert_eq!(host(&["::1", "127.0.0.1"]), "127.0.0.1");
+        assert_eq!(host(&["::"]), "::1");
+        assert_eq!(host(&["0.0.0.0", "::"]), "127.0.0.1");
+        assert_eq!(host(&["192.168.1.20"]), "192.168.1.20");
+        assert_eq!(host(&["192.168.1.20", "::1"]), "::1");
     }
 
     #[test]

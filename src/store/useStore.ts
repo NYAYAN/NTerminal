@@ -265,9 +265,9 @@ export interface ConfirmRequest {
   /** Olduğu gibi gösterilen metin (çalıştırılacak komut, yol). */
   code?: string;
   /**
-   * Soruyu kullanıcı değil bir MCP istemcisi başlattı: odak "Vazgeç"te ve
-   * Enter onaylamıyor. Pencere yazarken açılabiliyor; o sırada basılan Enter
-   * bir silmeyi onaylamasın.
+   * Odak "Vazgeç"te ve Enter onaylamıyor: soruyu kullanıcı değil bir MCP
+   * istemcisi başlattı (pencere yazarken açılabiliyor; o sırada basılan Enter
+   * bir silmeyi onaylamasın) ya da uygulamayı ağa açıyor.
    */
   guarded?: boolean;
 }

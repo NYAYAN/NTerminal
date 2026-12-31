@@ -2829,6 +2829,70 @@ olmasın". Zil (hepsi), grup ve sekme: üçü de açıksa bildirim çıkıyor (`
 - **Gruplanmamış kovanın satırı yok.** Kokpit dışında kovanın başlığı da menüsü de yok;
   kapalı kaldığı görünmez, açılamazdı. Sekmeleri tek tek kapatılıyor.
 
+### 1.46 Portlar: ağdan erişim
+
+**İstek:** "Portlar sayfasında çalışan uygulamaları görüyoruz. Bunları aynı ağdaki başka
+kişilerin de açabilmesini istiyorum: uygulama başına açılıp kapanan bir ayar."
+
+Kullanımı `docs/ozellikler.md`de. Kod: `bridge.rs` (HTTP köprüsü), `lan.rs` (ne açık, ne
+zaman kapanıyor), `network.rs` (adres, ağın türü, güvenlik duvarı); `usePorts.ts`,
+`portActions.ts` (`shareApp`), `PortDetail.tsx`.
+
+- **Sunucuyu ağa açık başlatmak değil, araya girmek.** `--host` ile açılan Vite'ta sayfa
+  geldi, API, WebSocket ve görsel gelmedi (ölçüldü): sayfa API'yi `http://localhost:1452`
+  diye çağırıyor, bu da ziyaretçinin kendi bilgisayarı. Kullanıcının 8 ön yüzünün 7'si
+  böyle. Portu olduğu gibi aktarmak da yetmiyor; Vite ve ASP.NET yabancı `Host`u ayrıca
+  reddediyor. Köprü HTTP'yi anlıyor: istekte ağ adresini `localhost`a, yanıtta açık
+  portların `localhost`unu ağ adresine çeviriyor (başlık, çerez, metin gövdesi).
+- **Aynı port, yalnızca ağ adresinde.** Sunucu `127.0.0.1`i, köprü `192.168.1.20`yi
+  dinliyor; Windows'ta iki başlatma sırasında da çakışmıyor (ölçüldü). Port o adreste
+  doluysa (API kendisi bütün ağa açık başlamış) köprü boş bir portta.
+- **Ziyaretçiyle hep `http`.** Geliştirme sertifikası onun bilgisayarında geçersiz.
+  `https` sunucuya TLS köprüde açılıyor; çerezden `Secure`, `SameSite=None` ve `Domain`,
+  yanıttan HSTS düşüyor.
+- **API sayfayla birlikte.** Uygulama açılırken N-Terminal sayfayı ve betiklerini kendisi
+  okuyor (`preview`); içinde geçen `localhost:port`, bir sekmenin ya da tanınan bir
+  projeninse açılıyor. **Ziyaretçinin yaptığı hiçbir şey uygulama açmıyor.** İlk hâli
+  ziyaretçiye giden yanıta da bakıyordu: ağdaki biri `/localhost:3000` isteyip hata
+  sayfasında yansıttırarak açılmamış bir uygulamayı açtırabiliyordu. Sayfadaki yazı ve
+  bağlantılar da sayılmıyor, eskiden bırakılmış bir yorum olabilir. Betiğin içine gömülen veri
+  (Next'in sayfa verisi gibi) ayırt edilemiyor; açılan, ayrıntıda "Birlikte açılan" diye
+  yazıyor. Bedeli: adresi yalnızca girişten sonraki sayfada geçen ya da koda sonradan eklenen
+  API kendiliğinden açılmıyor.
+- **Açılamayanlar Rust'ta** (`OpenPort.sealed`): N-Terminal, sistem süreci, Windows hizmeti,
+  bilinen veritabanları. Arayüz anahtarı göstermiyor, `lan_open` ayrıca reddediyor.
+- **Kim bağlanabiliyor** (`Network::admits`): aynı ağ ya da özel adres (şirketin öteki alt
+  ağı). `Host` tam olarak ağ adresimiz değilse 403: başka bir ad bu adrese
+  çözdürülebiliyor (DNS yeniden bağlama).
+- **Ne zaman kapanıyor** (`check`, saniyede bir, yalnızca bir şey açıkken): sunucu durunca,
+  ağın adresi ya da kimliği değişince, bağlantı birkaç saniye kopunca (dönünce aynı soketin
+  yeniden dinleyip dinlemediği bilinmiyor). Sekmesi meşgulse (derleme, yeniden başlatma)
+  sunucu en çok 5 dakika bekleniyor. Hatırlanmıyor: ertesi gün başka bir ağda açık kalmasın.
+- **Yeniden başlayan sunucu** sekmesi, klasörü ve süreç adıyla tanınıyor. Bir deponun iki
+  sunucusu aynı sekmedeyse (`rivals`) bu yetmiyor, portları yer değiştirebiliyor: komut
+  satırına da bakılıyor, ikisininki aynıysa erişim kapanıyor.
+- **Sunucu yeniden başlarken** istek 4 saniye bekletiliyor. Vite'ın sayfası port açılır
+  açılmaz yenileniyor, yeni süreci ise izleyici bir saniye sonra tanıyor; sayfa 502'de
+  kalıyordu. Gelmezse sayfa isteyene kendini yenileyen bir açıklama. Betiğin isteği
+  yanıtsız kapanıyor: Vite 5 her yanıtı "sunucu geri geldi" sayıyor, `EventSource` da hata
+  yanıtından sonra bir daha bağlanmıyor.
+- **Hangi adres** (`choose`): ağ geçidi olan gerçek kartınki. Kartın türü yetmiyor,
+  Fortinet'in sanal kartı da "Ethernet" görünüyor; `HardwareInterface` biti ayırıyor.
+- **Güvenlik duvarı** `INetFwMgr.IsPortAllowed` ile soruluyor: şirket ilkesiyle kapatılmış
+  duvarı `netsh` ve `INetFwPolicy2` açık gösteriyor (ölçüldü). Engelliyse dinlemeden ÖNCE
+  soruluyor, yoksa Windows kendi penceresini açıyor. İzin yalnızca bu program, TCP ve aynı
+  alt ağ için; kapatınca silinmiyor, silmek de her seferinde yönetici izni isterdi.
+- **Yeni paket yok.** `httparse`, `tokio`, `native-tls` ve `tokio-native-tls` güncelleme
+  eklentisiyle zaten derleniyordu.
+
+**Doğrulama** (Windows 11, geliştirme derlemesi, gerçek şirket ağı, aynı bilgisayardaki ayrı
+bir Edge). Yalnızca `localhost`u dinleyen Vite 8 ve API'si anahtar kapalıyken ağ adresinden
+açılmadı. Açınca bir saniyede ikisi de açıldı: sayfa, API'nin verisi ve sayfayı yenilemeden
+canlı yenileme. "Yeniden başlat"ta ve pencere gizliyken erişim açık kaldı, sayfa kendisi
+toparladı. Anahtarla ve N-Terminal'den çıkınca hemen, "Durdur"la üç saniyede kapandı. Vite 7
+ve 8, Angular 21 ve 22, ASP.NET (`https`e yönlendirme, giriş) ve Python'un sunucusu ayrıca
+bilgisayarın içinde denendi.
+
 ## 2. Açık işler
 
 Sıra önerisi yukarıdan aşağı.
@@ -3166,6 +3230,12 @@ Bkz. §1.43.
 - **Bir grupta en çok 12 proje**, üç düzey derinlik (`projects.rs`).
 - **Uygulama yeniden açılınca** hiç gösterilmemiş sekmenin "Son çıktı"sı yok: kabuğu
   sekmeye ilk gidişte doğuyor.
+- **Ağdan erişim** (§1.46): IIS Express tanınmıyor, portu sistemin görünüyor. Yalnızca IPv6
+  olan ağda adres yok. `localhost`tan başka bir yerel adla (`app.localhost`) ya da portsuz
+  (80 ve 443: `http://localhost/`) çağrılan API çevrilmiyor. Linux'ta Vite, köprünün
+  tuttuğu portu dolu sayıp başka porta geçebilir. **Denenmedi:** başka bir cihaz, güvenlik
+  duvarı engellerken izin akışı (denenen bilgisayarda şirket ilkesiyle kapalıydı), sanal kart
+  varken adres seçimi, macOS ve Linux.
 
 ### 2.13 Birkaç milisaniye arayla giden yazmalar sıra değiştiriyordu — ÇÖZÜLDÜ
 

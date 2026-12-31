@@ -16,6 +16,7 @@ import { dropIndex, isLocked, nextCollapsedAll, visibleGroups } from "../lib/tab
 import { portLabel } from "../lib/serverLinks";
 import { readableAccent } from "../lib/themes";
 import { useAgents } from "../store/useAgents";
+import { usePorts } from "../store/usePorts";
 import { sessions, useStore } from "../store/useStore";
 import type { Group, TabState } from "../types";
 import { AgentSessions } from "./AgentSessions";
@@ -55,6 +56,7 @@ export function GroupSidebar() {
   const noticesOn = useStore((s) => s.settings.behavior.notifyClaudeDone);
   const kokpit = useStore((s) => s.settings.appearance.design === "kokpit");
   const portsOpen = useStore((s) => s.ui.page === "ports");
+  const shared = usePorts((s) => !!s.lan?.open.length);
   const patchAppearance = useStore((s) => s.patchAppearance);
   const patchBehavior = useStore((s) => s.patchBehavior);
   const keybindings = useStore((s) => s.settings.keybindings);
@@ -320,11 +322,12 @@ export function GroupSidebar() {
         <span className="sidebar-head-actions">
           <button
             className={portsOpen ? "icon-btn on" : "icon-btn"}
-            title={t("ports.title")}
+            title={shared ? `${t("ports.title")} · ${t("ports.lanSome")}` : t("ports.title")}
             aria-pressed={portsOpen}
             onClick={() => store().togglePage("ports")}
           >
             <PortsIcon size={14} />
+            {shared && <span className="lan-dot" />}
           </button>
           <button
             className={noticesOn ? "icon-btn on" : "icon-btn"}

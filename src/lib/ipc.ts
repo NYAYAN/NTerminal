@@ -30,6 +30,8 @@ import type {
   ImageData,
   ImportOptions,
   ImportResult,
+  LanOpened,
+  LanStatus,
   McpCall,
   McpConfig,
   McpStatus,
@@ -147,6 +149,14 @@ export const api = {
   /** Aynı iş Windows'un izin penceresiyle; `service` kullanıcıya gösterilen hizmet. */
   portKillAsAdmin: (pid: number, port: number, service: string | null) =>
     invoke<Killed>("port_kill_as_admin", { pid, port, service }),
+  /** Ağdaki adres ve ağa açılan uygulamalar; değişince `onLanChanged`. */
+  lanStatus: () => invoke<LanStatus>("lan_status"),
+  /** Uygulamayı aynı ağdakilere açar. `sure`: "Yine de aç" dendi. */
+  lanOpen: (pid: number, port: number, tabId: string | null, sure: boolean) =>
+    invoke<LanOpened>("lan_open", { pid, port, tabId, sure }),
+  lanClose: (port: number) => invoke<void>("lan_close", { port }),
+  /** Windows Güvenlik Duvarı'na izin ekler; kullanıcı onaylamadıysa `false`. */
+  lanAllow: () => invoke<boolean>("lan_allow"),
   /** Klasörlerdeki projeler ve komutları; hiçbir şey çalıştırmıyor. */
   projectsScan: (folders: { path: string; deep: boolean }[]) =>
     invoke<Project[]>("projects_scan", { folders }),
@@ -465,6 +475,13 @@ export const NOTIFY_CLICK_EVENT = "notify:click";
 /** Bildirime tıklandı; pencereyi Rust öne getirdi, yük sekmenin kimliği. */
 export function onNoticeClick(handler: (tabId: string) => void): Promise<UnlistenFn> {
   return listen<string>(NOTIFY_CLICK_EVENT, (event) => handler(event.payload));
+}
+
+/** Rust'taki `CHANGED_EVENT` ile aynı (`lan.rs`). */
+export const LAN_CHANGED_EVENT = "lan:changed";
+
+export function onLanChanged(handler: (lan: LanStatus) => void): Promise<UnlistenFn> {
+  return listen<LanStatus>(LAN_CHANGED_EVENT, (event) => handler(event.payload));
 }
 
 /** Rust'taki `OPEN_FILE_EVENT` ile aynı: fark penceresi ana pencereye dosya açtırıyor. */

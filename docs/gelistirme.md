@@ -260,6 +260,9 @@ src-tauri/
   src/procs.rs                  ön plandaki süreçler: ad, komut satırı, klasör
   src/ports.rs                  dinlenen TCP portları, hangi sekmeden açıldıkları; süreci kapatma
   src/projects.rs               klasörlerdeki projeler ve komutları (yalnızca dosyadan)
+  src/lan.rs                    ağdan erişim: ne açık, ne zaman kapanıyor
+  src/bridge.rs                 ağdan gelen HTTP isteğini yerel sunucuya ileten köprü
+  src/network.rs                ağdaki adres, ağın türü, Windows Güvenlik Duvarı
   shell-integration/            PowerShell / bash / cmd betikleri
 scripts/                        MSVC ortamı, dev, build, test sarmalayıcıları
 ```

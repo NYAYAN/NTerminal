@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from "react"
 import { formatAgo, formatFullDate } from "../lib/format";
 import { useT } from "../lib/i18n";
 import type { MsgKey } from "../lib/messages";
-import { isEnding, isMoving, type Part, type PortItem } from "../lib/portItems";
+import { isEnding, isMoving, isOnNetwork, type Part, type PortItem } from "../lib/portItems";
 import { usePorts } from "../store/usePorts";
 import type { MenuEntry } from "./ContextMenu";
 import {
@@ -290,7 +290,8 @@ function commandText(item: PortItem, t: ReturnType<typeof useT>): { text: string
 
 function Access({ item, short = false }: { item: PortItem; short?: boolean }) {
   const t = useT();
-  const exposed = item.ports.some((port) => port.exposed);
+  const lan = usePorts((s) => s.lan);
+  const exposed = item.ports.some((port) => isOnNetwork(port, lan));
   if (short && !exposed) return null;
   return (
     <span

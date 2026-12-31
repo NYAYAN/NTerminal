@@ -147,6 +147,11 @@ describe("IPC sözleşmesi", () => {
    * `async`; süreç BAŞLATMAYAN `git_fingerprint` de. O yalnızca iki dosya okuyor
    * ama yanıt vermeyen bir ağ sunucusunda 40 saniyeyi bulabiliyor.
    */
+  it("ağdan erişim olayının adı Rust'takiyle aynı", () => {
+    const name = IPC.match(/LAN_CHANGED_EVENT = "([^"]+)"/)?.[1];
+    expect(read("src-tauri/src/lan.rs")).toContain(`const CHANGED_EVENT: &str = "${name}";`);
+  });
+
   it("git süreci başlatan komutlar ana iş parçacığında koşmuyor (async)", () => {
     const gitli = komutlar.filter((k) => /\bgit::/.test(k.govde));
     // Boş tarama testi anlamsızca geçirirdi.

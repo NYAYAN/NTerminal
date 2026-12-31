@@ -961,6 +961,9 @@ açıkken iki saniyede bir tazelenir.
 - **Ayrıntı.** Seçili satırın adresi, klasörü, süreci, son çıktısı ve projenin bütün
   komutları sağda; her komut oradan çalıştırılabilir. Bozulan bir derlemenin hatası da
   orada okunur. Dar pencerede satıra basınca listenin üstünde açılır.
+- **Ağdan erişim.** Ayrıntıdaki anahtar uygulamayı aynı ağdakilere de açar; yanında onlara
+  vereceğiniz adres (`http://192.168.1.20:5173`) ve kopyalama düğmesi var. Ayrıntısı
+  [aşağıda](#ağdan-erişim).
 - **Bilgisayar.** Öteki programların portları. **Durdur**, sorduktan sonra programı zorla
   kapatır. Projeniz başka bir terminalde çalışıyorsa portu projenin satırında
   yazar. PostgreSQL gibi Windows hizmetleri zorla kapatılmaz, durdurulur; Windows bunun
@@ -970,6 +973,33 @@ açıkken iki saniyede bir tazelenir.
 Üstteki düğmeler tek bölümü gösterir. `↑` `↓` satırlarda gezer; harf yazmak ya da
 `Ctrl+Shift+F` (macOS'ta `⌘F`) aramaya geçer. Arama ada, porta, komuta, klasöre, gruba ve
 sürece bakar.
+
+#### Ağdan erişim
+
+Sekmelerde ve projelerde çalışan uygulamalarda var. Sunucu yeniden başlamaz: ağ adresinde
+N-Terminal dinler ve isteği uygulamaya iletir.
+
+- **Kapalı gelir ve hatırlanmaz.** Uygulama durunca, ağ değişince ya da bağlantı kopunca ve
+  N-Terminal'den çıkınca kapanır; buradan yeniden başlatmak ya da derlemek kapatmaz.
+- **Neyin açık olduğu** satırda **Ağa açık** diye yazar, Portlar simgesinde de nokta olur.
+  Pencereyi gizlemek erişimi kapatmaz; bildirim alanındaki simgenin ipucu bunu söyler.
+- **Sayfanın çağırdığı API** onunla açılıp kapanır, kendi anahtarıyla ayrıca kapatılabilir.
+  Adresi yalnızca girişten sonraki bir sayfada geçen ya da koda sonradan eklediğiniz API
+  kendiliğinden açılmaz; onu kendi anahtarıyla açın.
+- **Açılamayanlar:** veritabanları, Windows hizmetleri, sistemin ve N-Terminal'in kendi
+  portları. Zaten ağa açık başlamış sunucuda anahtar yok, yalnızca adresi var.
+- **Sorular.** Herkese açık bir ağda (kafe, otel) önce sorulur; macOS ve Linux ağın türünü
+  söylemediği için orada her seferinde. Windows Güvenlik Duvarı engelliyorsa bir kez
+  yönetici izni istenir. Bu izin sonra da durur ama yalnızca N-Terminal için geçerlidir ve
+  anahtar kapalıyken N-Terminal ağı dinlemez.
+
+Açmadan önce bilin:
+
+- Uygulama, ziyaretçiyi bu bilgisayardan geliyor sanır. "Yalnızca bu bilgisayardan"
+  kuralıyla korunan sayfalar (Hangfire paneli gibi) ona da açılır.
+- Geliştirme sunucusu kaynak kodunuzu da gösterir.
+- Adres `http`'dir, uygulamanız `https` olsa bile. Tarayıcı bu yüzden ziyaretçide kamerayı,
+  konumu ve panoya kopyalamayı kapatır.
 
 ## Kabuk entegrasyonu
 

@@ -3874,19 +3874,118 @@ p.ports-empty {
 }
 
 .ports-address {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 38px;
-  box-sizing: border-box;
-  padding: 0 5px 0 12px;
   border: 1px solid var(--line-strong);
   border-radius: 9px;
   background: var(--surface);
   font-family: var(--mono-font);
 }
 
-.ports-address > span,
+.ports-address > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+  box-sizing: border-box;
+  padding: 0 5px 0 12px;
+}
+
+/* Ağdaki adres ve ağdan erişimin anahtarı. */
+.ports-address > .ports-lan {
+  gap: 8px;
+  padding-right: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--text-dim);
+  font-family: var(--ui-font);
+}
+
+.ports-lan.on > span {
+  color: var(--text);
+  font-family: var(--mono-font);
+}
+
+.ports-lan > svg {
+  flex: none;
+}
+
+.ports-lan.on > svg,
+.ports-lan > em {
+  color: var(--warn);
+}
+
+.ports-lan > em {
+  font-size: 0.9615rem;
+  font-style: normal;
+  white-space: nowrap;
+}
+
+/* Aç-kapa anahtarı (`role="switch"`), Ayarlar'dakinin ölçüsünde. */
+.switch {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 17px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+}
+
+.switch,
+.switch:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 20%, transparent);
+}
+
+.switch[aria-checked="true"],
+.switch[aria-checked="true"]:hover:not(:disabled) {
+  background: var(--accent-solid);
+}
+
+.switch::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+  transition: transform 160ms ease;
+}
+
+.switch[aria-checked="true"]::before {
+  transform: translateX(13px);
+}
+
+/* Açılması uzun sürerse soluyor; çabuk açılan yanıp sönmüyor. */
+.ports-lan > .switch[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: progress;
+  transition: opacity 120ms ease 300ms;
+}
+
+/* Portlar düğmesinde: ağa açık uygulama var. `--warn` açık temada siyaha
+   yakın, bu boyda renk olarak seçilmiyor. */
+.lan-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #d29922;
+  box-shadow: 0 0 0 1.5px var(--rail-bg, var(--surface-alt));
+}
+
+:root[data-tone="light"] .lan-dot {
+  background: #bf8700;
+}
+
+:is(.grail-tool, .icon-btn):has(> .lan-dot) {
+  position: relative;
+}
+
+.ports-address > div > span,
 .ports-facts dd > span {
   flex: 1;
   min-width: 0;
@@ -3941,7 +4040,7 @@ p.ports-empty {
 }
 
 /* Yolun sonu kesilmesin: klasörün adı orada. */
-.ports-facts dd > :is(.mono, .ports-others) {
+.ports-facts dd > :is(.mono, .warn, .ports-others, .ports-with) {
   overflow-wrap: anywhere;
   white-space: normal;
 }
@@ -3950,6 +4049,10 @@ p.ports-empty {
   padding: 5px 0;
   font-size: 0.9231rem;
   line-height: 1.45;
+}
+
+.ports-with > span {
+  margin-right: 10px;
 }
 
 .ports-others > button {

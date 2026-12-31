@@ -31,6 +31,12 @@ describe("tepsi menüsü metinleri", () => {
     }
   });
 
+  it("ağa açık uygulama varken ipucu, Portlar düğmesininkiyle aynı", () => {
+    for (const text of MESSAGES["ports.lanSome"]) {
+      expect(TRAY_RS).toContain(`"N-Terminal · ${text}"`);
+    }
+  });
+
   it("her iki dil için de dal var", () => {
     // `lang == "en"` denetimi kalkarsa menü her dilde İngilizce kalır.
     expect(TRAY_RS, "dil dalı yok").toMatch(/lang\s*==\s*"en"/);

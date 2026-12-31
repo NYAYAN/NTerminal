@@ -49,6 +49,21 @@ fn label_quit(lang: &str) -> &'static str {
     }
 }
 
+/// Pencere gizliyken aga acik bir uygulama kalmissa simgenin ipucu soyluyor.
+fn tooltip(lang: &str, shared: bool) -> &'static str {
+    match (shared, lang == "en") {
+        (false, _) => "N-Terminal",
+        (true, true) => "N-Terminal · An app is open to the network",
+        (true, false) => "N-Terminal · Ağa açık uygulama var",
+    }
+}
+
+pub fn set_shared(app: &AppHandle, lang: &str, shared: bool) {
+    if let Some(tray) = app.tray_by_id("nterminal") {
+        let _ = tray.set_tooltip(Some(tooltip(lang, shared)));
+    }
+}
+
 /// Ana pencereyi gorunur yapip one getirir.
 ///
 /// Uc adim da gerekli: gizlenmis pencere `show` olmadan gorunmuyor,
@@ -99,7 +114,7 @@ pub fn setup(app: &AppHandle, lang: &str) -> tauri::Result<()> {
         builder.icon(icon)
     };
     let builder = builder
-        .tooltip("N-Terminal")
+        .tooltip(tooltip(lang, false))
         .menu(&menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "tray-show" => show_main(app),

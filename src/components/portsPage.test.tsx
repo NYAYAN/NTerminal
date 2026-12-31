@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { Terminal } from "@xterm/xterm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Group, Killed, OpenPort, Project, TabState } from "../types";
+import type { Group, Killed, LanOpened, LanStatus, OpenPort, Project, TabState } from "../types";
 
 /**
  * "Portlar ve projeler" sayfası.
@@ -19,6 +19,10 @@ const h = vi.hoisted(() => ({
   projects: [] as Project[],
   opened: [] as string[],
   reads: 0,
+  lan: null as LanStatus | null,
+  lanOpen: null as ((...args: unknown[]) => Promise<LanOpened>) | null,
+  lanClose: null as ((port: number) => Promise<void>) | null,
+  lanAllow: null as (() => Promise<boolean>) | null,
 }));
 
 vi.mock("../lib/ipc", () => ({
@@ -30,6 +34,10 @@ vi.mock("../lib/ipc", () => ({
       },
       projectsScan: async () => h.projects,
       openExternal: async (url: string) => void h.opened.push(url),
+      lanStatus: async () => h.lan,
+      lanOpen: async (...args: unknown[]) => h.lanOpen!(...args),
+      lanClose: async (port: number) => h.lanClose!(port),
+      lanAllow: async () => h.lanAllow!(),
     } as Record<string, unknown>,
     { get: (target, prop) => target[prop as string] ?? (async () => undefined) },
   ),
@@ -152,6 +160,7 @@ const focused = () => document.activeElement?.textContent;
 beforeEach(() => {
   setLanguage("tr");
   h.opened = [];
+  h.lan = null;
   h.ports = [
     port(1453, { tabId: "web", folder: WEB, exposed: true }),
     port(5432, { process: "postgres" }),
@@ -174,6 +183,7 @@ beforeEach(() => {
   usePorts.setState({
     ...real,
     ports: null,
+    lan: null,
     projects: null,
     waiting: {},
     built: {},
@@ -227,6 +237,23 @@ describe("simgesi", () => {
     const head = screen.getByTitle("Portlar ve projeler");
     fireEvent.click(head);
     expect([openPage(), head.getAttribute("aria-pressed")]).toEqual(["ports", "true"]);
+  });
+
+  it("ağa açık uygulama varken noktası var ve söylüyor", () => {
+    const { settings } = useStore.getState();
+    for (const design of ["kokpit", "classic"] as const) {
+      const appearance = { ...settings.appearance, design, sidebarCollapsed: false };
+      useStore.setState({ settings: { ...settings, appearance } });
+      const { container, unmount } = render(design === "kokpit" ? <GroupRail /> : <GroupSidebar />);
+      const dot = () => container.querySelector(".lan-dot");
+      act(() => usePorts.setState({ lan: { address: "192.168.1.20", open: [] } }));
+      expect(dot(), design).toBe(null);
+      const open = [{ port: 1453, at: 1453, with: [] }];
+      act(() => usePorts.setState({ lan: { address: "192.168.1.20", open } }));
+      const name = "Portlar ve projeler · Ağa açık uygulama var";
+      expect(screen.getByRole("button", { name }).contains(dot()), design).toBe(true);
+      unmount();
+    }
   });
 });
 
@@ -617,6 +644,186 @@ describe("ayrıntı", () => {
     fireEvent.click(button(detail()!, "MCP ayarları"));
     expect(useStore.getState().ui).toMatchObject({ settingsOpen: true, settingsSection: "mcp" });
     useStore.getState().setUi({ settingsOpen: false });
+  });
+});
+
+/**
+ * İSTEK: "Bunları aynı ağdaki başka kişilerin de açabilmesini istiyorum:
+ * uygulama başına açılıp kapanan bir ayar."
+ */
+describe("ağdan erişim", () => {
+  const address = "192.168.1.20";
+  /** Rust'ın bildirdiği: portlar, ağdaki portları ve birlikte açılanlar. */
+  const opened = (...open: LanStatus["open"]) =>
+    act(() => usePorts.setState({ lan: { address, open } }));
+  const card = () =>
+    [...detail()!.querySelectorAll(".ports-address > div")].map((line) => line.textContent);
+  const toggle = () => within(detail()!).queryByRole("switch", { name: "Ağdan erişim" });
+  const press = () => act(async () => void fireEvent.click(toggle()!));
+  const fact = (name: string) =>
+    [...detail()!.querySelectorAll("dt")].find((el) => el.textContent === name)?.nextElementSibling
+      ?.textContent;
+  const asked = () => useStore.getState().ui.confirm;
+  const answer = (ok: boolean) => act(async () => resolveConfirm(asked()!.id, ok));
+  const toast = () => useStore.getState().ui.toast?.text;
+  let open: ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<LanOpened>>>;
+
+  beforeEach(() => {
+    open = vi.fn(async () => ({ kind: "open" }));
+    h.lanOpen = open;
+    h.lan = { address, open: [] };
+    h.ports = [port(1453, { tabId: "web", folder: WEB, pid: 7 }), port(1452, { folder: API })];
+    useStore.getState().setUi({ toast: null, confirm: null });
+  });
+
+  it("kapalı başlıyor; açılınca adresi, satırı ve birlikte açılan söyleniyor", async () => {
+    const close = vi.fn(async () => {});
+    h.lanClose = close;
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    await page();
+    expect(card()).toEqual(["http://localhost:1453", "Ağdan erişim kapalı"]);
+    expect(toggle()!.getAttribute("aria-checked")).toBe("false");
+    // Anahtarın yanında ayrıca "yalnızca bu bilgisayardan" yazmıyor.
+    expect(fact("Erişim")).toBe(undefined);
+    expect(within(row("Web")).queryByText("Yerel")).not.toBe(null);
+
+    await press();
+    expect(open).toHaveBeenCalledExactlyOnceWith(7, 1453, "web", false);
+    opened({ port: 1452, at: 1452, with: [] }, { port: 1453, at: 1453, with: [1452, 1453] });
+    expect(card()[1]).toBe("http://192.168.1.20:1453");
+    expect(toggle()!.getAttribute("aria-checked")).toBe("true");
+    expect(within(row("Web")).queryByText("Ağa açık")).not.toBe(null);
+    // Uygulamanın kendi öteki portunda ad yok.
+    expect(fact("Birlikte açılan")).toBe("Api :1452 :1453");
+    await act(async () => void fireEvent.click(button(detail()!, "Ağ adresini kopyala")));
+    expect(writeText).toHaveBeenCalledExactlyOnceWith("http://192.168.1.20:1453");
+
+    await press();
+    expect(close).toHaveBeenCalledExactlyOnceWith(1453);
+  });
+
+  it("ağdaki portu doluysa verilen adres başka portta", async () => {
+    await page();
+    opened({ port: 1453, at: 50123, with: [] });
+    expect(card()).toEqual(["http://localhost:1453", "http://192.168.1.20:50123"]);
+  });
+
+  it("dışarıda çalışan projede de var; veritabanında, bizde ve öteki programlarda yok", async () => {
+    h.ports = [
+      port(1452, { folder: API }),
+      port(1453, { tabId: "web", process: "postgres", sealed: true }),
+      port(47821, { own: true, sealed: true }),
+      port(5000, { process: "Veeam" }),
+    ];
+    await page();
+    const has = ["Api", "Web", "MCP sunucusu", "Veeam"].map((name) => {
+      fireEvent.click(row(name));
+      return [!!toggle(), card().length, fact("Erişim")];
+    });
+    const local = "Yalnızca bu bilgisayardan erişilir";
+    expect(has).toEqual([
+      [true, 2, undefined],
+      [false, 1, local],
+      [false, 1, local],
+      [false, 1, local],
+    ]);
+  });
+
+  it("kendisi ağa açık başlamış sunucu: adresi kendi yazdığı, anahtarı yok", async () => {
+    await terminal("web", { urls: ["https://localhost:1453"] });
+    h.ports = [port(1453, { tabId: "web", folder: WEB, exposed: true })];
+    await page();
+    expect(card()[1]).toBe("https://192.168.1.20:1453Zaten açık");
+    expect(toggle()).toBe(null);
+    expect(fact("Erişim")).toBe("Sunucu kendisi ağa açık başlamış, buradan kapanmaz");
+    // API olarak köprüden de açılmış olabilir; verilecek adres yine kendisininki.
+    opened({ port: 1453, at: 50123, with: [] });
+    expect(card()[1]).toBe("https://192.168.1.20:1453Zaten açık");
+    act(() => usePorts.setState({ lan: { address: null, open: [] } }));
+    expect(card()).toHaveLength(1);
+  });
+
+  it("herkese açık ağda ve türü bilinmeyende soruluyor; odak vazgeçmekte", async () => {
+    await page();
+    for (const [isPublic, title] of [
+      [true, "Herkese açık ağda açılsın mı?"],
+      [false, "Ağa açılsın mı?"],
+    ] as const) {
+      open.mockReset();
+      open.mockResolvedValue({ kind: "open" });
+      open.mockResolvedValueOnce({ kind: "ask", network: "Kafe", public: isPublic });
+      await press();
+      expect(asked()).toMatchObject({ title, guarded: true });
+      expect(asked()!.message).toContain(isPublic ? "“Kafe” herkese açık bir ağ. Web" : "Web");
+      await answer(false);
+      expect(open).toHaveBeenCalledTimes(1);
+
+      open.mockResolvedValueOnce({ kind: "ask", network: "Kafe", public: isPublic });
+      await press();
+      await answer(true);
+      expect(open.mock.calls.map((call) => call[3])).toEqual([false, false, true]);
+      expect(asked()).toBe(null);
+    }
+  });
+
+  it("güvenlik duvarı: izin bir kez isteniyor, sonra yeniden deneniyor", async () => {
+    await page();
+    const allow = vi.fn(async () => true);
+    h.lanAllow = allow;
+    open.mockResolvedValueOnce({ kind: "blocked" });
+    await press();
+    expect(asked()!.title).toBe("Güvenlik duvarına izin eklensin mi?");
+    expect(allow).not.toHaveBeenCalled();
+    await answer(true);
+    expect([allow.mock.calls.length, open.mock.calls.length, toast()]).toEqual([1, 2, undefined]);
+
+    // Kullanıcı Windows'un penceresinde vazgeçti.
+    allow.mockResolvedValueOnce(false);
+    open.mockResolvedValueOnce({ kind: "blocked" });
+    await press();
+    await answer(true);
+    expect(open).toHaveBeenCalledTimes(3);
+    expect(toast()).toBe("Yönetici izni verilmedi, Web ağa açılmadı.");
+
+    // İzin eklendi ama bir engelleme kuralı ondan güçlü: yeniden sorulmuyor.
+    open.mockResolvedValue({ kind: "blocked" });
+    await press();
+    await answer(true);
+    expect([allow.mock.calls.length, open.mock.calls.length, asked()]).toEqual([3, 5, null]);
+    expect(toast()).toContain("Güvenlik duvarı hâlâ engelliyor");
+  });
+
+  it("açılamazsa nedeni söyleniyor", async () => {
+    await page();
+    const why = async (result: Promise<LanOpened>) => {
+      open.mockReturnValueOnce(result);
+      await press();
+      return toast();
+    };
+    expect(await why(Promise.resolve({ kind: "notHttp" }))).toContain("web sunucusu yanıt vermedi");
+    expect(await why(Promise.resolve({ kind: "offline" }))).toContain("bir ağa bağlı değil");
+    expect(await why(Promise.resolve({ kind: "locked" }))).toContain("kuruluşunuz yönetiyor");
+    expect(await why(Promise.reject(new Error("portu aga acilamiyor")))).toBe("Web ağa açılamadı.");
+  });
+
+  it("açılırken ikinci istek gitmiyor; uygulama geçişteyken anahtar kapalı", async () => {
+    await page();
+    let done = (_: LanOpened) => {};
+    open.mockReturnValueOnce(new Promise((resolve) => (done = resolve)));
+    await press();
+    expect(toggle()!.getAttribute("aria-disabled")).toBe("true");
+    await press();
+    expect(open).toHaveBeenCalledTimes(1);
+    await act(async () => done({ kind: "open" }));
+    expect(toggle()!.getAttribute("aria-disabled")).toBe("false");
+
+    const waiting = { web: { kind: "restarting", path: null, ports: [h.ports[0]] } } as const;
+    opened({ port: 1453, at: 1453, with: [] });
+    act(() => usePorts.setState({ ports: [], waiting: { web: { ...waiting.web, ports: [h.ports[0]] } } }));
+    // Yeniden başlarken adres yerinde duruyor.
+    expect(card()[1]).toBe("http://192.168.1.20:1453");
+    expect((toggle() as HTMLButtonElement).disabled).toBe(true);
   });
 });
 

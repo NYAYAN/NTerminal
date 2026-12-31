@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 import { sameDir } from "../lib/dirs";
 import { t } from "../lib/i18n";
-import { api } from "../lib/ipc";
+import { api, onLanChanged } from "../lib/ipc";
 import type { Waiting } from "../lib/portItems";
 import {
   buildNeedsStop,
@@ -15,7 +15,7 @@ import {
   type FoundProject,
   type TabRun,
 } from "../lib/projects";
-import type { Killed, OpenPort } from "../types";
+import type { Killed, LanStatus, OpenPort } from "../types";
 import type { TerminalSession } from "../terminal/TerminalSession";
 import { launch, launchIn } from "./useAgents";
 import { sessions as terminals, useStore } from "./useStore";
@@ -34,6 +34,8 @@ export interface Build {
 interface PortsState {
   /** İlk okumaya kadar `null`. */
   ports: OpenPort[] | null;
+  /** Ağdaki adres ve ağa açılan uygulamalar; sayfa kapalıyken de güncel (`startLan`). */
+  lan: LanStatus | null;
   projects: FoundProject[] | null;
   /** Başlayan, duran ve yeniden başlayan sekmeler. */
   waiting: Record<string, Waiting>;
@@ -82,14 +84,19 @@ const BUILD_SOURCE = 1000;
 
 let reading: Promise<void> | null = null;
 
+/** Gelen ağdan erişim olayları (bkz. `readLan`). */
+let lanEvents = 0;
+
 export const usePorts = create<PortsState>((set, get) => ({
   ports: null,
+  lan: null,
   projects: null,
   waiting: {},
   built: {},
   launched: {},
 
   refresh() {
+    void readLan();
     // Beklemesi okuma sürerken başlayan sekmede eski sürecin portu görünebilir.
     const awaited = [...opening];
     reading ??= api
@@ -190,6 +197,26 @@ export const usePorts = create<PortsState>((set, get) => ({
     return result;
   },
 }));
+
+/** Okuma sürerken gelen olay ondan yeni. */
+async function readLan() {
+  const seen = lanEvents;
+  const lan = await api.lanStatus().catch(() => null);
+  if (lan && seen === lanEvents) usePorts.setState({ lan });
+}
+
+/**
+ * Ağa açık uygulama sayfa kapalıyken de belli: Portlar simgesinde nokta var.
+ * Açılışta da okunuyor: yeniden yüklenen arayüz açık kalanı bilsin.
+ */
+export function startLan(): () => void {
+  const listening = onLanChanged((lan) => {
+    lanEvents += 1;
+    usePorts.setState({ lan });
+  });
+  void readLan();
+  return () => void listening.then((stop) => stop()).catch(() => {});
+}
 
 /** Biten derlemenin sonucunu projeye yazar; başarılıysa `true`. */
 function recordBuild(tabId: string, path: string): boolean {

@@ -54,7 +54,7 @@ export function Tool({
 }
 
 /** Kopyaladığını simgesiyle söylüyor. */
-export function CopyTool({ text }: { text: string }) {
+export function CopyTool({ text, label = "ports.copy" }: { text: string; label?: MsgKey }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -64,7 +64,7 @@ export function CopyTool({ text }: { text: string }) {
   }, [copied]);
   return (
     <Tool
-      label={t(copied ? "ports.copied" : "ports.copy")}
+      label={t(copied ? "ports.copied" : label)}
       icon={copied ? <CheckIcon size={15} className="ports-ok" /> : <CopyIcon size={15} />}
       onClick={() => void copyText(text).then(setCopied)}
     />

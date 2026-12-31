@@ -31,6 +31,12 @@ anyhow = "1.0.104"
 arboard = { version = "3.6.1", default-features = false }
 base64 = "0.23.1"
 dirs = "7.0.0"
+# Agdan erisim koprusu (bridge.rs): istek ve yanit basligini ayristiriyor.
+# native-tls, tokio ve tokio-native-tls da onun icin. Dordu de guncelleme
+# eklentisiyle derleme grafiginde vardi, yeni paket gelmedi. hyper'in sunucu
+# yarisi yeni bir paket (httpdate) isterdi.
+httparse = "1"
+native-tls = "0.2"
 parking_lot = "0.13.0"
 portable-pty = "0.9.0"
 # Dosyalarin icinde arama (search.rs). Yeni bir agirlik degil: tauri-utils
@@ -57,6 +63,8 @@ tauri-plugin-dialog = "2"
 # Varsayilan rustls kendi listesini tasiyip o depoyu yok sayiyor. `zip` yalnizca
 # Tauri 1'in sikistirilmis paketleri icin; kapali.
 tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls", "system-proxy"] }
+tokio = { version = "1", features = ["io-util", "net", "rt", "sync", "time"] }
+tokio-native-tls = "0.3"
 uuid = { version = "1.20.0", features = ["v4", "serde"] }
 
 # pty.rs `kill`: sekme kapanirken SIGHUP ve ardindan SIGKILL kabugun SUREC
@@ -76,12 +84,12 @@ objc2 = "0.6"
 block2 = "0.6"
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 
-# notify.rs: bildirim ve ona tiklama (Windows.UI.Notifications). Tauri'nin
-# zaten derledigi surum.
+# notify.rs: bildirim ve ona tiklama (Windows.UI.Notifications); network.rs: ag
+# karti, agin turu ve guvenlik duvari. Tauri'nin zaten derledigi surum.
 [target.'cfg(windows)'.dependencies]
 # `implement` makrosu bu adi dogrudan ariyor.
 windows-core = "0.62"
-windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation", "UI_Notifications", "Win32_Foundation", "Win32_System_Com", "Win32_System_Registry", "Win32_UI_Notifications"] }
+windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation", "UI_Notifications", "Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_NetworkManagement_WindowsFirewall", "Win32_Networking_NetworkListManager", "Win32_Networking_WinSock", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Registry", "Win32_System_Variant", "Win32_UI_Notifications"] }
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

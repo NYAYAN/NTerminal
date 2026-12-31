@@ -1,4 +1,4 @@
-import type { Group, OpenPort } from "../types";
+import type { Group, LanStatus, OpenPort } from "../types";
 import { t } from "./i18n";
 import { groupLabel } from "./labels";
 import type { PortsView, ProgramRow, ProjectRow, ServerRow } from "./projects";
@@ -47,6 +47,37 @@ export interface PortItem {
   project: ProjectRow | null;
   /** Komut, başlayıp bittiğini bildiren bir sekmede: durdurulabiliyor. */
   stoppable: boolean;
+}
+
+/**
+ * Ağdan erişimi gösterilen satırlar: sekmede çalışan sunucu ve tanınan proje.
+ * Veritabanı, hizmet ve N-Terminal'in kendi portu ağa açılamıyor.
+ */
+export const canShare = ({ part, ports: [port] }: PortItem) =>
+  (part === "tabs" || part === "projects") && !!port && !port.sealed;
+
+/** Uygulamanın ağa açılmış hâli; sunucunun kendisi açık başlamışsa yok. */
+export const sharedAs = ({ port }: OpenPort, lan: LanStatus | null) =>
+  lan?.open.find((shared) => shared.port === port);
+
+/** Ağdaki başka cihazlar bu porta ulaşabiliyor. */
+export const isOnNetwork = (port: OpenPort, lan: LanStatus | null) =>
+  port.exposed || !!sharedAs(port, lan);
+
+/** Sayfası çağırdığı için onunla birlikte ağa açılanlar; kendi portunda ad yok. */
+export function openedWith(
+  { ports }: PortItem,
+  view: PortsView,
+  lan: LanStatus | null,
+): { port: number; name: string }[] {
+  const has = (number: number) => (port: OpenPort) => port.port === number;
+  const called = (ports[0] && sharedAs(ports[0], lan)?.with) ?? [];
+  return called.map((port) => {
+    const row =
+      view.servers.find((server) => server.ports.some(has(port))) ??
+      view.projects.find((project) => project.outside.some(has(port)));
+    return { port, name: ports.some(has(port)) ? "" : (row?.name ?? "") };
+  });
 }
 
 /** Yeniden başlayan sekmenin portu kapalıyken eskisi duruyor. */

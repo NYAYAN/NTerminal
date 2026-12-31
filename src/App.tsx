@@ -41,6 +41,7 @@ import { applyWindowTheme } from "./lib/windowTheme";
 import { startMcp } from "./store/mcpTools";
 import { startTurnNotices } from "./store/turnNotices";
 import { startAgents } from "./store/useAgents";
+import { startLan } from "./store/usePorts";
 import { UPDATE_CHECK_INTERVAL_MS, flushAllState, useStore } from "./store/useStore";
 
 /** Etkin terminale giden kısayollar; tam sayfa onu örterken işlemiyorlar. */
@@ -146,6 +147,10 @@ export function App() {
 
   useEffect(() => {
     if (ready && !bootError) return startTurnNotices();
+  }, [ready, bootError]);
+
+  useEffect(() => {
+    if (ready && !bootError) return startLan();
   }, [ready, bootError]);
 
   // Menü çubuğu / bildirim alanı simgesinin menüsü de arayüz dilini izlesin.
