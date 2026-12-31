@@ -1593,3 +1593,153 @@ fn git_duzenleyicisi_anahtar_yokken_istegi_eksiz_gonderiyor() {
     drop(pty);
     gecici_klasoru_sil(&kok);
 }
+
+// ------------------------------------------------- Git Bash'in klasoru
+//
+// HATA: betik `$PWD`yi oldugu gibi (`/c/Users/x`) bildiriyordu. Windows o yolu
+// tanimiyor: uygulama yeniden acildiginda Git Bash sekmesi "klasor yok" sayilip
+// ev klasorunde aciliyor, Sessions bolumu de onu projesine baglayamiyordu.
+
+/// `komut`tan sonraki istemin bildirdigi klasor: (OSC 633, OSC 7).
+#[cfg(windows)]
+fn klasor_bildirimi(pty: &mut PtyHarness, komut: &str) -> (String, String) {
+    pty.buffer.clear();
+    pty.send_line(komut);
+    assert!(
+        pty.wait_for("]133;B", Duration::from_secs(25)),
+        "`{komut}` sonrasi istem gelmedi. Son cikti:\n{}",
+        pty.tail()
+    );
+    let yukler = isaret_yukleri(&pty.buffer);
+    let son = |on: &str| {
+        yukler.iter().rev().find_map(|y| y.strip_prefix(on)).unwrap_or_default().to_string()
+    };
+    // `file://MAKINE/C:/x`: arayuz makine adini atip ayiricilari ceviriyor
+    // (`cwdCandidatesFromFileUri`).
+    let uri = son("7;file://");
+    let yol7 = uri.split_once('/').map(|(_, y)| y.replace('/', SEP)).unwrap_or_default();
+    (son("633;P;Cwd=").replace("\\\\", SEP), yol7)
+}
+
+#[cfg(windows)]
+#[test]
+fn bash_klasoru_windows_yoluyla_bildiriyor() {
+    let Some(bash) = find_git_bash() else {
+        eprintln!("Git Bash yok, test atlandi");
+        return;
+    };
+    // %TEMP% DEGIL: Git Bash onu `/tmp` diye bagliyor, surucu yolu denenmezdi.
+    let kok = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("bash klas\u{f6}r\u{fc}");
+    gecici_klasoru_sil(&kok);
+    std::fs::create_dir_all(kok.join("gercek").join("alt")).expect("klasor acilamadi");
+    // Baglantili klasor (junction); `mklink /J` yonetici hakki istemiyor.
+    let baglandi = std::process::Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .arg(kok.join("baglanti"))
+        .arg(kok.join("gercek"))
+        .output()
+        .expect("mklink calismadi");
+    assert!(baglandi.status.success(), "{}", String::from_utf8_lossy(&baglandi.stderr));
+
+    let mut cmd = CommandBuilder::new(&bash);
+    cmd.arg("--init-file");
+    cmd.arg(msys_path(&script_path("nterminal.sh")));
+    cmd.arg("-i");
+    cmd.env("TERM", "xterm-256color");
+    cmd.env("HISTFILE", "");
+    for key in nterminal_lib::pty::CLEAR_INHERITED_ENV {
+        cmd.env_remove(key);
+    }
+    cmd.cwd(kok.join("baglanti"));
+    let mut pty = PtyHarness::spawn(cmd);
+    assert!(
+        pty.sync_prompt(Duration::from_secs(40)),
+        "kabuk girdiyi okumaya baslamadi. Son cikti:\n{}",
+        pty.tail()
+    );
+
+    // Baglantinin KENDI adi korunuyor (`pwd -W` hedefini verirdi): kilitli
+    // sekme "klasoru degisti" sanilip her acilista geri cagrilirdi.
+    for (komut, alt) in [
+        ("cd .", "baglanti"),
+        ("cd alt", "baglanti\\alt"),
+        ("cd ../../gercek/alt", "gercek\\alt"),
+    ] {
+        let (yol, yol7) = klasor_bildirimi(&mut pty, komut);
+        // Sonraki acilisin denetimi: `pty.rs` klasoru `is_dir` ile suzuyor.
+        assert!(std::path::Path::new(&yol).is_dir(), "`{komut}`: Windows'ta boyle bir klasor yok: {yol}");
+        assert_eq!(yol, kok.join(alt).to_string_lossy(), "`{komut}`");
+        assert_eq!(yol7, yol, "`{komut}`: OSC 7 baska klasor soyluyor");
+    }
+
+    // Surucunun koku: `C:` tek basina klasor degil, `C:\` olmali.
+    assert_eq!(klasor_bildirimi(&mut pty, "cd /c").0, "C:\\");
+
+    // Kabugun kendi bagladigi klasor: karsiligini yalnizca kabuk biliyor.
+    let (tmp, tmp7) = klasor_bildirimi(&mut pty, "cd /tmp");
+    assert_eq!(
+        std::fs::canonicalize(&tmp).ok(),
+        std::fs::canonicalize(std::env::temp_dir()).ok(),
+        "/tmp gercek yerine cevrilmedi: {tmp}"
+    );
+    assert_eq!(tmp7, tmp);
+
+    // Windows'ta karsiligi olmayan klasor oldugu gibi kaliyor.
+    assert_eq!(klasor_bildirimi(&mut pty, "cd /proc").0, "/proc");
+
+    drop(pty);
+    gecici_klasoru_sil(&kok);
+}
+
+/// Turkce dilde bash `i`yi noktali buyuk I (U+0130) yapiyor: `I:` surucusundeki
+/// sekme "klasor yok" sayilirdi. Gercek bir I: surucusu gerekmesin diye klasor
+/// `$PWD`den veriliyor.
+#[cfg(windows)]
+#[test]
+fn bash_surucu_harfi_turkce_dilde_bozulmuyor() {
+    let Some(bash) = find_git_bash() else {
+        eprintln!("Git Bash yok, test atlandi");
+        return;
+    };
+    for (pwd, surucu) in [("/i/x", "I"), ("i:/x", "I"), ("/c/x", "C")] {
+        let out = std::process::Command::new(&bash)
+            .args(["--norc", "--noprofile", "-c"])
+            .arg("source \"$1\"; PWD=\"$2\"; __nterm_report_cwd")
+            .args(["bash", &msys_path(&script_path("nterminal.sh")), pwd])
+            .env("LC_ALL", "tr_TR.UTF-8")
+            .env_remove("NTERMINAL_INTEGRATION_LOADED")
+            .output()
+            .expect("bash calismadi");
+        let metin = String::from_utf8_lossy(&out.stdout);
+        assert!(metin.contains(&format!("633;P;Cwd={surucu}:\\\\x")), "{pwd}: {metin:?}");
+        assert!(metin.contains(&format!("/{surucu}:/x")), "{pwd}: {metin:?}");
+    }
+}
+
+/// Ag klasorunde `pwd -W` SORULMUYOR. Yanit vermeyen sunucuda o soru 42 sn
+/// surdu (olculdu) ve her istemde yeniden sorulurdu; cevabi da kullanilmiyor.
+#[cfg(windows)]
+#[test]
+fn bash_ag_klasorunu_sormadan_bildiriyor() {
+    let Some(bash) = find_git_bash() else {
+        eprintln!("Git Bash yok, test atlandi");
+        return;
+    };
+    // `/usr` denetimin kendisini deniyor: orada sorulmasi SART.
+    for (pwd, sorulmali) in [("//sunucu/pay/x", false), ("/usr", true)] {
+        let out = std::process::Command::new(&bash)
+            .args(["--norc", "--noprofile", "-c"])
+            .arg(
+                "source \"$1\"; builtin() { echo \"SORULDU:$*\" >&2; command builtin \"$@\"; }; \
+                 PWD=\"$2\"; __nterm_report_cwd",
+            )
+            .args(["bash", &msys_path(&script_path("nterminal.sh")), pwd])
+            .env_remove("NTERMINAL_INTEGRATION_LOADED")
+            .output()
+            .expect("bash calismadi");
+        let soruldu = String::from_utf8_lossy(&out.stderr).contains("SORULDU:pwd -W");
+        assert_eq!(soruldu, sorulmali, "{pwd}");
+        let metin = String::from_utf8_lossy(&out.stdout);
+        assert!(sorulmali || metin.contains(&format!("633;P;Cwd={pwd}")), "{pwd}: {metin:?}");
+    }
+}

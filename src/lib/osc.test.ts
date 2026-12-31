@@ -222,6 +222,15 @@ describe("OSC 7 yolunun iki okuması", () => {
     });
   });
 
+  it("Git Bash: ana makine adının ardından sürücü yolu", () => {
+    // Betik 633 ile `C:\\Users\\ali` gönderiyor. OSC 7 aynı metni vermezse
+    // klasör her istemde iki yazım arasında gidip gelir.
+    expect(cwdCandidatesFromFileUri("file://MAKINE/C:/Users/ali veli/%20x")?.raw).toBe(
+      "C:\\Users\\ali veli\\%20x",
+    );
+    expect(cwdCandidatesFromFileUri("file://MAKINE/C:/")?.raw).toBe("C:\\");
+  });
+
   it("boş yükte null", () => {
     expect(cwdCandidatesFromFileUri("")).toBe(null);
     expect(cwdCandidatesFromFileUri("  ")).toBe(null);

@@ -223,13 +223,36 @@ pub fn load_workspace(paths: &DataPaths, settings: &Settings) -> Workspace {
         }
     }
 
-    // Diskte scrollback dosyasi kalmamis sekmelerin isaretini duzelt; yoksa
-    // arayuz "gecmis var" der ama bos icerik yukler.
+    /*
+     * Git Bash sekmesinin eski kayitli klasorunu Windows yoluna cevir.
+     *
+     * HATA: kabuk betigi klasoru `/c/Users/x` diye bildiriyordu ve sekme oyle
+     * kaydedildi; `pty.rs` o yolu "klasor yok" sayip ev klasorunde aciyordu.
+     * Betik duzeltildi ama DISKTE ZATEN DURAN kaydi yalnizca burasi
+     * duzeltebilir: cevrilmezse sekme guncellemeden sonra bir kez daha ev
+     * klasorunde acilir ve eski klasoru unutulur. WSL'e DOKUNULMUYOR, oradaki
+     * `/c/x` Linux'un kendi klasoru.
+     */
+    #[cfg(windows)]
+    for tab in ws.groups.iter_mut().flat_map(|g| &mut g.tabs) {
+        let profile = resolve_profile(settings, &tab.profile_id);
+        if !profile.is_some_and(|p| matches!(p.kind, ShellKind::Bash)) {
+            continue;
+        }
+        if let Some(dir) = tab.cwd.as_deref().and_then(msys_to_windows) {
+            tab.cwd = Some(dir);
+        }
+    }
+
+    // Ekran ciktisi isaretini diskteki dosyaya uydur, iki yonde de. Dosya yoksa
+    // isaret kalkiyor: arayuz "gecmis var" deyip bos icerik yuklerdi. Dosya
+    // duruyorsa isaret konuyor: 0.4.32'ye kadar kayit onu yanlislikla
+    // dusurebiliyordu (`flushAllState`) ve sekme bos aciliyordu. Geri yukleme
+    // kapaliyken konmuyor; duran dosya ayar kapanmadan onceki ekran.
     for group in &mut ws.groups {
         for tab in &mut group.tabs {
-            if tab.has_scrollback && !paths.scrollback_file(&tab.id).exists() {
-                tab.has_scrollback = false;
-            }
+            tab.has_scrollback = (tab.has_scrollback || settings.behavior.restore_scrollback)
+                && paths.scrollback_file(&tab.id).exists();
         }
         if group
             .active_tab_id
@@ -250,6 +273,20 @@ pub fn load_workspace(paths: &DataPaths, settings: &Settings) -> Workspace {
         ws.active_group_id = ws.groups.first().map(|g| g.id.clone());
     }
     ws
+}
+
+/// `/c/Users/x` -> `C:\Users\x` (Git Bash bicimi). Surucu yolu degilse `None`:
+/// `/tmp`nin yerini yalnizca kabugun kendisi biliyor.
+#[cfg(windows)]
+fn msys_to_windows(path: &str) -> Option<String> {
+    match path.as_bytes() {
+        [b'/', drive] | [b'/', drive, b'/', ..] if drive.is_ascii_alphabetic() => Some(format!(
+            "{}:\\{}",
+            drive.to_ascii_uppercase() as char,
+            path.get(3..).unwrap_or_default().replace('/', "\\")
+        )),
+        _ => None,
+    }
 }
 
 /// Toplam sekme sayisi.
@@ -356,8 +393,17 @@ pub fn delete_scrollback(paths: &DataPaths, tab_id: &str) {
     let _ = fs::remove_file(paths.scrollback_file(tab_id));
 }
 
-/// Artik var olmayan sekmelerin scrollback dosyalarini temizler. Uygulama
-/// acilisinda cagriliyor, aksi halde klasor sinirsiz buyur.
+/// Acilistaki temizlik: yalnizca isareti olan sekmenin ekran ciktisi kaliyor.
+///
+/// Artik var olmayan sekmelerin dosyalari birikip klasoru sinirsiz buyutmesin.
+/// Duran sekmenin ISARETSIZ dosyasi da gidiyor: geri yukleme kapaliyken
+/// eskimis, ayar yeniden acilinca `load_workspace` onu geri getirirdi.
+pub fn prune_unmarked_scrollback(paths: &DataPaths, ws: &Workspace) -> usize {
+    let marked = ws.groups.iter().flat_map(|g| &g.tabs).filter(|t| t.has_scrollback);
+    prune_scrollback(paths, &marked.map(|t| t.id.clone()).collect::<Vec<_>>())
+}
+
+/// `keep` disindaki scrollback dosyalarini siler.
 pub fn prune_scrollback(paths: &DataPaths, keep: &[String]) -> usize {
     let keep: std::collections::HashSet<String> =
         keep.iter().map(|id| crate::paths::sanitize(id)).collect();

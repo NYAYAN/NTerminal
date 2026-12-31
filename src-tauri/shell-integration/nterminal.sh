@@ -72,9 +72,48 @@ __nterm_escape() {
   printf '%s' "$v"
 }
 
+# Git Bash klasoru WINDOWS yoluyla bildiriyor.
+#
+# HATA: `$PWD` orada `/c/Users/x` biciminde ve oyle bildiriliyordu. Windows o
+# yolu tanimiyor: uygulama yeniden acilinca sekme "klasor yok" sayilip ev
+# klasorunde aciliyor, Sessions bolumu de onu projesine baglayamiyordu.
+#
+# `pwd -W` (Windows yolu) yalnizca Git Bash'te / MSYS2'de var. WSL, macOS ve
+# Linux'ta taninmiyor; orada `$PWD` oldugu gibi kaliyor.
+#
+# Surucu yolu yine de METINLE cevriliyor: `pwd -W` baglantili klasorun
+# (junction) hedefini veriyor, kullanicinin girdigi ad kaybolur ve kilitli sekme
+# "klasoru degisti" sanilirdi. Ona yalnizca kabugun kendi bagladigi klasorlerde
+# (/tmp, /usr) soruluyor. Surucu harfi cikmayan yol (/proc) oldugu gibi.
+#
+# Ag klasorunde (//sunucu/pay) HIC sorulmuyor: metni Windows'ta zaten gecerli.
+# Sunucu yanit vermiyorsa ayni ceviri 42 sn surdu (olculdu); her istem o kadar
+# beklerdi.
+__nterm_msys=""
+builtin pwd -W >/dev/null 2>&1 && __nterm_msys=1
+
 __nterm_report_cwd() {
-  __nterm_osc "633;P;Cwd=$(__nterm_escape "$PWD")"
-  __nterm_osc "7;file://${HOSTNAME:-localhost}${PWD}"
+  local dir="$PWD" uri="$PWD"
+  if [ -n "$__nterm_msys" ]; then
+    case "$dir" in
+      /[A-Za-z] | /[A-Za-z]/*) dir="${dir:1:1}:/${dir:3}" ;;
+      //*) ;;
+      /*) dir=$(builtin pwd -W) ;;
+    esac
+    case "$dir" in
+      [A-Za-z]:*)
+        # Once `i`: Turkce dilde `^` onu noktali buyuk I yapiyor, surucu
+        # bulunamazdi.
+        dir="${dir/#i/I}"
+        dir="${dir^}"
+        uri="/${dir//\\//}"
+        dir="${dir//\//\\}"
+        ;;
+      *) dir="$PWD" ;;
+    esac
+  fi
+  __nterm_osc "633;P;Cwd=$(__nterm_escape "$dir")"
+  __nterm_osc "7;file://${HOSTNAME:-localhost}${uri}"
 }
 
 # --- 3) komut oncesi / sonrasi kancalari ------------------------------------

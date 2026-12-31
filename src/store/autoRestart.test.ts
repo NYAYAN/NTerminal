@@ -17,6 +17,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
   exitHandlers: new Map<string, (code: number | null) => void>(),
   scrollbackSave: vi.fn(async () => {}),
+  scrollbackDelete: vi.fn(async () => {}),
   /** Kabuk hiç doğmuyor: profildeki yol bu makinede yok. */
   spawnFails: false,
 }));
@@ -29,6 +30,7 @@ vi.mock("../lib/ipc", () => ({
         return { pid: 1, shell: "/bin/zsh", integration: true, cwd: "/x" };
       },
       scrollbackSave: (...a: unknown[]) => h.scrollbackSave(...(a as [])),
+      scrollbackDelete: (...a: unknown[]) => h.scrollbackDelete(...(a as [])),
     } as Record<string, unknown>,
     { get: (target, prop) => target[prop as string] ?? (async () => undefined) },
   ),
@@ -256,5 +258,21 @@ describe("yeniden başlatma ekranı koruyor", () => {
     await useStore.getState().restartTab(TAB);
 
     expect(h.scrollbackSave).not.toHaveBeenCalled();
+  });
+
+  it("temizlenmiş ekranın eski kaydı geri gelmiyor", async () => {
+    // Diskteki kopya temizlemeden ÖNCEKİ ekran. İşaret kalırsa barındırıcı onu
+    // yükler ve kullanıcının sildiği çıktı yeniden başlatınca geri gelir. Dosya
+    // kalırsa aynısı bir sonraki açılışta olur: `load_workspace` işareti ona
+    // bakarak koyuyor.
+    await kabuk();
+    h.scrollbackDelete.mockClear();
+    useStore.getState().updateTab(TAB, { hasScrollback: true });
+    vi.spyOn(sessions.get(TAB)!, "serialize").mockReturnValue("   ");
+
+    await useStore.getState().restartTab(TAB);
+
+    expect(useStore.getState().groups[0].tabs[0].hasScrollback).toBe(false);
+    expect(h.scrollbackDelete).toHaveBeenCalledWith(TAB);
   });
 });

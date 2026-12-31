@@ -382,4 +382,21 @@ describe("kaydedilecek çıktı işareti", SURE_SINIRI, () => {
     expect(s.hasUnsavedOutput()).toBe(false);
     void s.dispose(true);
   });
+
+  it("uygulamadan temizlenen ekran da kaydedilecek sayılıyor", async () => {
+    // "Terminali temizle" kabuğa bir şey yazmıyor, dolayısıyla çıktı da
+    // gelmiyor. İşaret kalkmazsa diskte temizlemeden önceki ekran kalıyor ve
+    // bir sonraki açılışta geri geliyor.
+    const { s } = await oturum("t7");
+    h.emit("t7", "silinecek çıktı\r\n");
+    await flush(s);
+    s.markOutputSaved();
+
+    s.clear();
+    expect(s.hasUnsavedOutput(), "temizleme kaydedilmeyecek").toBe(true);
+
+    await flush(s);
+    expect(s.serialize()).not.toContain("silinecek çıktı");
+    void s.dispose(true);
+  });
 });

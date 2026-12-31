@@ -1738,13 +1738,7 @@ pub fn run() {
     let settings = store::load_settings(&data_paths);
     let workspace = store::load_workspace(&data_paths, &settings);
 
-    // Artik var olmayan sekmelerin ekran ciktilarini temizle.
-    let live_tabs: Vec<String> = workspace
-        .groups
-        .iter()
-        .flat_map(|g| g.tabs.iter().map(|t| t.id.clone()))
-        .collect();
-    store::prune_scrollback(&data_paths, &live_tabs);
+    store::prune_unmarked_scrollback(&data_paths, &workspace);
 
     let history = std::sync::Arc::new(HistoryStore::load(data_paths.clone(), settings.behavior.history_limit));
 

@@ -409,6 +409,127 @@ fn yinelenen_sekme_kimlikleri_yuklemede_onariliyor() {
 
 }
 
+/// Ekran ciktisi isareti yuklemede diskteki dosyaya uyduruluyor, iki yonde de.
+///
+/// 0.4.32'ye kadar art arda iki kayittan ikincisi isareti dusuruyordu
+/// (`flushAllState`, orada duzeltildi). O surumun yazdigi duzen DISKTE DURUYOR:
+/// onarilmasa sekmeler guncellemeden sonraki ilk acilista bir kez daha bos
+/// gelirdi, `.ansi` dosyalari yerindeyken.
+#[test]
+fn ekran_ciktisi_isareti_yuklemede_dosyaya_uyuyor() {
+    let paths = temp_paths("isaret");
+    save_scrollback(&paths, "dosyali", "onceki ekran").unwrap();
+    let mut settings = Settings::default();
+    settings.behavior.restore_session = true;
+
+    let mut yukle = |isaret: bool, geri_yukleme: bool| {
+        settings.behavior.restore_scrollback = geri_yukleme;
+        let ws = serde_json::json!({
+            "version": 1, "activeGroupId": "g1", "savedAt": 0,
+            "groups": [{ "id": "g1", "name": "Genel", "activeTabId": "dosyali", "tabs": [
+                { "id": "dosyali", "hasScrollback": isaret },
+                { "id": "dosyasiz", "hasScrollback": isaret }
+            ] }]
+        });
+        std::fs::write(paths.workspace_file(), ws.to_string()).unwrap();
+        let tabs = load_workspace(&paths, &settings).groups.remove(0).tabs;
+        (tabs[0].has_scrollback, tabs[1].has_scrollback)
+    };
+
+    assert_eq!(yukle(false, true), (true, false), "dosyasi duran sekme bos aciliyor");
+    assert_eq!(yukle(true, true), (true, false), "dosyasi olmayan sekmede isaret kaldi");
+    // Geri yukleme kapaliyken yazim yok: duran dosya ayar kapanmadan onceki
+    // ekran, isareti kendiliginden acilmiyor.
+    assert_eq!(yukle(false, false), (false, false), "ayar kapaliyken eski ekran geri geldi");
+    let _ = std::fs::remove_dir_all(&paths.root);
+}
+
+/// Geri yukleme kapaliyken kalan eski ekran, ayar acilinca geri gelmiyor.
+///
+/// Yukleme isareti dosyaya bakarak koyuyor; ayar kapaliyken yazim yok, yani
+/// dosya eskiyor. Acilistaki temizlik isaretsiz dosyayi birakmamali.
+#[test]
+fn ayar_kapaliyken_kalan_eski_ekran_geri_gelmiyor() {
+    let paths = temp_paths("eski-ekran");
+    let mut settings = Settings::default();
+    settings.behavior.restore_session = true;
+    let mut ac = |isaret: bool, geri_yukleme: bool| {
+        settings.behavior.restore_scrollback = geri_yukleme;
+        let ws = serde_json::json!({
+            "version": 1, "activeGroupId": "g1", "savedAt": 0,
+            "groups": [{ "id": "g1", "name": "Genel", "activeTabId": "a", "tabs": [
+                { "id": "a", "hasScrollback": isaret }
+            ] }]
+        });
+        std::fs::write(paths.workspace_file(), ws.to_string()).unwrap();
+        let ws = load_workspace(&paths, &settings);
+        prune_unmarked_scrollback(&paths, &ws);
+        ws.groups[0].tabs[0].has_scrollback
+    };
+
+    save_scrollback(&paths, "a", "son ekran").unwrap();
+    save_scrollback(&paths, "kapatilmis", "sahipsiz").unwrap();
+    assert!(ac(false, true), "ayar acikken duran dosya kullanilmadi");
+    assert!(paths.scrollback_file("a").exists(), "gosterilecek ekran silindi");
+    assert!(!paths.scrollback_file("kapatilmis").exists(), "sahipsiz dosya kaldi");
+
+    assert!(!ac(false, false));
+    assert!(!ac(false, true), "ayar kapanmadan onceki ekran geri geldi");
+    let _ = std::fs::remove_dir_all(&paths.root);
+}
+
+/// Git Bash sekmesinin eski bicimde (`/c/...`) kayitli klasoru cevriliyor.
+///
+/// Kabuk betigi artik Windows yolu bildiriyor ama DISKTE ZATEN DURAN kayit eski
+/// bicimde: cevrilmezse sekme guncellemeden sonraki ilk acilista yine ev
+/// klasorunde acilir ve eski klasoru unutulurdu. WSL'in yollari Linux yolu,
+/// ayni bicimde gorunse bile dokunulmuyor.
+#[test]
+#[cfg(windows)]
+fn git_bash_sekmesinin_eski_klasoru_yuklemede_cevriliyor() {
+    let paths = temp_paths("msys");
+    let mut settings = Settings::default();
+    settings.behavior.restore_session = true;
+    settings.profiles = serde_json::from_value(serde_json::json!([
+        { "id": "ps", "name": "PowerShell", "kind": "power-shell" },
+        { "id": "bash", "name": "Git Bash", "kind": "bash" },
+        { "id": "wsl", "name": "Ubuntu", "kind": "wsl" }
+    ]))
+    .unwrap();
+    settings.default_profile_id = "ps".into();
+
+    let durumlar = [
+        ("bash", "/c/Users/ali/Proje A", "C:\\Users\\ali\\Proje A"),
+        ("bash", "/d", "D:\\"),
+        ("bash", "C:\\zaten\\dogru", "C:\\zaten\\dogru"),
+        // Karsiligini yalnizca kabuk biliyor.
+        ("bash", "/tmp/x", "/tmp/x"),
+        ("bash", "//sunucu/pay", "//sunucu/pay"),
+        ("wsl", "/home/ali", "/home/ali"),
+        ("wsl", "/mnt/c/proje", "/mnt/c/proje"),
+        ("wsl", "/c/proje", "/c/proje"),
+        ("ps", "D:\\proje", "D:\\proje"),
+    ];
+    let tabs: Vec<_> = durumlar
+        .iter()
+        .enumerate()
+        .map(|(i, (profil, cwd, _))| {
+            serde_json::json!({ "id": format!("t{i}"), "profileId": profil, "cwd": cwd })
+        })
+        .collect();
+    let ws = serde_json::json!({
+        "version": 1, "activeGroupId": "g1", "savedAt": 0,
+        "groups": [{ "id": "g1", "name": "Genel", "activeTabId": "t0", "tabs": tabs }]
+    });
+    std::fs::write(paths.workspace_file(), ws.to_string()).unwrap();
+
+    let loaded = load_workspace(&paths, &settings);
+    for (tab, (profil, eski, beklenen)) in loaded.groups[0].tabs.iter().zip(durumlar) {
+        assert_eq!(tab.cwd.as_deref(), Some(beklenen), "{profil}: {eski}");
+    }
+    let _ = std::fs::remove_dir_all(&paths.root);
+}
+
 /// Sinir disi degerler yuklemede duzeltiliyor ve dosyaya geri yaziliyor.
 ///
 /// Arayuz denetimleri sinirli ama elle duzenlenen ya da eski bir surumun

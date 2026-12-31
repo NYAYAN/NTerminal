@@ -3059,6 +3059,8 @@ ${dim}[${
     // Sadece görünen ekranı değil kaydırma tamponunu da temizle.
     this.term.clear();
     this.term.write("\x1b[3J");
+    // Kabuktan çıktı gelmiyor ama ekran değişti: diskteki kopya eskidi.
+    this.outputSinceSave = true;
   }
 
   /**

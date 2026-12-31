@@ -173,6 +173,28 @@ sorunlardı:
   anahtarıyla tanıdığı için hiç yeniden başlatılmamış bir sekmede anahtar
   değişmiyor ve oturum yaratan etki bir daha koşmuyordu. Sıfırlama yerine
   artırma.
+- **Ekran çıktısı duruyor, sekme boş açılıyor.** `flushAllState` çıktısı
+  değişmemiş sekmeyi yeniden yazmıyor ve `hasScrollback` işaretini depodan
+  taşıyordu; işaret ise yalnızca diske giden kopyada `true` oluyordu. Araya
+  yeni çıktı girmeden yapılan ikinci kayıt (iki dakikalık güvenlik kaydı,
+  sonra kapanış) `false` yazıyordu. O açılışta hiç bakılmamış sekme de aynı
+  sonuca düşüyordu. Artık işaretin tek yeri depo: kayıt onu orada düzeltiyor,
+  `workspace.json` oradan yazılıyor. 0.4.32'ye kadar düşürülmüş işaretleri
+  `load_workspace` onarıyor: `.ansi` dosyası duruyorsa işaret geri konuyor.
+  Kuralın bedeli: **gösterilmemesi gereken ekran diskte kalmamalı.** "Terminali
+  temizle" bu yüzden kaydedilecek değişiklik sayılıyor, boş ekranla yeniden
+  başlatma dosyayı siliyor, açılıştaki temizlik de işareti olmayan dosyayı
+  atıyor (geri yükleme kapalıyken eskimiş ekran, ayar açılınca geri gelirdi).
+- **Git Bash sekmesi ev klasöründe açılıyordu.** Orada `$PWD`
+  `/c/Users/x` biçiminde ve sekmenin klasörü öyle kaydediliyordu; `pty.rs` onu
+  "klasör yok" sayıyor, Sessions bölümü de projesine bağlayamıyordu.
+  [`nterminal.sh`](src-tauri/shell-integration/nterminal.sh) artık Windows
+  yolunu bildiriyor, eski kayıtları `load_workspace` çeviriyor. Sürücü yolu
+  metinle çevriliyor, `pwd -W` ile değil: o, bağlantılı klasörün (junction)
+  adını değil hedefini veriyor. `pwd -W` yalnızca kabuğun kendi bağladığı
+  klasörlerde (`/tmp`, `/usr`) soruluyor. WSL, macOS ve Linux'ta `-W` yok,
+  `$PWD` olduğu gibi gidiyor. **WSL sekmesi hâlâ ev klasöründe açılıyor**:
+  `/home/x` Windows'ta bir klasör değil, bu düzeltme ona dokunmuyor.
 
 ### 1.8 Geliştirme ortamı
 

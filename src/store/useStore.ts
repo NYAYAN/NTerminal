@@ -2059,9 +2059,14 @@ export const useStore = create<Store>((set, get) => ({
        * "önceki oturum burada bitti" ayıracıyla birlikte çiziyor.
        */
       const screen = session.serialize();
-      if (screen.trim() && get().settings.behavior.restoreScrollback) {
-        await api.scrollbackSave(tabId, screen).catch(() => {});
-        get().updateTab(tabId, { hasScrollback: true });
+      if (get().settings.behavior.restoreScrollback) {
+        const filled = screen.trim().length > 0;
+        // Ekran boşsa eski kopya SİLİNİYOR: temizlemeden öncesine ait, kalsaydı
+        // kullanıcının sildiği çıktı geri gelirdi.
+        await (filled ? api.scrollbackSave(tabId, screen) : api.scrollbackDelete(tabId)).catch(
+          () => {},
+        );
+        get().updateTab(tabId, { hasScrollback: filled });
       }
       await session.dispose(true);
       sessions.delete(tabId);
@@ -3107,7 +3112,8 @@ export async function flushAllState(): Promise<void> {
   const saveScrollback = state.settings.behavior.restoreScrollback;
 
   const tasks: Promise<unknown>[] = [];
-  const hasScrollback = new Set<string>();
+  /** Bu kayıtta dosyası yazılan (`true`) ya da silinen (`false`) sekmeler. */
+  const written = new Map<string, boolean>();
 
   if (saveScrollback) {
     /*
@@ -3118,54 +3124,54 @@ export async function flushAllState(): Promise<void> {
      * metne çevrilmesi demek — hepsi ana iş parçacığında, iki dakikada bir
      * görünür bir takılma. Sekmeye yeni çıktı gelmediyse diskteki kopya
      * zaten doğru.
-     *
-     * Atlanan sekmenin `hasScrollback` bayrağı ÖNCEKİ değerinden taşınıyor:
-     * kümeye eklemeyi atlamak "bu sekmenin kaydı yok" demek olurdu ve açılışta
-     * ekran çıktısı geri yüklenmezdi — dosya diskte dururken.
      */
-    const oncekiKayit = new Set(
-      state.groups.flatMap((g) => g.tabs.filter((t) => t.hasScrollback).map((t) => t.id)),
-    );
     for (const [tabId, session] of sessions) {
-      if (!session.hasUnsavedOutput()) {
-        if (oncekiKayit.has(tabId)) hasScrollback.add(tabId);
-        continue;
-      }
+      if (!session.hasUnsavedOutput()) continue;
       const data = session.serialize();
-      if (data.trim().length > 0) {
-        hasScrollback.add(tabId);
-        tasks.push(
-          api
-            .scrollbackSave(tabId, data)
-            .then(() => session.markOutputSaved())
-            .catch(() => {}),
-        );
-      } else {
-        tasks.push(
-          api
-            .scrollbackDelete(tabId)
-            .then(() => session.markOutputSaved())
-            .catch(() => {}),
-        );
-      }
+      const filled = data.trim().length > 0;
+      tasks.push(
+        (filled ? api.scrollbackSave(tabId, data) : api.scrollbackDelete(tabId))
+          .then(() => {
+            session.markOutputSaved();
+            written.set(tabId, filled);
+          })
+          .catch(() => {}),
+      );
     }
   }
   await Promise.all(tasks);
 
-  const groups = state.groups.map((g) => ({
-    ...g,
-    tabs: g.tabs.map((t) => ({
-      ...t,
-      cwd: sessions.get(t.id)?.cwd ?? t.cwd,
-      hasScrollback: hasScrollback.has(t.id),
-    })),
-  }));
+  /*
+   * `hasScrollback` işaretinin tek doğru yeri DEPO; diske giden düzen de
+   * oradan yazılıyor.
+   *
+   * YAŞANAN HATA: işaret yalnızca diske giden kopyada `true` oluyordu, depodaki
+   * sekme `false` kalıyordu. Çıktısı değişmediği için atlanan sekmenin işareti
+   * bir sonraki kayıtta depodan okununca `false` yazılıyor, sekme açılışta boş
+   * geliyordu — dosyası diskte dururken. O açılışta hiç bakılmamış sekme de
+   * aynı sonuca düşüyordu: oturumu olmadığı için "kaydı yok" sayılıyordu.
+   *
+   * Yalnızca DEĞİŞEN işaret yazılıyor: her kayıtta yeni bir `groups` nesnesi,
+   * kenar çubuğunu iki dakikada bir boşuna yeniden çizdirirdi.
+   */
+  for (const tab of useStore.getState().groups.flatMap((g) => g.tabs)) {
+    const hasScrollback = written.get(tab.id) ?? tab.hasScrollback;
+    if (hasScrollback !== tab.hasScrollback) state.updateTab(tab.id, { hasScrollback });
+  }
 
+  const { groups, activeGroupId } = useStore.getState();
   await api
     .saveWorkspace({
       version: 1,
-      activeGroupId: state.activeGroupId,
-      groups,
+      activeGroupId,
+      groups: groups.map((g) => ({
+        ...g,
+        tabs: g.tabs.map((t) => ({
+          ...t,
+          cwd: sessions.get(t.id)?.cwd ?? t.cwd,
+          hasScrollback: saveScrollback && t.hasScrollback,
+        })),
+      })),
       savedAt: Date.now(),
     })
     .catch(() => {});

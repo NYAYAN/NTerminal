@@ -570,6 +570,19 @@ describe("işaret anahtarı", () => {
     expect(out, "PS1 işareti anahtarsız").toContain(`133;B;${KEY}`);
   });
 
+  it.skipIf(process.platform === "win32")("Windows dışında klasör `$PWD` olduğu gibi", () => {
+    // Git Bash klasörü Windows yoluna çeviriyor (`bash_klasoru_windows_yoluyla_
+    // bildiriyor`, Rust). Aynı betiği WSL ve macOS da yüklüyor: orada `/home/x`
+    // ve `/mnt/c/x` gerçek yollar, dokunulmamalı.
+    const yukler = marks(kancalar("bash", KEY));
+    const klasor = yukler.filter((y) => y.startsWith("633;P;Cwd="));
+    expect(klasor.length).toBeGreaterThanOrEqual(1);
+    for (const y of klasor) expect(y).toMatch(new RegExp(`^633;P;Cwd=/[^\\\\]*nt-anahtar-[^\\\\/]*;${KEY}$`));
+    // OSC 7 aynı klasörü söylemeli: farklıysa arayüz son geleni alıyor.
+    const yol = klasor[0].slice("633;P;Cwd=".length);
+    expect(yukler.some((y) => y.startsWith("7;file://") && y.endsWith(yol)), yol).toBe(true);
+  });
+
   it.skipIf(process.platform === "win32")("anahtar yokken diziler eskisi gibi, eksiz", () => {
     // Betik uygulama dışında yüklendiğinde: sonda boş bir alan kalmamalı.
     const out = kancalar("bash", null);
