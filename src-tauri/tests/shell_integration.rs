@@ -697,7 +697,8 @@ fn git_bash_turkce_harfi_bozmuyor() {
                 "{verilen:?}: `{komut}` sonrasi istem gelmedi. Son cikti:\n{}",
                 pty.tail()
             );
-            pty.buffer.clone()
+            // ConPTY yapistirma kipinin kapanisini bazen satir sonundan ONCE veriyor.
+            pty.buffer.replace("\u{1b}[?2004l", "")
         };
         let cikti = calistir("echo \"dil=$LANG|$LC_ALL;\"");
         assert!(cikti.contains(&format!("dil={dil};")), "{verilen:?}: dil {dil} degil:\n{cikti:?}");
