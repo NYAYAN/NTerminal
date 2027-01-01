@@ -3190,6 +3190,11 @@ süzgeci olan depoda (git-crypt, nbstripout) bir kez soruluyor.
 `git_tests.rs`, `TrustGate.test.tsx`, `SecurityPanel.test.tsx`, `refreshGit.test.ts`,
 `branches.test.ts`, `mcpTools.test.ts`.
 
+CI makinesinde uygulamanın veri klasörü yok; ona bağlı bir hata yerelde görünmüyor. Ayarı
+okuyan git'e "olmayan" yol olarak o klasörün altı veriliyordu, klasörün kendisi de
+olmayınca git hiç başlamıyor ve her depo duraklıyordu. Aynı koşulu yerelde kurmak için
+testleri olmayan bir `NTERMINAL_DATA_DIR` ile koşun.
+
 ## 2. Açık işler
 
 Sıra önerisi yukarıdan aşağı.

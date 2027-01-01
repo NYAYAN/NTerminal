@@ -380,7 +380,7 @@ fn parse_config_z(bytes: &[u8]) -> Vec<(String, String)> {
 type Entries = Vec<(String, String)>;
 
 /// Var olmayan bir yol (uygulamanın kendi veri klasöründe, hiç oluşturulmuyor): kanca
-/// dizini ya da `GIT_DIR` olarak verilince "yok" demek.
+/// dizini olarak verilince "kanca yok" demek.
 pub(crate) fn missing_dir() -> PathBuf {
     trusted_file().with_file_name("yok")
 }
@@ -390,13 +390,15 @@ pub(crate) fn missing_dir() -> PathBuf {
 /// `--file` yalnız o dosyayı okuyor (genel ve sistem ayarı karışmıyor), `--no-includes`
 /// içindeki `include`ları izlemiyor; `include.path` girdisinin KENDİSİ çıktıda kalıyor ve
 /// güvenli listede olmadığı için yakalanıyor. `GIT_DIR` olmayan bir yol: git bulunduğu
-/// yerde depo aramasın.
+/// yerde depo aramasın. ÖLÇÜLDÜ: o yolun ÜST klasörü de yoksa git "Invalid path" deyip
+/// hiçbir ayarı okumuyor; bu yüzden zaten içinde koştuğu geçici klasörde.
 ///
 /// `None`: dosya bozuk; çağıran bunu güvenli saymıyor.
 fn parse_config_file(file: &Path) -> Option<Entries> {
+    let cwd = std::env::temp_dir();
     let out = quiet_command("git")
-        .current_dir(std::env::temp_dir())
-        .env("GIT_DIR", missing_dir())
+        .env("GIT_DIR", cwd.join("nterminal-yok"))
+        .current_dir(cwd)
         .args(["config", "-z", "--list", "--no-includes", "--file"])
         .arg(file)
         .output()
