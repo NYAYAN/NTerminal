@@ -20,6 +20,7 @@ export type Section =
   | "mcp"
   | "jobs"
   | "backup"
+  | "security"
   | "about";
 
 export const SECTIONS: { id: Section; key: MsgKey }[] = [
@@ -36,6 +37,8 @@ export const SECTIONS: { id: Section; key: MsgKey }[] = [
   // Yedekleme: içe / dışa aktarım. Önceden Ayarlar'ın alt çubuğundan açılan
   // ayrı bir pencereydi (gerekçe `BackupPanel` başında).
   { id: "backup", key: "settings.backup" },
+  // Güvenlik: güvenilen depolar (git güven kapısı; bkz. `git_trust`, `TrustGate`).
+  { id: "security", key: "settings.security" },
   { id: "about", key: "settings.about" },
 ];
 
@@ -53,6 +56,7 @@ export const COMPACT_SECTIONS: { id: Section; key: MsgKey; gap?: boolean }[] = [
   { id: "jobs", key: "settings.jobs", gap: true },
   { id: "mcp", key: "settings.mcp" },
   { id: "backup", key: "settings.backup" },
+  { id: "security", key: "settings.security" },
   { id: "about", key: "settings.about", gap: true },
 ];
 

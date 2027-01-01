@@ -376,6 +376,23 @@ fn depoda_gitignore_uygulaniyor() {
 }
 
 #[test]
+fn guvenilmeyen_depoda_git_kosmuyor_arama_klasoru_yuruyor() {
+    // Iki ayri klasor: dosya listesi klasor basina birkac saniye saklaniyor (`LIST_TTL`).
+    for (ad, duraklat) in [("trusted", false), ("paused", true)] {
+        let root = temp_tree(ad);
+        git(&root, &["init", "--quiet"]);
+        write(&root, "a.txt", b"foo");
+        if duraklat {
+            git(&root, &["config", "core.sshCommand", "yok-boyle-program"]);
+        }
+        let res = find(&root, "foo", SearchOptions::default());
+        assert_eq!(res.git, !duraklat, "{ad}");
+        assert_eq!(res.files.len(), 1, "{ad}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+#[test]
 fn yok_sayilan_klasorun_icinde_yuruyuse_donuluyor() {
     // Kabuk `dist/` gibi yok sayilan bir klasordeyken git hicbir dosya
     // vermiyor; arama "hic eslesme yok" dememeli, klasoru yurumeli.

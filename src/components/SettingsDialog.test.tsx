@@ -144,7 +144,7 @@ describe("ayarlar penceresi", () => {
     expect(container.querySelector(".tabs-strip"), "yatay şerit kalmış").toBe(null);
   });
 
-  it("on iki bölüm listeleniyor", () => {
+  it("on üç bölüm listeleniyor", () => {
     const { container } = render(<SettingsDialog />);
     expect(navLabels(container)).toEqual([
       "Genel",
@@ -158,6 +158,7 @@ describe("ayarlar penceresi", () => {
       "MCP",
       "İşler",
       "Yedekleme",
+      "Güvenlik",
       "Hakkında",
     ]);
   });

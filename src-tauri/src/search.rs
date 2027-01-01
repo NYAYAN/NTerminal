@@ -59,8 +59,6 @@ use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 
-use crate::platform::quiet_command;
-
 /// Gosterilecek en fazla satir.
 ///
 /// Iki bin: tek bir sozcugun bir projede gectigi yerler cogu zaman bunun cok
@@ -359,9 +357,12 @@ enum GitList {
 /// arkada bir git sureci birakmasi demekti; hizli yazan biri bunlari ust uste
 /// yigardi.
 fn git_files(root: &Path, cancel: &AtomicBool) -> GitList {
-    let spawned = quiet_command("git")
-        .arg("-C")
-        .arg(root)
+    // Guven kapisindan gecmeyen klasorde git baslatilmiyor; arama klasoru kendisi yuruyor.
+    let root = root.to_string_lossy();
+    if !crate::git_trust::allowed(&root) {
+        return GitList::Unavailable;
+    }
+    let spawned = crate::git::git_guarded(&root)
         .args(["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

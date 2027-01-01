@@ -580,6 +580,19 @@ fn calisma_agaci_ana_projenin_alt_modul_kendisinin() {
 }
 
 #[test]
+fn ag_konumunu_gosteren_git_dosyasi_izlenmiyor() {
+    let d = Dir::new("agac-ag");
+    let dosya = d.0.join("klasor/.git");
+    for hedef in ["//sunucu.invalid/pay/repo/.git/worktrees/x", r"\\sunucu.invalid\pay\repo\.git\worktrees\x"] {
+        d.write("klasor/.git", &format!("gitdir: {hedef}\n"));
+        assert_eq!(worktree_main(&dosya), None, "{hedef}");
+    }
+    let git = d.dir("repo/.git/worktrees/x");
+    d.write("klasor/.git", &format!("gitdir: {}\n", git.display()));
+    assert_eq!(worktree_main(&dosya), Some(d.0.join("repo")));
+}
+
+#[test]
 fn ev_klasoru_ve_ustleri_proje_degil() {
     // Ev klasorunde dotfiles deposu olsa da: yoksa altindaki depo olmayan her
     // klasor ayni "projeye" duser ve oturumlar karisirdi.

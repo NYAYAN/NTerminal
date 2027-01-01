@@ -52,6 +52,7 @@ import type {
 import { AppearancePreview } from "./AppearancePreview";
 import { ArgsInput } from "./ArgsInput";
 import { BackupPanel } from "./BackupPanel";
+import { SecurityPanel } from "./SecurityPanel";
 import { CloseMark } from "./CloseMark";
 import { ColorButton } from "./ColorPanel";
 import { DesignPicker } from "./DesignPicker";
@@ -71,6 +72,7 @@ import {
   ProfileIcon,
   SearchIcon,
   SessionIcon,
+  ShieldIcon,
   SlidersIcon,
   SpinnerIcon,
   TerminalIcon,
@@ -118,6 +120,7 @@ const SECTION_ICONS: Record<Section, (props: { size?: number }) => React.ReactEl
   mcp: PlugIcon,
   jobs: JobsIcon,
   backup: ArchiveIcon,
+  security: ShieldIcon,
   about: InfoIcon,
 };
 
@@ -133,6 +136,7 @@ const SECTION_DESC: Record<Section, MsgKey> = {
   mcp: "settings.descMcp",
   jobs: "settings.descJobs",
   backup: "settings.descBackup",
+  security: "settings.descSecurity",
   about: "settings.descAbout",
 };
 
@@ -2302,6 +2306,8 @@ export function SettingsDialog() {
           )}
 
           {section === "backup" && <BackupPanel />}
+
+          {section === "security" && <SecurityPanel />}
 
           {section === "about" && (
             <>

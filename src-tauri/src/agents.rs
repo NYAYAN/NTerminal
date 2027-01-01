@@ -577,9 +577,14 @@ fn project_root(path: &Path, home: Option<&Path>) -> Option<PathBuf> {
 /// `gitdir: <ana>/.git/worktrees/<ad>`. Alt modulde yol
 /// `<ana>/.git/modules/<ad>`: o ayri bir proje, `None`.
 pub(crate) fn worktree_main(git_file: &Path) -> Option<PathBuf> {
-    let text = std::fs::read_to_string(git_file).ok()?;
-    let target = Path::new(text.trim().strip_prefix("gitdir:")?.trim()).to_path_buf();
-    let target = if target.is_absolute() { target } else { git_file.parent()?.join(target) };
+    let raw = crate::git::path_in_file(git_file, "gitdir: ")?;
+    let base = git_file.parent()?;
+    // Baska bir ag konumunu gosteren `.git` dosyasi izlenmiyor: cagiran bulunan yolu
+    // diskte cozuyor, o adrese dokunmak oturum ozetini karsi sunucuya gonderirdi.
+    if crate::git::network_redirect(base, &raw) {
+        return None;
+    }
+    let target = base.join(raw);
     let worktrees = target.parent()?;
     if worktrees.file_name()? != "worktrees" {
         return None;

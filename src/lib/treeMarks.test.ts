@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { treeMarks } from "./treeMarks";
+import type { GitInfo } from "../types";
+import { fileInRepo, treeMarks } from "./treeMarks";
 
 /*
  * Dosya ağacının git işaretleri.
@@ -12,6 +13,14 @@ import { treeMarks } from "./treeMarks";
  */
 
 const change = (status: string, path: string) => ({ status, path });
+
+describe("açık dosyanın depodaki yeri", () => {
+  it("git'i duraklatılmış depoda yok sayılıyor: fark düğmesi çıkmasın", () => {
+    const git = { root: "C:/depo", changes: [], changeCount: 0 } as unknown as GitInfo;
+    expect(fileInRepo(git, "C:/depo/a.ts")).toMatchObject({ path: "a.ts", known: true });
+    expect(fileInRepo({ ...git, untrusted: true }, "C:/depo/a.ts")).toBeNull();
+  });
+});
 
 describe("ağacın git işaretleri", () => {
   it("dosya kendi durumuyla, üst klasörleri de işaretli", () => {

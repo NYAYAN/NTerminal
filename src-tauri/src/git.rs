@@ -87,6 +87,12 @@ pub struct GitInfo {
     /// bulundugu dizinle birlestirmek, kabuk alt bir klasordeyse var olmayan
     /// bir yol uretiyordu.
     pub root: String,
+    /// Depo "duraklatildi": yerel git ayari program calistirabilecek bir tanim
+    /// tasiyor ve kullanici henuz guvenmedi. Bu durumda dal/degisiklik bos kalir
+    /// ve arayuz "Git duraklatildi · Incele" gosterir (bkz. `git_trust`).
+    pub untrusted: bool,
+    /// Duraklatma gerekcesi: guvenli listede olmayan anahtarlar (diyalogda gosterilir).
+    pub untrusted_keys: Vec<String>,
 }
 
 /// Listede tutulan en fazla degisiklik.
@@ -229,51 +235,81 @@ fn parse_branch_line(head: &str, info: &mut GitInfo) {
 /// gosterilmez. Kullaniciya hata bildirmek burada gurultu olurdu; rozet zaten
 /// bir kolaylik, bir sozlesme degil.
 pub fn read(path: &str) -> Option<GitInfo> {
-    let out = quiet_command("git")
-        .args([
-            "-C",
-            path,
-            /*
-             * `core.quotepath=false`: ASCII disi yollar OLDUGU GIBI gelsin.
-             *
-             * OLCULEN HATA: varsayilanda git, Turkce harfli bir dosya adini
-             * (c-cedilla, noktasiz i ve s-cedilla iceren "calistir.md") sekizlik
-             * kacisla veriyor: `"\303\247al\304\261\305\237t\304\261r.md"`. Buradaki
-             * ayristirici yalnizca cevre tirnaklarini atiyordu. Yol o haliyle
-             * `git add` / `git diff` / `git checkout`a verilince "pathspec did
-             * not match any files" ile dusuyor - yani Turkce adli her dosya
-             * listede gorunuyor ama uzerinde HICBIR islem yapilamiyordu.
-             *
-             * Bosluklu yollar bu ayardan etkilenmiyor: onlar yine tirnakli
-             * geliyor ve `unquote` atiyor.
-             */
-            "-c",
-            "core.quotepath=false",
-            // `--no-optional-locks`: durum sorgusu indeks kilidini TUTMASIN.
-            // Bu cagri arka planda ve siklikla kosuyor; kullanicinin ayni anda
-            // yazdigi `git commit` kilidi bekleyip takilirdi.
-            "--no-optional-locks",
-            "status",
-            "--porcelain=v1",
-            "-b",
-            /*
-             * `all`: takip edilmeyen bir klasorun ICINDEKI dosyalar tek tek.
-             *
-             * BILDIRILEN: "0/26 yaziyor, hepsini sec basinca 30/30 oluyor;
-             * dosyalar listede gorunmuyor, hepsini sec yapinca gorunuyor; komut
-             * kutusunun ustunde 26." `normal` klasoru TEK satir veriyordu,
-             * `git add` ise icindeki her dosyayi ayri ekliyor: liste, sayac ve
-             * sekme rozeti farkli seyler sayiyordu. IntelliJ de dosyalari tek
-             * tek gosteriyor.
-             *
-             * Bedeli: yok SAYILMAYAN dev bir klasor (`.gitignore`suz bir
-             * `node_modules`) cok satir uretir. Yok sayilanlar listelenmiyor ve
-             * liste `MAX_CHANGES`te kesiliyor; toplam `change_count`ta.
-             */
-            "--untracked-files=all",
-        ])
-        .output()
-        .ok()?;
+    // Depo guven kapisi: git bu klasore girilince KENDILIGINDEN kosuyor ve deponun
+    // kendi ayari program calistirabiliyor. Kullanici guvenene kadar kosmuyor; arayuz
+    // "Git duraklatildi" deyip bir kez soruyor (bkz. `git_trust`).
+    match crate::git_trust::evaluate(path) {
+        crate::git_trust::Trust::Trusted => {}
+        crate::git_trust::Trust::NoRepo => return None,
+        crate::git_trust::Trust::Paused(keys) => {
+            return Some(GitInfo {
+                untrusted: true,
+                untrusted_keys: keys,
+                // Kok surec baslatmadan bulunuyor: `git rev-parse` bile deponun ayarini
+                // (ve `include` ettigi dosyayi) okurdu.
+                root: match locate(std::path::Path::new(path)) {
+                    Located::Repo(repo) => repo.root.to_string_lossy().to_string(),
+                    _ => path.to_string(),
+                },
+                ..Default::default()
+            });
+        }
+    }
+    // Ortak koruma bayraklari `git_guarded`da; asagidakiler `status`a ozel.
+    let mut cmd = git_guarded(path);
+    cmd.args([
+        /*
+         * `core.quotepath=false`: ASCII disi yollar OLDUGU GIBI gelsin.
+         *
+         * OLCULEN HATA: varsayilanda git, Turkce harfli bir dosya adini
+         * (c-cedilla, noktasiz i ve s-cedilla iceren "calistir.md") sekizlik
+         * kacisla veriyor: `"\303\247al\304\261\305\237t\304\261r.md"`. Buradaki
+         * ayristirici yalnizca cevre tirnaklarini atiyordu. Yol o haliyle
+         * `git add` / `git diff` / `git checkout`a verilince "pathspec did
+         * not match any files" ile dusuyor - yani Turkce adli her dosya
+         * listede gorunuyor ama uzerinde HICBIR islem yapilamiyordu.
+         *
+         * Bosluklu yollar bu ayardan etkilenmiyor: onlar yine tirnakli
+         * geliyor ve `unquote` atiyor.
+         */
+        "-c",
+        "core.quotepath=false",
+    ]);
+    // Deponun kendi suzgecleri (`filter.*`) burada susturulmuyor: suzgec tanimlayan depo
+    // kapida zaten duruyor, kullanici guvendiyse de suzgecin KOSMASI gerekiyor. Susturulunca
+    // git-crypt ya da nbstripout kullanan depoda temiz dosyalar degismis gorunuyordu.
+    cmd.args([
+        // `--no-optional-locks`: durum sorgusu indeks kilidini TUTMASIN.
+        // Bu cagri arka planda ve siklikla kosuyor; kullanicinin ayni anda
+        // yazdigi `git commit` kilidi bekleyip takilirdi.
+        "--no-optional-locks",
+        "status",
+        "--porcelain=v1",
+        "-b",
+        /*
+         * `all`: takip edilmeyen bir klasorun ICINDEKI dosyalar tek tek.
+         *
+         * BILDIRILEN: "0/26 yaziyor, hepsini sec basinca 30/30 oluyor;
+         * dosyalar listede gorunmuyor, hepsini sec yapinca gorunuyor; komut
+         * kutusunun ustunde 26." `normal` klasoru TEK satir veriyordu,
+         * `git add` ise icindeki her dosyayi ayri ekliyor: liste, sayac ve
+         * sekme rozeti farkli seyler sayiyordu. IntelliJ de dosyalari tek
+         * tek gosteriyor.
+         *
+         * Bedeli: yok SAYILMAYAN dev bir klasor (`.gitignore`suz bir
+         * `node_modules`) cok satir uretir. Yok sayilanlar listelenmiyor ve
+         * liste `MAX_CHANGES`te kesiliyor; toplam `change_count`ta.
+         */
+        "--untracked-files=all",
+        // `--ignore-submodules=dirty`: GUVENLIK. Ust deponun `git status`u alt
+        // modulun CALISMA AGACINI "degismis icerik var mi" diye tararken ORADAKI
+        // `filter.*` / `textconv` PROGRAMINI kosabiliyor (olculdu) ve guven kapisi
+        // yalniz UST deponun ayarina bakiyor. `dirty` o taramayi atliyor; ama alt
+        // modul ISARETCISININ (gitlink) degisimini gostermeye devam ediyor (ucuz
+        // ref karsilastirmasi, program kosmuyor) - `all` onu da gizlerdi.
+        "--ignore-submodules=dirty",
+    ]);
+    let out = cmd.output().ok()?;
 
     if !out.status.success() {
         return None;
@@ -303,12 +339,11 @@ pub fn read(path: &str) -> Option<GitInfo> {
 /// dosya farki) pathspec degil GERCEK yol istiyor, yani iki dal iki ayri
 /// kural olurdu.
 ///
-/// Depo bulunamazsa verilen yola dusuyoruz: cagiran zaten `read()` ile depo
-/// oldugunu dogrulamis oluyor, burasi yalnizca kotu bir durumda cokmesin.
-fn work_dir(path: &str) -> String {
+/// Depo bulunamazsa ya da guven kapisindan gecmediyse hata: cagiran git'i hic baslatmiyor.
+fn work_dir(path: &str) -> Result<String, String> {
     repo_root(path)
         .map(|p| p.to_string_lossy().to_string())
-        .unwrap_or_else(|| path.to_string())
+        .ok_or_else(|| "git bu klasorde kullanilamiyor (depo degil ya da duraklatildi)".to_string())
 }
 
 /// Dal secicideki tek satir.
@@ -350,19 +385,24 @@ pub struct GitBranch {
 /// arkadan bekleyebilsin diye yerel liste ayri istenebiliyor. Tekillestirme
 /// ayni kaliyor: uzak satir yoksa elenecek bir sey de yok.
 pub fn branches(path: &str, remotes: bool) -> Vec<GitBranch> {
-    let mut args = vec![
-        "-C",
-        path,
+    if !crate::git_trust::allowed(path) {
+        return Vec::new();
+    }
+    // `git_guarded`: ortak koruma bayraklari. `GIT_NO_LAZY_FETCH` burada ONEMLI —
+    // `--sort=-committerdate` her ref'in commit nesnesini okuyor; kismi klonda
+    // eksik bir nesne kendiliginden ag cekisi (ssh) baslatabiliyordu.
+    let mut cmd = git_guarded(path);
+    cmd.args([
         "--no-optional-locks",
         "for-each-ref",
         "--sort=-committerdate",
         "--format=%(refname)%09%(symref)",
         "refs/heads/",
-    ];
+    ]);
     if remotes {
-        args.push("refs/remotes/");
+        cmd.arg("refs/remotes/");
     }
-    let Ok(out) = quiet_command("git").args(&args).output() else {
+    let Ok(out) = cmd.output() else {
         return Vec::new();
     };
     if !out.status.success() {
@@ -444,7 +484,7 @@ pub fn parse_refs(text: &str) -> Vec<GitBranch> {
 /// indeks var ve sahnelenmis dosyanin farki `--cached` ile geliyor.
 pub fn diff(path: &str, file: &str, untracked: bool) -> Option<String> {
     // Kokten kosuyor: `file` koke gore geliyor (bkz. `work_dir`).
-    let dir = work_dir(path);
+    let dir = work_dir(path).ok()?;
     if untracked {
         // NUL aygiti platforma gore degisiyor; git ikisini de taniyor ama
         // Windows'ta `/dev/null` yok.
@@ -455,10 +495,24 @@ pub fn diff(path: &str, file: &str, untracked: bool) -> Option<String> {
 
 /// `git diff <kuyruk>`i kosar; git ciktiyi uretemediyse `None`.
 fn run_diff(dir: &str, tail: &[&str]) -> Option<String> {
-    let mut args: Vec<&str> = vec!["-C", dir, "--no-optional-locks", "diff", "--no-color", "--no-ext-diff"];
-    args.extend(tail);
+    let mut cmd = git_guarded(dir);
+    // `--no-ext-diff`: kullanicinin GENEL ayarindaki `diff.external` tam bir fark programi,
+    // ciktisi panelin bekledigi bicimde degil. Metne cevirme (`textconv`) ise acik: Git for
+    // Windows Word ve PDF farkini onunla gosteriyor. Deponun kendi tanimladigi cevirici
+    // kapida duruyor.
+    // `--ignore-submodules=dirty` + `--submodule=short`: alt modulun calisma agacina
+    // girilmiyor. Oradaki ayar kapidan gecmedi; fark yalnizca isaretcinin degisimini yaziyor.
+    cmd.args([
+        "--no-optional-locks",
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        "--ignore-submodules=dirty",
+        "--submodule=short",
+    ]);
+    cmd.args(tail);
 
-    let out = quiet_command("git").args(&args).output().ok()?;
+    let out = cmd.output().ok()?;
     // `--no-index` fark VARSA 1 donuyor; basarisizlik degil.
     let text = String::from_utf8_lossy(&out.stdout).to_string();
     if text.is_empty() && !out.status.success() {
@@ -520,7 +574,7 @@ pub fn diff_sides(
     let root = repo_root(path).ok_or_else(|| "depo koku bulunamadi".to_string())?;
     let dir = root.to_string_lossy().to_string();
 
-    let head = git_at(&dir)
+    let head = git_guarded(&dir)
         .args(["rev-parse", "-q", "--verify", "--short=8", "HEAD"])
         .output()
         .ok()
@@ -532,7 +586,7 @@ pub fn diff_sides(
         None
     } else {
         let spec = format!("HEAD:{}", orig.unwrap_or(file));
-        git_at(&dir)
+        git_guarded(&dir)
             .args(["cat-file", "blob", &spec])
             .output()
             .ok()
@@ -599,28 +653,191 @@ pub fn write_worktree_file(path: &str, file: &str, expected: &str, text: &str) -
     crate::files::write_checked(&inside_root(&root, file)?, expected, text)
 }
 
-/// Deponun `.git` klasoru; bulunamazsa `None`.
-///
-/// Yukari dogru yuruyor cunku kabuk alt bir klasorde olabilir. `.git` bir
-/// DOSYA da olabilir: alt modullerde ve `git worktree` ile olusturulmus calisma
-/// agaclarinda icinde `gitdir: <yol>` yaziyor. O durumu ele almazsak worktree
-/// kullanan biri icin parmak izi hic bulunamaz ve tazeleme sessizce calismaz.
-pub fn git_dir(start: &std::path::Path) -> Option<std::path::PathBuf> {
-    let mut dir = Some(start);
+// --------------------------------------------------------------- depo bulma
+//
+// Guven kapisi (`git_trust`) bir depoya bakip karar veriyor, sonra git ayni klasorde KENDI
+// kuraliyla depo ariyor. Ikisi farkli depo gorurse karar bosa gidiyor: kapi zararsiz depoyu
+// onaylar, git otekinin ayarini kullanir. Bu yuzden arama git'in kuralini izliyor ve git'in
+// ne yapacagindan emin olunamayan her hal `Unclear`: orada git hic baslatilmiyor.
+
+/// Bir klasorden yukari dogru aramanin sonucu.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Located {
+    /// Klasor bir deponun icinde degil.
+    Nowhere,
+    /// `.git` var ama bozuk ya da alisilmadik yazilmis, yahut klasorun kendisi ciplak bir
+    /// depo. Git'in hangi depoyu acacagi kestirilemiyor.
+    Unclear,
+    /// Git'in de acacagi depo.
+    Repo(Repo),
+}
+
+/// Surec baslatmadan bulunan depo.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Repo {
+    /// Calisma agacinin koku: `.git`in durdugu klasor.
+    pub root: std::path::PathBuf,
+    /// Bu calisma agacinin git dizini.
+    pub gitdir: std::path::PathBuf,
+    /// Ortak git dizini: `git worktree` ile acilmis agacta ana deponunki, otekilerde
+    /// `gitdir`in kendisi. Ayar, dallar ve stash gunlugu burada.
+    pub common: std::path::PathBuf,
+    /// Depo, klasorun durdugu yerden BASKA bir ag konumundaysa o adres. Adresin varligina
+    /// bakmak bile Windows'ta oturum ozetini karsi sunucuya gonderiyor; kullanici depoya
+    /// guvenene kadar oraya dokunulmuyor, `gitdir` ve `common` dogrulanmamis kaliyor.
+    pub remote: Option<String>,
+}
+
+/// `start`in ait oldugu depo; baska bir ag konumuna dokunmadan bulunuyor.
+pub(crate) fn locate(start: &std::path::Path) -> Located {
+    search_up(start, false)
+}
+
+/// Kullanicinin guvendigi depo icin `locate`: baska bir ag konumundaki adresi de izliyor.
+pub(crate) fn locate_trusted(start: &std::path::Path) -> Located {
+    search_up(start, true)
+}
+
+fn search_up(start: &std::path::Path, follow: bool) -> Located {
+    // Git baglantilari (junction, sembolik) cozup GERCEK klasorden yukari yuruyor, kabuk ise
+    // baglantinin kendi yolunu bildiriyor. OLCULDU (git 2.56): `giris` -> `depo/src`
+    // baglantisinin icinde git `depo`yu aciyor; yazilan yoldan yurumek onu gormuyordu.
+    let start = std::path::PathBuf::from(crate::agents::display_path(&crate::agents::real_path(start)));
+    let mut dir = Some(start.as_path());
     while let Some(cur) = dir {
-        let aday = cur.join(".git");
-        if aday.is_dir() {
-            return Some(aday);
+        let dotgit = cur.join(".git");
+        match std::fs::metadata(&dotgit) {
+            Ok(meta) if meta.is_file() => {
+                return match path_in_file(&dotgit, "gitdir: ") {
+                    Some(target) => examine(cur, &target, follow),
+                    None => Located::Unclear,
+                };
+            }
+            // HEAD'i olmayan bir `.git` klasorunu git depo saymayip yukari devam ediyor.
+            Ok(_) if std::fs::symlink_metadata(dotgit.join("HEAD")).is_ok() => {
+                return examine(cur, ".git", follow);
+            }
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Located::Unclear,
         }
-        if aday.is_file() {
-            let text = std::fs::read_to_string(&aday).ok()?;
-            let yol = text.trim().strip_prefix("gitdir:")?.trim();
-            let yol = std::path::Path::new(yol);
-            return Some(if yol.is_absolute() { yol.to_path_buf() } else { cur.join(yol) });
+        // `.git`siz klasorun KENDISI bir git dizini olabilir (ciplak depo, `.git`in ici).
+        // Git distaki depoya bakmadan onu aciyor.
+        if cur.join("HEAD").exists()
+            && (cur.join("commondir").exists() || (cur.join("objects").exists() && cur.join("refs").exists()))
+        {
+            return Located::Unclear;
         }
         dir = cur.parent();
     }
-    None
+    Located::Nowhere
+}
+
+/// `root`taki `.git`in gosterdigi dizin git'in kabul edecegi bir depo mu.
+fn examine(root: &std::path::Path, target: &str, follow: bool) -> Located {
+    let gitdir = root.join(target);
+    let elsewhere = |address: &str| {
+        Located::Repo(Repo {
+            root: root.to_path_buf(),
+            gitdir: gitdir.clone(),
+            common: gitdir.clone(),
+            remote: Some(address.to_string()),
+        })
+    };
+    if !follow && network_redirect(root, target) {
+        return elsewhere(target);
+    }
+    // HEAD git'in kendi yazdigi iki bicimden birinde olmali: `ref: refs/…` ya da kimlik.
+    let head = read_small(&gitdir.join("HEAD")).unwrap_or_default();
+    let id = head.trim_ascii_end();
+    if !head.starts_with(b"ref: refs/") && !(matches!(id.len(), 40 | 64) && id.iter().all(u8::is_ascii_hexdigit)) {
+        return Located::Unclear;
+    }
+    let link = gitdir.join("commondir");
+    let common = match std::fs::symlink_metadata(&link) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => gitdir.clone(),
+        _ => match path_in_file(&link, "") {
+            Some(text) if !follow && network_redirect(root, &text) => return elsewhere(&text),
+            Some(text) => gitdir.join(text),
+            None => return Located::Unclear,
+        },
+    };
+    if !common.join("objects").is_dir() || !common.join("refs").is_dir() {
+        return Located::Unclear;
+    }
+    Located::Repo(Repo { root: root.to_path_buf(), gitdir, common, remote: None })
+}
+
+/// Git'in tek satirlik yol dosyalarindaki (`.git`, `commondir`) yol.
+///
+/// Git `prefix`ten sonrasini oldugu gibi aliyor, yalnizca sondaki satir sonlarini atiyor:
+/// bosluk yolun parcasi, NUL ise sonu. Kirpmak BASKA bir klasore bakmak demek. Git'in kendi
+/// yazdigi dosyalarda bunlar bulunmuyor; boyle bir icerik cozulmeye calisilmiyor.
+pub(crate) fn path_in_file(file: &std::path::Path, prefix: &str) -> Option<String> {
+    let bytes = read_small(file)?;
+    let text = std::str::from_utf8(&bytes).ok()?;
+    let path = text.trim_end_matches(['\n', '\r']).strip_prefix(prefix)?;
+    let plain = !path.is_empty() && path.trim() == path && !path.chars().any(char::is_control);
+    (plain && !drive_relative(path)).then(|| path.to_string())
+}
+
+/// Windows'ta `C:klasor` ve `/klasor`: surecin o anki klasorune ya da surucusune gore
+/// cozuluyor, git'inki ile bizimki ayni degil.
+fn drive_relative(path: &str) -> bool {
+    let p = std::path::Path::new(path);
+    let prefixed = matches!(p.components().next(), Some(std::path::Component::Prefix(_)));
+    cfg!(windows) && !is_unc(path) && !p.is_absolute() && (prefixed || p.has_root())
+}
+
+/// Git dizinindeki kucuk bir dosya; duz dosya degilse ya da beklenmeyecek kadar buyukse `None`.
+pub(crate) fn read_small(file: &std::path::Path) -> Option<Vec<u8>> {
+    let meta = std::fs::metadata(file).ok()?;
+    (meta.is_file() && meta.len() <= 64 * 1024).then(|| std::fs::read(file).ok())?
+}
+
+/// Windows ag yolu mu: IKI ayrac ile baslayan yol — `\\sunucu`, `//sunucu` ve
+/// KARISIK hali `/\sunucu`, `\/sunucu`, ayrica `\\?\UNC\...`. Git bunlarin
+/// hepsini ayni UNC yolu sayiyor; yalnizca `\\` ve `//` bakmak karisik ayraci
+/// kacirirdi.
+pub(crate) fn is_unc(path: &str) -> bool {
+    let mut b = path.trim_start().bytes();
+    let sep = |c: Option<u8>| matches!(c, Some(b'/') | Some(b'\\'));
+    sep(b.next()) && sep(b.next())
+}
+
+/// Bir UNC yolunun (sunucu, pay) kökü; ağ yolu değilse `None`. Ayraçlar normalleniyor
+/// (`\`→`/`), `\\?\UNC\` öneki soyuluyor, sunucu/pay küçük harfe indiriliyor (SMB pay
+/// adları büyük/küçük harf önemsemez). `\\localhost\c$` → `(localhost, c$)`.
+pub(crate) fn unc_root(path: &str) -> Option<(String, String)> {
+    let norm: String = path.trim().chars().map(|c| if c == '\\' { '/' } else { c }).collect();
+    // Verbatim UNC `\\?\UNC\sunucu\pay`; yoksa sıradan `//sunucu/pay`.
+    let rest = norm
+        .strip_prefix("//?/UNC/")
+        .or_else(|| norm.strip_prefix("//?/unc/"))
+        .or_else(|| norm.strip_prefix("//"))?;
+    let mut it = rest.split('/').filter(|p| !p.is_empty());
+    let server = it.next()?.to_ascii_lowercase();
+    let share = it.next()?.to_ascii_lowercase();
+    Some((server, share))
+}
+
+/// `target` (bir git ayarının gösterdiği yer), `base`'e göre AĞA YÖNLENDİRME mi?
+///
+/// Güvenlik sınırı artık "UNC mu" değil, "kullanıcının BULUNDUĞU yerden BAŞKA bir ağ
+/// konumuna yönlendirme mi". Kullanıcı kendi ağ klasörünü (`\\sunucu\pay`)
+/// açtıysa, AYNI pay içindeki bir hedef yeni bir maruziyet değil — izin ver; yerel bir
+/// yoldan ağa ya da BAŞKA bir sunucuya/paya yönlendirme ise SMB/NTLM sızdırır — engelle.
+/// Yerel (göreli çözülmüş) hedef hiçbir zaman yönlendirme değil.
+pub(crate) fn network_redirect(base: &std::path::Path, target: &str) -> bool {
+    if !is_unc(target) {
+        return false;
+    }
+    match (unc_root(&base.to_string_lossy()), unc_root(target)) {
+        // İkisi de ağ: yalnız FARKLI sunucu/pay yönlendirmedir.
+        (Some(b), Some(t)) => b != t,
+        // Taban yerel, hedef ağ: yönlendirme.
+        _ => true,
+    }
 }
 
 /// Deponun durumunu ozetleyen ucuz bir imza; degistiyse tam sorgu gerekiyor.
@@ -640,13 +857,13 @@ pub fn git_dir(start: &std::path::Path) -> Option<std::path::PathBuf> {
 /// dokunmuyor, dolayisiyla imza degismiyor. O durumu komut sonu ve pencereye
 /// donus tazelemeleri yakaliyor.
 pub fn fingerprint(path: &str) -> Option<String> {
-    let dir = git_dir(std::path::Path::new(path))?;
-    let head = std::fs::read_to_string(dir.join("HEAD")).unwrap_or_default();
-    let index = mtime_ms(&dir.join("index"));
-    // Ucuncu parca: stash gunlugu. `stash drop` INDEKSE dokunmuyor (yalnizca
-    // gunlugu ve `refs/stash`i degistiriyor), yani terminalden silinen bir
+    let repo = crate::git_trust::readable(path)?;
+    let head = std::fs::read_to_string(repo.gitdir.join("HEAD")).unwrap_or_default();
+    let index = mtime_ms(&repo.gitdir.join("index"));
+    // Ucuncu parca: stash gunlugu (ORTAK dizinde). `stash drop` INDEKSE dokunmuyor
+    // (yalnizca gunlugu ve `refs/stash`i degistiriyor), yani terminalden silinen bir
     // stash imzada gorunmuyordu ve panel eski listeyi gostermeye devam ederdi.
-    let stash = mtime_ms(&stash_log_path(&dir));
+    let stash = mtime_ms(&stash_log_path(&repo));
     Some(format!("{}|{index}|{stash}", head.trim()))
 }
 
@@ -660,29 +877,9 @@ fn mtime_ms(path: &std::path::Path) -> u128 {
         .unwrap_or(0)
 }
 
-/// Deponun ORTAK git dizini.
-///
-/// Ek calisma agaclarinda (`git worktree`) `.git` bir dosya ve `.git/worktrees/<ad>`e
-/// isaret ediyor; orada bir `commondir` dosyasi ana dizine GORELI yolu veriyor
-/// (`../..`, olculdu). `refs/` ve reflog'lar - stash dahil - ORTAK dizinde, agacin
-/// kendi dizininde degil. Sade depoda `commondir` yok ve `.git` kendisi ortak.
-fn common_dir(gitdir: &std::path::Path) -> std::path::PathBuf {
-    match std::fs::read_to_string(gitdir.join("commondir")) {
-        Ok(text) if !text.trim().is_empty() => {
-            let yol = std::path::Path::new(text.trim());
-            if yol.is_absolute() {
-                yol.to_path_buf()
-            } else {
-                gitdir.join(yol)
-            }
-        }
-        _ => gitdir.to_path_buf(),
-    }
-}
-
 /// Stash yansima dosyasinin yolu (var olmayabilir: son stash silinince kayboluyor).
-fn stash_log_path(gitdir: &std::path::Path) -> std::path::PathBuf {
-    common_dir(gitdir).join("logs").join("refs").join("stash")
+fn stash_log_path(repo: &Repo) -> std::path::PathBuf {
+    repo.common.join("logs").join("refs").join("stash")
 }
 
 /// Stash'teki kayit sayisi; surec BASLATMADAN (bkz. `GitInfo::stash_count`).
@@ -690,8 +887,8 @@ fn stash_log_path(gitdir: &std::path::Path) -> std::path::PathBuf {
 /// Satir sayisi bayt duzeyinde sayiliyor: yansima satirlari yazar adi tasiyor ve
 /// UTF-8 olmayan bir ad `read_to_string`i dusurup sayiyi sessizce 0 yapardi.
 pub fn stash_count(start: &std::path::Path) -> u32 {
-    let Some(dir) = git_dir(start) else { return 0 };
-    std::fs::read(stash_log_path(&dir))
+    let Some(repo) = crate::git_trust::readable(&start.to_string_lossy()) else { return 0 };
+    std::fs::read(stash_log_path(&repo))
         .map(|bytes| bytes.iter().filter(|&&b| b == b'\n').count() as u32)
         .unwrap_or(0)
 }
@@ -738,16 +935,20 @@ pub fn revert(path: &str, file: &str, untracked: bool) -> Result<(), String> {
     }
 
     // Kokten kosuyor: `file` koke gore geliyor (bkz. `work_dir`).
-    let dir = work_dir(path);
+    let dir = work_dir(path)?;
 
+    // `--literal-pathspecs`: yol GERCEK dosya adi, desen degil (bkz. `stage`).
+    // OLCULDU: `[a].txt` adli dosyayi geri almak varsayilanda `a.txt`yi de geri
+    // aliyordu (kose parantez karakter sinifi sayiliyor).
+    //
     // Indeksi coz. Dosya indekste degilse git hata veriyor; bu bir sorun
     // degil, yalnizca "cozecek bir sey yoktu" demek.
-    let _ = quiet_command("git")
-        .args(["-C", &dir, "--no-optional-locks", "restore", "--staged", "--", file])
+    let _ = git_at(&dir)
+        .args(["--literal-pathspecs", "--no-optional-locks", "restore", "--staged", "--", file])
         .output();
 
-    let out = quiet_command("git")
-        .args(["-C", &dir, "--no-optional-locks", "checkout", "--", file])
+    let out = git_at(&dir)
+        .args(["--literal-pathspecs", "--no-optional-locks", "checkout", "--", file])
         .output()
         .map_err(|e| e.to_string())?;
 
@@ -790,7 +991,39 @@ pub fn revert(path: &str, file: &str, untracked: bool) -> Result<(), String> {
 /// arda isaretlediginde bu her an olabilecek bir yaris.
 static INDEX_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// `-C <dizin>` ve kapali terminal istemiyle bir git komutu hazirlar.
+/// GOSTERMEK icin kosan git: durum, fark, dal/commit/stash listeleri, dosya arama. Cogu
+/// kullanici bir sey yapmadan kosuyor; deponun hicbir programini baslatmamali ve aga
+/// cikmamali. Cagiran once guven kapisindan geciyor (`git_trust::allowed` ya da `work_dir`),
+/// bayraklar ikinci kat.
+///
+/// - `core.hooksPath`: olmayan bir klasor, yani kanca yok. `git diff` indeksi tazeleyince
+///   `post-index-change` kancasini KOSTURUYOR (olculdu); farka bakmak program baslatmasin.
+/// - `core.fsmonitor=false`: deponun fsmonitor programi da kosmasin.
+/// - `safe.bareRepository=explicit`: git ciplak bir depoyu kendiliginden acmasin.
+/// - `GIT_NO_LAZY_FETCH`: kismi klonda eksik nesne icin kendiliginden uzaga baglanmasin.
+/// - `GIT_TERMINAL_PROMPT=0`: kimlik sormasin; uygulamanin terminali yok, asili kalirdi.
+pub(crate) fn git_guarded(cwd: &str) -> std::process::Command {
+    let mut cmd = quiet_command("git");
+    cmd.arg("-C").arg(cwd);
+    cmd.args(["-c", "safe.bareRepository=explicit", "-c", "core.fsmonitor=false", "-c"]);
+    cmd.arg(format!("core.hooksPath={}", crate::git_trust::missing_dir().display()));
+    cmd.env("GIT_NO_LAZY_FETCH", "1").env("GIT_TERMINAL_PROMPT", "0");
+    cmd
+}
+
+/// Kullanicinin ACTIGI bir commit'i gosteren git. Kismi klonda (`--filter=blob:none`) eski
+/// commit'lerin dosya icerigi yerelde yok; uzaktan almasina izin verilmezse o farklar hic
+/// gorunmezdi.
+fn git_fetching(dir: &str) -> std::process::Command {
+    let mut cmd = git_guarded(dir);
+    cmd.env_remove("GIT_NO_LAZY_FETCH");
+    cmd
+}
+
+/// Kullanicinin BASTIGI islem (commit, gonder, geri al, stash): terminalde yazsa nasil
+/// kosacaksa oyle. Koruma bayraklari burada yok, cunku ortamdan kancalara geciyor:
+/// OLCULDU, ciplak depoya bakan bir `pre-commit` kancasi `safe.bareRepository` yuzunden
+/// "cannot use bare repository" ile dusuyordu.
 fn git_at(dir: &str) -> std::process::Command {
     let mut cmd = quiet_command("git");
     cmd.args(["-C", dir]).env("GIT_TERMINAL_PROMPT", "0");
@@ -864,7 +1097,7 @@ pub fn stage(path: &str, files: &[String]) -> Result<(), String> {
         return Ok(());
     }
     let _sira = INDEX_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = work_dir(path);
+    let dir = work_dir(path)?;
     let indekste = tracked_paths(&dir, files)?;
     let (izlenen, takipsiz): (Vec<String>, Vec<String>) =
         files.iter().cloned().partition(|f| indekste.contains(f.as_str()));
@@ -916,7 +1149,7 @@ fn index_op(path: &str, verb: &[&str], files: &[String]) -> Result<(), String> {
         return Ok(());
     }
     let _sira = INDEX_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    run_index(&work_dir(path), verb, files)
+    run_index(&work_dir(path)?, verb, files)
 }
 
 /// Indeksi degistiren git komutu; kilidi CAGIRAN tutuyor.
@@ -950,7 +1183,7 @@ pub fn commit(path: &str, message: &str) -> Result<String, String> {
         return Err("commit iletisi bos".into());
     }
     let _sira = INDEX_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = work_dir(path);
+    let dir = work_dir(path)?;
     let out = git_at(&dir)
         .args(["commit", "-m", message])
         .output()
@@ -992,7 +1225,7 @@ pub fn undo_last_commit(path: &str, id: &str) -> Result<String, String> {
         return Err("gecersiz commit kimligi".into());
     }
     let _sira = INDEX_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = work_dir(path);
+    let dir = work_dir(path)?;
     let out = |args: &[&str]| -> Result<std::process::Output, String> {
         git_at(&dir).args(args).output().map_err(|e| e.to_string())
     };
@@ -1049,7 +1282,7 @@ pub fn undo_last_commit(path: &str, id: &str) -> Result<String, String> {
 /// Zorla itme (`--force`) HIC yok: reddedilen bir push kullaniciya oldugu gibi
 /// gosteriliyor, karar terminalde.
 pub fn push(path: &str) -> Result<String, String> {
-    let dir = work_dir(path);
+    let dir = work_dir(path)?;
 
     // Ayrik HEAD'de `symbolic-ref` basarisiz: gonderilecek bir dal yok.
     let head = git_at(&dir)
@@ -1211,9 +1444,9 @@ pub fn parse_commit_log(text: &str) -> Vec<GitCommitSummary> {
 /// Ayrik HEAD'de ya da ilk commit'ten onceki depoda bos: orada gonderilecek dal
 /// yok (bkz. `push`).
 pub fn outgoing(path: &str) -> Result<GitOutgoing, String> {
-    let dir = work_dir(path);
+    let Ok(dir) = work_dir(path) else { return Ok(GitOutgoing::default()) };
     let ok = |args: &[&str]| -> Result<bool, String> {
-        Ok(git_at(&dir).args(args).output().map_err(|e| e.to_string())?.status.success())
+        Ok(git_guarded(&dir).args(args).output().map_err(|e| e.to_string())?.status.success())
     };
     if !ok(&["symbolic-ref", "-q", "HEAD"])? || !ok(&["rev-parse", "--verify", "-q", "HEAD"])? {
         return Ok(GitOutgoing::default());
@@ -1225,7 +1458,7 @@ pub fn outgoing(path: &str) -> Result<GitOutgoing, String> {
         &["HEAD", "--not", "--remotes"]
     };
 
-    let count = git_at(&dir)
+    let count = git_guarded(&dir)
         .args(["rev-list", "--count"])
         .args(range)
         .arg("--")
@@ -1241,7 +1474,7 @@ pub fn outgoing(path: &str) -> Result<GitOutgoing, String> {
 
     // `--no-show-signature`: `log.showSignature` acik bir makinede imza satirlari
     // bicimin arasina karisirdi.
-    let log = git_at(&dir)
+    let log = git_guarded(&dir)
         .args(["log", "--no-color", "--no-show-signature", "-n"])
         .arg(MAX_OUTGOING.to_string())
         .arg("--format=%H%x1f%h%x1f%an%x1f%ct%x1f%s")
@@ -1265,7 +1498,7 @@ pub fn outgoing(path: &str) -> Result<GitOutgoing, String> {
 /// fark, birlestirilen dalin zaten bilinen commit'lerini yeniden listelerdi.
 fn first_parent(dir: &str, id: &str) -> Option<String> {
     let parent = format!("{id}^1");
-    git_at(dir)
+    git_guarded(dir)
         .args(["rev-parse", "-q", "--verify", &parent])
         .output()
         .ok()?
@@ -1283,8 +1516,8 @@ pub fn commit_files(path: &str, id: &str) -> Result<StashFiles, String> {
     if !valid_id(id) {
         return Err("gecersiz commit kimligi".into());
     }
-    let dir = work_dir(path);
-    let mut cmd = git_at(&dir);
+    let dir = work_dir(path)?;
+    let mut cmd = git_fetching(&dir);
     cmd.args(["diff-tree", "-r", "-z", "-M", "--name-status", "--no-commit-id"]);
     match first_parent(&dir, id) {
         Some(parent) => cmd.arg(parent).arg(id),
@@ -1307,10 +1540,16 @@ pub fn commit_diff(path: &str, id: &str, file: &str, orig: Option<&str>) -> Opti
     if !valid_id(id) {
         return None;
     }
-    let dir = work_dir(path);
-    let mut cmd = git_at(&dir);
-    cmd.arg("--literal-pathspecs")
-        .args(["diff-tree", "-p", "-M", "--no-color", "--no-commit-id"]);
+    let dir = work_dir(path).ok()?;
+    let mut cmd = git_fetching(&dir);
+    cmd.arg("--literal-pathspecs").args([
+        "diff-tree",
+        "-p",
+        "-M",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-commit-id",
+    ]);
     match first_parent(&dir, id) {
         Some(parent) => cmd.arg(parent).arg(id),
         None => cmd.arg("--root").arg(id),
@@ -1409,9 +1648,19 @@ fn split_stash_subject(subject: &str) -> (String, String, bool) {
 /// Hata YUTULUYOR (git yok, depo degil): bos liste "stash yok" ile ayni sey
 /// olarak gosteriliyor ve bu bir kolaylik listesi, bir sozlesme degil.
 pub fn stashes(path: &str) -> Vec<GitStash> {
-    let dir = work_dir(path);
-    let Ok(out) = quiet_command("git")
-        .args(["-C", &dir, "--no-optional-locks", "stash", "list", "--format=%H%x1f%ct%x1f%gs"])
+    let Ok(dir) = work_dir(path) else { return Vec::new() };
+    // `git_guarded`: ortak koruma bayraklari. `-c log.showSignature=false`: `stash
+    // list` gunluk makinesini kullaniyor; `log.showSignature` acik bir depoda
+    // `gpg.program`i kosturabilirdi (ikinci kat).
+    let Ok(out) = git_guarded(&dir)
+        .args([
+            "-c",
+            "log.showSignature=false",
+            "--no-optional-locks",
+            "stash",
+            "list",
+            "--format=%H%x1f%ct%x1f%gs",
+        ])
         .output()
     else {
         return Vec::new();
@@ -1503,9 +1752,9 @@ pub fn stash_files(path: &str, id: &str) -> Result<StashFiles, String> {
     if !valid_id(id) {
         return Err("gecersiz stash kimligi".into());
     }
-    let dir = work_dir(path);
+    let dir = work_dir(path)?;
     let base = format!("{id}^1");
-    let out = git_at(&dir)
+    let out = git_guarded(&dir)
         .args(["diff", "--name-status", "-z", "-M", "--no-color", "--no-ext-diff", &base, id])
         .output()
         .map_err(|e| e.to_string())?;
@@ -1516,14 +1765,14 @@ pub fn stash_files(path: &str, id: &str) -> Result<StashFiles, String> {
 
     // `^3` yalnizca `-u` ile alinmis stash'lerde var.
     let third = format!("{id}^3");
-    let has_third = git_at(&dir)
+    let has_third = git_guarded(&dir)
         .args(["rev-parse", "-q", "--verify", &third])
         .output()
         .map_err(|e| e.to_string())?
         .status
         .success();
     if has_third {
-        let out = git_at(&dir)
+        let out = git_guarded(&dir)
             .args(["ls-tree", "-r", "-z", "--name-only", &third])
             .output()
             .map_err(|e| e.to_string())?;
@@ -1561,8 +1810,11 @@ pub fn stash_diff(
     if !valid_id(id) {
         return None;
     }
-    let dir = work_dir(path);
-    let mut cmd = git_at(&dir);
+    let dir = work_dir(path).ok()?;
+    let mut cmd = git_guarded(&dir);
+    // `-c log.showSignature=false`: `git show` imza dogrulamasi icin `gpg.program`i
+    // kosturabilirdi (ikinci kat; guven kapisi zaten duraklatiyor).
+    cmd.args(["-c", "log.showSignature=false"]);
     cmd.arg("--literal-pathspecs");
     if untracked {
         cmd.args(["show", "--no-color", "--no-ext-diff", "--format="])
@@ -1636,7 +1888,7 @@ pub fn stash_push(
         return Err("stash icin dosya secilmedi".into());
     }
     let _sira = INDEX_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = work_dir(path);
+    let dir = work_dir(path)?;
 
     /*
      * SAHNELENMIS SILMELER (`D `, yeniden adlandirmanin eski adi) once indekse
@@ -1788,7 +2040,7 @@ fn stash_ref(dir: &str, id: &str) -> Result<String, String> {
 /// gorunuyor. Yerel degisiklikler ustune yazilacaksa git zaten reddediyor.
 pub fn stash_apply(path: &str, id: &str, pop: bool, index: bool) -> Result<(), String> {
     let _sira = INDEX_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = work_dir(path);
+    let dir = work_dir(path)?;
     let reference = stash_ref(&dir, id)?;
 
     let mut cmd = git_at(&dir);
@@ -1807,7 +2059,7 @@ pub fn stash_apply(path: &str, id: &str, pop: bool, index: bool) -> Result<(), S
 /// Bir stash'i siler. Geri alinamaz (karma yalnizca `git fsck` ile bulunur).
 pub fn stash_drop(path: &str, id: &str) -> Result<(), String> {
     let _sira = INDEX_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = work_dir(path);
+    let dir = work_dir(path)?;
     let reference = stash_ref(&dir, id)?;
     let out = git_at(&dir)
         .args(["stash", "drop"])
@@ -1823,16 +2075,21 @@ pub fn stash_drop(path: &str, id: &str) -> Result<(), String> {
 
 /// Deponun calisma agaci koku.
 fn repo_root(path: &str) -> Option<std::path::PathBuf> {
-    let out = quiet_command("git")
-        .args(["-C", path, "--no-optional-locks", "rev-parse", "--show-toplevel"])
+    // Kok isteyen her islem (fark, commit, stash, geri alma) buradan geciyor; guven kapisi
+    // de burada, boylece yeni bir komut onu atlayamiyor.
+    if !crate::git_trust::allowed(path) {
+        return None;
+    }
+    let out = git_guarded(path)
+        .args(["--no-optional-locks", "rev-parse", "--show-toplevel"])
         .output()
         .ok()?;
     if !out.status.success() {
         return None;
     }
-    let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    if text.is_empty() {
-        return None;
-    }
-    Some(std::path::PathBuf::from(text))
+    // Yalnizca satir sonu atiliyor: klasor adinin sonundaki bosluk da yolun parcasi, kirpinca
+    // komutlar kapidan GECMEMIS baska bir klasorde kosardi.
+    let text = String::from_utf8_lossy(&out.stdout);
+    let text = text.trim_end_matches(['\n', '\r']);
+    (!text.is_empty()).then(|| std::path::PathBuf::from(text))
 }

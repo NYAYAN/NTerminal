@@ -6693,6 +6693,28 @@ button.pop-group {
   color: var(--ok);
 }
 
+/* GUVEN KAPISI: depo duraklatildi (yerel git ayari program calistirabilir).
+   Dal/degisiklik rozetleri yerine uyari (`--warn`) tonunda bu gosterge; tiklayinca
+   guven diyalogu acilir (bkz. `git_trust`, `TrustGate`). */
+.ctx-chip.git-paused {
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--border));
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+
+.ctx-chip.git-paused:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--warn) 20%, transparent);
+}
+
+/* "Incele": uyarinin sagina ince bir ayiricidan sonra, eyleme cagiran vurgu
+   renginde. */
+.ctx-chip.git-paused .ctx-review {
+  padding-left: 6px;
+  border-left: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .ctx-chip.changes {
   border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
   color: var(--accent);
@@ -8492,6 +8514,93 @@ button.pop-group {
   margin: 9px 0 0;
   font-size: 0.8846rem;
   line-height: 1.5;
+}
+
+/* ------------------------------------------------ depo guven kapisi (TrustGate) */
+
+/* Baslikta uyari tonunda kalkan (`git_trust`). */
+.modal.trust-gate .trust-shield {
+  display: flex;
+  flex: none;
+  color: var(--warn);
+}
+
+/* Yolu BASTAN kirpar: ayirt edici olan sonu. Icinde `<bdi dir="ltr">` sart;
+   `unicode-bidi: plaintext` ile Chromium yine sondan kirpiyor (olculdu). */
+.path-tail {
+  overflow: hidden;
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Deponun yolu; tamami ipucunda. */
+.trust-repo {
+  margin: 11px 0 0;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--sunken);
+  font-family: var(--mono-font);
+  font-size: 0.8462rem;
+}
+
+.trust-found-cap {
+  margin: 12px 0 5px;
+  font-size: 0.8462rem;
+  color: var(--text-dim);
+}
+
+/* Bulunan anahtarlar: `.confirm-code` uzerine, bolum adlari vurgu renginde degil
+   duz — liste okunakli kalsin diye yalnizca tek-aralikli. */
+.confirm-code.trust-keys {
+  max-height: 150px;
+}
+
+/* Guven kapisi duraklatildiginda git PANELININ (Degisiklikler) govdesi. */
+.git-paused-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 22px 18px;
+  text-align: center;
+}
+
+.git-paused-panel .git-paused-ico {
+  color: var(--warn);
+}
+
+.git-paused-panel .git-paused-lead {
+  margin: 0;
+  max-width: 34ch;
+  font-size: 0.8846rem;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+/* Ayarlar › Güvenlik: güvenilen depolar. */
+.trusted-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+}
+
+.trusted-row + .trusted-row {
+  border-top: 1px solid var(--row-line, var(--border));
+}
+
+.trusted-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--mono-font);
+  font-size: 0.8462rem;
+}
+
+.trusted-row .outline {
+  flex: none;
 }
 
 .modal-head {

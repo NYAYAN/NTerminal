@@ -1778,6 +1778,16 @@
   padding: 7px 0 8px;
 }
 
+/* Kendi zemini olan uyarı: satır çizgisi yerine çevresinde boşluk. */
+:root[data-design="premium"] .modal.settings .modal-body > .section > .hintline.warn {
+  margin: 4px 0 10px;
+  padding: 7px 10px;
+}
+
+:root[data-design="premium"] .modal.settings .modal-body > .section > .hintline.warn::before {
+  content: none;
+}
+
 /* Yedekleme › İçe al: dosya seçici satırı da bir kart satırı yüksekliğinde. */
 :root[data-design="premium"] .modal.settings .modal-body > .section > .backup-file {
   min-height: var(--row-h);

@@ -6,6 +6,7 @@ mod claude_bg;
 mod favorites;
 mod files;
 mod git;
+mod git_trust;
 mod history;
 mod instance;
 mod job_runner;
@@ -1816,6 +1817,29 @@ async fn git_stash_drop(path: String, id: String) -> CmdResult<()> {
         .map_err(fail)?
 }
 
+/// Depoyu guvenilenlere ekler (guven kapisi "Guven ve ac"). Ardindan arayuz
+/// `git_info`u yeniden cagirip git rozetini gosterir (bkz. `git_trust`).
+#[tauri::command]
+async fn git_trust_repo(path: String) -> CmdResult<()> {
+    tauri::async_runtime::spawn_blocking(move || git_trust::trust(&path))
+        .await
+        .map_err(fail)?
+}
+
+/// Bir depo kimligini guvenilenlerden cikarir (Ayarlar › Guvenlik).
+#[tauri::command]
+async fn git_forget_repo(id: String) -> CmdResult<()> {
+    tauri::async_runtime::spawn_blocking(move || git_trust::forget_identity(&id))
+        .await
+        .map_err(fail)?
+}
+
+/// Guvenilen depolar (Ayarlar › Guvenlik).
+#[tauri::command]
+async fn git_trusted_repos() -> CmdResult<Vec<git_trust::TrustedRepo>> {
+    tauri::async_runtime::spawn_blocking(git_trust::list_trusted).await.map_err(fail)
+}
+
 /// nvm ile kurulu Node surumleri ve kullanilan surum; nvm yoksa `None`.
 ///
 /// Surec baslatmiyor, birkac klasor okuyor — her komut sonunda cagrilabilir.
@@ -2122,6 +2146,9 @@ pub fn run() {
             git_stash_push,
             git_stash_apply,
             git_stash_drop,
+            git_trust_repo,
+            git_forget_repo,
+            git_trusted_repos,
             git_fingerprint,
             node_env,
             tray_labels,

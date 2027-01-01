@@ -3138,6 +3138,58 @@ güncelleme, aynı sürüm, eskiye dönüş, `/P /UPDATE`, `/S` iki yönde, ilk 
 klasördeki kurulum. Sabitlenmiş düğmeyle denenemedi. Testler: `taskbar_icon_tests.rs`,
 `tauriConfig.test.ts`.
 
+### 1.50 Git: depo güven kapısı
+
+**İstenen:** "güvenlik testleri yapan bir session oluştur", bulunanlar için de "hepsini
+düzeltsin, bunları düzeltme bizi engelliyor mu kullanım konusunda".
+
+**Kök neden.** Dal rozeti bir klasöre girince kendiliğinden `git status` koşturuyor,
+deponun kendi ayarı da git'e program çalıştırabiliyor. Git'in sahiplik denetimi burada
+korumuyor: arşivden çıkan klasörün sahibi kullanıcının kendisi.
+
+**Çözüm.**
+
+- `git_trust.rs`: git başlamadan önce deponun ayarı, depo açılmadan okunuyor. Yalnızca
+  bilinen zararsız anahtarlar varsa git koşuyor, yoksa "Git duraklatıldı · İncele". Liste
+  yasaklıların değil izinlilerin: git'in ileride ekleyeceği anahtar da soruya düşüyor.
+  Karar `trusted-repos.json`da; bir deponun bütün çalışma ağaçları tek kayıt.
+- `git::locate`: kapının baktığı depo ile git'in açacağı depo aynı olmak zorunda, arama bu
+  yüzden git'in kuralını izliyor. Hangisinin açılacağı belirsizse git hiç başlatılmıyor.
+- Git dizini ya da nesneleri başka bir ağ klasöründe olan depoda, kullanıcı güvenene kadar
+  o adrese dokunulmuyor: Windows'ta adresin varlığına bakmak bile oturum özetini karşı
+  sunucuya gönderiyor.
+- Windows'ta indirilmiş arşivden çıkan depo bir kez soruluyor. ÖLÇÜLDÜ: gezgin çıkardığı
+  her dosyaya `Zone.Identifier` koyuyor, `git clone` ve `git init` hiç koymuyor.
+- Koruma bayrakları yalnızca göstermek için koşan git'te (`git_guarded`). Commit, gönderme
+  ve stash terminaldeki gibi (`git_at`). ÖLÇÜLDÜ: bayraklar ortamdan kancalara geçiyor,
+  çıplak depoya bakan bir `pre-commit` onlar yüzünden düşüyordu.
+- Dal seçici dal adını kabuğa göre tırnaklıyor; tırnakla da güvenli olmayan adı
+  göndermiyor, söylüyor (`checkoutCommand`).
+- Geri alma yalnızca o dosyaya dokunuyor. Adında köşeli parantez olan dosyayı geri almak
+  benzer adlı dosyayı da geri alıyordu (`--literal-pathspecs`).
+- Yedekleme, ortam değişkenlerinin dosyaya düz metin yazıldığını söylüyor.
+- CI'da güncelleme imza anahtarı yalnızca `main` ve `v*` etiketinde ortama giriyor.
+  Duyurulmuş açığı olan paketler yükseltildi.
+
+Denenip bırakılan: ayar dosyasını değişme zamanına göre önbelleğe almak. Zamanı korunarak
+değiştirilen dosyada eski karar kalıyordu, içerik karşılaştırılıyor.
+
+**Ekranda iki tuzak.** `pollGit` güven değişimini göremiyor (`HEAD` ve `index` aynı):
+"Çıkar"dan sonra rozet eski hâlinde kalıyordu, `recheckGit` açık bütün klasörleri yeniden
+okuyor. `direction: rtl` ile `unicode-bidi: plaintext` Chromium 159'da yolu baştan değil
+sondan kırpıyor; baştan kırpan `.path-tail` ve içinde `<bdi dir="ltr">`.
+
+**Kullanıma etkisi, ölçüldü.** Geliştirme makinesindeki 58 deponun hiçbirinde soru
+çıkmadı. Kancalı commit ve gönderme, ağ klasöründeki depo, ek çalışma ağacı, çıplak depo
+düzeni, reftable, sha256, kısmi klon ve stash 0.4.36 ile aynı sonucu veriyor. Rozetin ilk
+okuması 122–145 ms'den 174–179 ms'ye çıktı, sonrakiler aynı (19 depo, ortanca). Kendi
+süzgeci olan depoda (git-crypt, nbstripout) bir kez soruluyor.
+
+**Doğrulama.** Gerçek uygulama, üretim hâli, dört tasarım: rozet, pencere, güvenme,
+çıkarma, aynı deponun iki sekmesi, indirilmiş depo. Testler: `git_trust_tests.rs`,
+`git_tests.rs`, `TrustGate.test.tsx`, `SecurityPanel.test.tsx`, `refreshGit.test.ts`,
+`branches.test.ts`, `mcpTools.test.ts`.
+
 ## 2. Açık işler
 
 Sıra önerisi yukarıdan aşağı.

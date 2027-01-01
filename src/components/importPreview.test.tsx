@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { BundleInfo } from "../types";
@@ -37,6 +37,7 @@ vi.mock("../lib/ipc", () => ({
 
 const { BackupPanel } = await import("./BackupPanel");
 const { setLanguage } = await import("../lib/i18n");
+const { useStore } = await import("../store/useStore");
 
 function bundle(extra: Partial<BundleInfo>): BundleInfo {
   return {
@@ -72,6 +73,37 @@ async function open() {
 
 beforeEach(() => setLanguage("tr"));
 afterEach(cleanup);
+
+/**
+ * Yedek dosyası ortam değişkenlerinin DEĞERLERİNİ taşıyor; oraya anahtar yazan biri
+ * dosyayı paylaşırken bunu bilmeli. Değişken yoksa satır da yok.
+ */
+describe("dışa aktarmada ortam değişkeni uyarısı", () => {
+  const warning = () => document.querySelector(".hintline.warn")?.textContent ?? null;
+  const setEnv = (profile: Record<string, string>, group: Record<string, string>) => {
+    const { settings } = useStore.getState();
+    useStore.setState({
+      settings: { ...settings, profiles: [{ id: "p", env: profile } as never] },
+      groups: [{ id: "g", tabs: [], env: group } as never],
+    });
+  };
+
+  it("yalnızca dosyaya gerçekten yazılacaksa çıkıyor", () => {
+    setEnv({}, {});
+    const { container } = render(<BackupPanel />);
+    expect(warning()).toBe(null);
+
+    act(() => setEnv({ API_KEY: "x" }, {}));
+    expect(warning()).toContain("düz metin");
+    fireEvent.click(container.querySelector("#exSettings")!);
+    expect(warning(), "ayarlar dosyaya girmiyor").toBe(null);
+
+    act(() => setEnv({}, { API_KEY: "x" }));
+    expect(warning()).toContain("düz metin");
+    fireEvent.click(container.querySelector("#exWorkspace")!);
+    expect(warning(), "gruplar dosyaya girmiyor").toBe(null);
+  });
+});
 
 describe("içe aktarma ön izlemesi", () => {
   it("grupların ortam değişkenleri adlarıyla listeleniyor", async () => {

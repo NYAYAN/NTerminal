@@ -21,6 +21,7 @@ import {
   DiffWindowIcon,
   FolderIcon,
   RevertIcon,
+  ShieldIcon,
   UnfoldIcon,
 } from "./Icons";
 import type { GitChange, GitInfo } from "../types";
@@ -122,17 +123,34 @@ export function GitChanges() {
           ve düğmeler yerinde kalıyor. Kutu kendi görünürlüğüne kendisi karar
           veriyor (değişiklik yok ve gönderilecek bir şey yoksa hiçbir şey
           çizmiyor). */}
-      {git && cwd && <GitCommitBox cwd={cwd} git={git} changes={changes} />}
+      {git && !git.untrusted && cwd && <GitCommitBox cwd={cwd} git={git} changes={changes} />}
       <div className="panel-list git-list">
       {/* Henüz bakılmamış dizin "depo değil" DEĞİL (bkz. `useActiveGit`). */}
       {loading && <div className="pop-empty">{t("common.loading")}</div>}
       {!loading && !git && <div className="pop-empty">{t("git.noRepo")}</div>}
+      {/* GÜVEN KAPISI: depo duraklatıldıysa panel de duraklatılmış halini
+          gösteriyor; "İncele" güven diyaloğunu açıyor (bkz. `git_trust`). */}
+      {git && git.untrusted && cwd && (
+        <div className="git-paused-panel">
+          <ShieldIcon size={24} className="git-paused-ico" />
+          <p className="git-paused-lead">{t("git.paused")}</p>
+          <button
+            type="button"
+            className="outline"
+            onClick={() => setUi({ trustGate: { cwd, root: git.root, keys: git.untrustedKeys ?? [] } })}
+          >
+            {t("git.review")}
+          </button>
+        </div>
+      )}
       {/* Stash bölümü listenin en üstünde ve depo varken HER ZAMAN: temiz bir
           çalışma ağacında da stash'i uygulamak gerekiyor ve o zaman aşağıdaki
           "değişiklik yok" yazısından başka bir şey görünmezdi. Kendi görünürlüğüne
           kendisi karar veriyor (depo yoksa hiçbir şey çizmiyor). */}
-      <StashSection />
-      {git && changes.length === 0 && <div className="pop-empty">{t("git.clean")}</div>}
+      {!(git && git.untrusted) && <StashSection />}
+      {git && !git.untrusted && changes.length === 0 && (
+        <div className="pop-empty">{t("git.clean")}</div>
+      )}
       {git && cwd && changes.length > 0 && (
         <ChangesHeader cwd={cwd} git={git} changes={changes} bulk={bulk} onBulk={setBulk} />
       )}

@@ -1196,6 +1196,10 @@
   color: var(--accent);
 }
 
+:root[data-design="compact"] .statusbar .ctx-chip.git-paused {
+  color: var(--warn);
+}
+
 :root[data-design="compact"] .statusbar .ctx-chip.changes.on {
   background: var(--c-fill);
   color: var(--c-sel-accent);
@@ -3780,6 +3784,14 @@
   min-height: calc(var(--c-ctl) + 4px);
   padding: 2px 0;
   border-radius: var(--radius);
+}
+
+:root[data-design="compact"] .set-page .trusted-row {
+  width: fit-content;
+  min-width: min(100%, 30rem);
+  max-width: 100%;
+  padding: 2px 0;
+  border: 0;
 }
 
 /* Parçaların sırası işaretlemede başka; satırı hepsi için 1, sütunu adıyla. */

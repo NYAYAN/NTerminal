@@ -60,6 +60,7 @@ import type {
   SpawnSpec,
   StashFiles,
   TextSearchResult,
+  TrustedRepo,
   UpdateProgress,
   Workspace,
   Killed,
@@ -304,6 +305,14 @@ export const api = {
    * ve zorla itme YOK. Yukarı akışı olmayan dal yayınlanır (`-u`).
    */
   gitPush: (path: string) => invoke<string>("git_push", { path }),
+  /**
+   * Depoyu güvenilenlere ekler (güven kapısı "Güven ve aç"). Ardından çağıran
+   * `gitInfo`u yeniden çeker; artık git rozeti gösterilir (bkz. `git_trust`).
+   */
+  gitTrustRepo: (path: string) => invoke<void>("git_trust_repo", { path }),
+  /** Bir depo kimliğini güvenilenlerden çıkarır (Ayarlar › Güvenlik). */
+  gitForgetRepo: (id: string) => invoke<void>("git_forget_repo", { id }),
+  gitTrustedRepos: () => invoke<TrustedRepo[]>("git_trusted_repos"),
   /** Deponun stash'leri, en yeni başta; depo değilse boş liste. */
   gitStashes: (path: string) => invoke<GitStash[]>("git_stashes", { path }),
   /** Bir stash'in dosyaları (takipli + takipsiz) ve toplam dosya sayısı. */

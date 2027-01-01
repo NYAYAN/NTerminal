@@ -15,16 +15,49 @@ const uzak = (name: string, remote = "origin"): GitBranch => ({ name, remote });
 
 describe("dal geçiş komutu", () => {
   it("yerel dal düz checkout", () => {
-    expect(checkoutCommand(yerel("main"))).toBe("git checkout main");
+    expect(checkoutCommand(yerel("main"), "posix")).toBe("git checkout main");
   });
 
   it("uzak dal izleme dalı kurarak geçiyor", () => {
     // Bildirilen hata: fetch ile gelen dal listede yoktu. Şimdi var ve
     // seçilince ne olduğu komutun kendisinde okunuyor.
-    expect(checkoutCommand(uzak("yeni-ozellik"))).toBe(
+    expect(checkoutCommand(uzak("yeni-ozellik"), "posix")).toBe(
       "git checkout --track origin/yeni-ozellik",
     );
-    expect(checkoutCommand(uzak("dev", "upstream"))).toBe("git checkout --track upstream/dev");
+    expect(checkoutCommand(uzak("dev", "upstream"), "posix")).toBe(
+      "git checkout --track upstream/dev",
+    );
+  });
+
+  it("dal adı kabuğa göre alıntılanıyor: komut enjeksiyonu engelleniyor", () => {
+    // `check-ref-format` bu adı geçiriyor ve packed-refs ile klona gelebiliyor.
+    // Alıntısız olsaydı seçmek kabukta `;` sonrası komut çalıştırırdı.
+    const kotu = uzak("surum;calc>f.txt");
+    expect(checkoutCommand(kotu, "powershell")).toBe("git checkout --track 'origin/surum;calc>f.txt'");
+    expect(checkoutCommand(kotu, "posix")).toBe("git checkout --track 'origin/surum;calc>f.txt'");
+    // Tek tırnaklı ad: POSIX'te `'\''`, PowerShell'de `''` ile kaçılıyor.
+    expect(checkoutCommand(yerel("a'b"), "posix")).toBe("git checkout 'a'\\''b'");
+    expect(checkoutCommand(yerel("a'b"), "powershell")).toBe("git checkout 'a''b'");
+  });
+
+  it("cmd ve bilinmeyen kabuk: olağan adlar olduğu gibi, düz olmayan her ad tırnaklı", () => {
+    for (const ad of ["main", "feature/#123-giris", "özellik/çalışma", "v1.2+a=b@c"]) {
+      expect(checkoutCommand(yerel(ad), "cmd")).toBe(`git checkout ${ad}`);
+    }
+    expect(checkoutCommand(uzak("surum;calc"), "cmd")).toBe('git checkout --track "origin/surum;calc"');
+    expect(checkoutCommand(yerel("a&calc"), "cmd")).toBe('git checkout "a&calc"');
+  });
+
+  it("alıntıyla bile güvenli olmayan ad gönderilmiyor (null)", () => {
+    // cmd'de `"` tırnağı kapatır, `%VAR%` genişler — `"…"` içinde bile
+    // komut çalıştırır; lider `-` her kabukta git seçeneği sayılır.
+    expect(checkoutCommand(uzak('a"& calc'), "cmd")).toBeNull();
+    expect(checkoutCommand(yerel("%USERPROFILE%"), "cmd")).toBeNull();
+    expect(checkoutCommand(yerel("a$(calc)"), "cmd")).toBeNull();
+    expect(checkoutCommand(yerel("-f"), "posix")).toBeNull();
+    expect(checkoutCommand(yerel("--upload-pack=x"), "powershell")).toBeNull();
+    // Aynı `"` içeren ad PowerShell/POSIX'te tek tırnakla güvenli: gönderiliyor.
+    expect(checkoutCommand(yerel('a"b'), "posix")).toBe("git checkout 'a\"b'");
   });
 });
 

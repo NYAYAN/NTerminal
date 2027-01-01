@@ -145,15 +145,43 @@ fn temp_tree(name: &str) -> std::path::PathBuf {
     root
 }
 
+/// Git'in depo sayacagi en kucuk dizin: HEAD + objects + refs.
+fn sahte_gitdir(dir: &std::path::Path) {
+    std::fs::create_dir_all(dir.join("objects")).unwrap();
+    std::fs::create_dir_all(dir.join("refs")).unwrap();
+    std::fs::write(dir.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+}
+
+fn gecerli_git(root: &std::path::Path) {
+    sahte_gitdir(&root.join(".git"));
+}
+
+/// `start`tan bulunan depo; bulunamazsa test duser.
+fn bul(start: &std::path::Path) -> Repo {
+    match locate(start) {
+        Located::Repo(repo) => repo,
+        other => panic!("{}: {other:?}", start.display()),
+    }
+}
+
+/// Arama baglantilari cozulmus yolu veriyor; gecici klasor macOS'ta baglanti, Windows'ta
+/// bazen 8.3'lu ad.
+fn gercek(path: &std::path::Path) -> std::path::PathBuf {
+    std::path::PathBuf::from(crate::agents::display_path(&crate::agents::real_path(path)))
+}
+
 #[test]
-fn git_dir_alt_klasorden_yukari_yuruyor() {
+fn depo_alt_klasorden_yukari_yuruyerek_bulunuyor() {
     // Kabuk deponun altinda bir klasorde olabiliyor; imza yine bulunmali.
     let root = temp_tree("walk");
-    std::fs::create_dir_all(root.join(".git")).unwrap();
+    gecerli_git(&root);
     let derin = root.join("a/b/c");
     std::fs::create_dir_all(&derin).unwrap();
 
-    assert_eq!(git_dir(&derin), Some(root.join(".git")));
+    let repo = bul(&derin);
+    assert_eq!(repo.root, gercek(&root));
+    assert_eq!(repo.gitdir, gercek(&root).join(".git"));
+    assert_eq!(repo.common, repo.gitdir);
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -163,21 +191,147 @@ fn git_dosyasi_gitdir_yolunu_izliyor() {
     // `gitdir: <yol>` yaziyor. Ele almazsak worktree kullanan biri icin imza
     // hic bulunamaz ve tazeleme sessizce calismaz.
     let root = temp_tree("worktree");
-    let gercek = root.join("gercek-git");
-    std::fs::create_dir_all(&gercek).unwrap();
+    let hedef = root.join("gercek-git");
+    sahte_gitdir(&hedef);
     let agac = root.join("agac");
     std::fs::create_dir_all(&agac).unwrap();
-    std::fs::write(agac.join(".git"), format!("gitdir: {}\n", gercek.display())).unwrap();
+    std::fs::write(agac.join(".git"), format!("gitdir: {}\n", hedef.display())).unwrap();
 
-    assert_eq!(git_dir(&agac), Some(gercek));
+    let repo = bul(&agac);
+    assert_eq!(repo.root, gercek(&agac));
+    assert_eq!(repo.gitdir, hedef);
     let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
-fn depo_olmayan_klasorde_git_dir_yok() {
-    let root = temp_tree("plain");
-    assert_eq!(git_dir(&root), None);
+fn ortak_dizin_ayri_dosyadan_okunuyor() {
+    // `git worktree` agacinda ayar ve dallar ana deponun dizininde; yolu `commondir`de.
+    let root = temp_tree("commondir");
+    let ana = root.join("ana/.git");
+    sahte_gitdir(&ana);
+    let agac = root.join("agac");
+    sahte_gitdir(&agac.join(".git"));
+    std::fs::write(agac.join(".git/commondir"), "../../ana/.git\n").unwrap();
+
+    assert_eq!(gercek(&bul(&agac).common), gercek(&ana));
+    // Bas bosluk git icin yolun parcasi: kirpip baska bir klasore bakilmiyor.
+    std::fs::write(agac.join(".git/commondir"), " ../../ana/.git\n").unwrap();
+    assert_eq!(locate(&agac), Located::Unclear);
     let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn depo_olmayan_klasorde_depo_yok() {
+    let root = temp_tree("plain");
+    assert_eq!(locate(&root), Located::Nowhere);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn bos_git_klasoru_ust_depoyu_gizlemiyor_bozugu_belirsiz() {
+    let root = temp_tree("bos-git");
+    gecerli_git(&root);
+    // HEAD'i olmayan `.git`i git depo saymiyor ve ustteki depoyu aciyor.
+    let bos = root.join("bos");
+    std::fs::create_dir_all(bos.join(".git/objects")).unwrap();
+    assert_eq!(bul(&bos).root, gercek(&root));
+    // HEAD'i var ama yarim ya da bozuk: hangisinin acilacagi kestirilemiyor, git kosmuyor.
+    let yarim = root.join("yarim");
+    std::fs::create_dir_all(yarim.join(".git")).unwrap();
+    std::fs::write(yarim.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    assert_eq!(locate(&yarim), Located::Unclear);
+    let bozuk = root.join("bozuk");
+    gecerli_git(&bozuk);
+    std::fs::write(bozuk.join(".git/HEAD"), "ref: baska\n").unwrap();
+    assert_eq!(locate(&bozuk), Located::Unclear);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn alisilmadik_git_dosyasi_cozulmeye_calisilmiyor() {
+    // Hedef VAR ve gecerli; reddin sebebi yazilis. Git her birini bizden baska okuyabilirdi.
+    let root = temp_tree("git-dosyasi");
+    sahte_gitdir(&root.join("hedef"));
+    let agac = root.join("agac");
+    std::fs::create_dir_all(&agac).unwrap();
+    let dene = |icerik: &[u8]| {
+        std::fs::write(agac.join(".git"), icerik).unwrap();
+        locate(&agac)
+    };
+    for duzgun in ["gitdir: ../hedef", "gitdir: ../hedef\n", "gitdir: ../hedef\r\n"] {
+        assert!(matches!(dene(duzgun.as_bytes()), Located::Repo(_)), "{duzgun:?}");
+    }
+    let garip: [&[u8]; 7] = [
+        b"",
+        b"gitdir: ",
+        b"gitdir:../hedef",
+        b"gitdir:  ../hedef",
+        b"gitdir: ../hedef ",
+        b"gitdir: ../hedef\0/baska",
+        b"gitdir: ../hedef\xff",
+    ];
+    for icerik in garip {
+        assert_eq!(dene(icerik), Located::Unclear, "{}", String::from_utf8_lossy(icerik));
+    }
+    // Surucuye ya da o anki klasore gore cozulen yol da (yalnizca Windows'ta ayri bir hal).
+    if cfg!(windows) {
+        assert_eq!(dene(b"gitdir: C:hedef"), Located::Unclear);
+        assert_eq!(dene(b"gitdir: /hedef"), Located::Unclear);
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn ciplak_depo_klasoru_ustteki_depo_gibi_gorunmuyor() {
+    // Klonla gelebilen bir klasor: icinde `.git` yok ama KENDISI bir git dizini. Git distaki
+    // depoya bakmadan onu acardi; kapi distakini gorup "zararsiz" dememeli.
+    let root = repo_bir_commitli("gomulu");
+    let gomulu = root.join("paket");
+    sahte_gitdir(&gomulu);
+    assert_eq!(locate(&gomulu), Located::Unclear);
+    assert_eq!(locate(&gomulu.join("refs")), Located::Unclear);
+    assert!(read(&yol_of(&gomulu)).is_none());
+    assert!(!read(&yol_of(&root)).unwrap().untrusted, "ustteki depo bundan etkilenmemeli");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn baglantidan_girilince_gercek_yerdeki_depo_bulunuyor() {
+    // Git baglantiyi cozup gercek klasorden yukari yuruyor (olculdu).
+    let root = temp_tree("baglanti");
+    let depo = root.join("depo");
+    gecerli_git(&depo);
+    std::fs::create_dir_all(depo.join("src")).unwrap();
+    let giris = root.join("giris");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(depo.join("src"), &giris).unwrap();
+    #[cfg(windows)]
+    assert!(Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .arg(&giris)
+        .arg(depo.join("src"))
+        .output()
+        .unwrap()
+        .status
+        .success());
+
+    assert_eq!(bul(&giris).root, gercek(&depo));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn baska_ag_konumundaki_depo_dokunulmadan_taniniyor() {
+    let root = temp_tree("ag-depo");
+    std::fs::write(root.join(".git"), "gitdir: //sunucu.invalid/pay/depo/.git\n").unwrap();
+    assert_eq!(bul(&root).remote.as_deref(), Some("//sunucu.invalid/pay/depo/.git"));
+    assert_eq!(fingerprint(&yol_of(&root)), None, "guvenilmeyen ag adresi okunmamali");
+
+    let agac = temp_tree("ag-ortak");
+    gecerli_git(&agac);
+    std::fs::write(agac.join(".git/commondir"), "//sunucu.invalid/pay/.git\n").unwrap();
+    assert_eq!(bul(&agac).remote.as_deref(), Some("//sunucu.invalid/pay/.git"));
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&agac);
 }
 
 #[test]
@@ -185,9 +339,8 @@ fn imza_head_degisince_degisiyor() {
     // Baska bir IDE'den dal degistirmek `HEAD`i yaziyor; imzanin bunu
     // yakalamasi tazelemenin butun dayanagi.
     let root = temp_tree("fp");
+    gecerli_git(&root);
     let git = root.join(".git");
-    std::fs::create_dir_all(&git).unwrap();
-    std::fs::write(git.join("HEAD"), "ref: refs/heads/main\n").unwrap();
 
     let once = fingerprint(root.to_str().unwrap()).unwrap();
     std::fs::write(git.join("HEAD"), "ref: refs/heads/baska\n").unwrap();
@@ -201,9 +354,7 @@ fn imza_head_degisince_degisiyor() {
 fn imza_ayni_durumda_ayni() {
     // Degismediyse tam sorgu KOSMAMALI; imzanin kararli olmasi sart.
     let root = temp_tree("fp-stable");
-    let git = root.join(".git");
-    std::fs::create_dir_all(&git).unwrap();
-    std::fs::write(git.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+    gecerli_git(&root);
 
     let a = fingerprint(root.to_str().unwrap());
     let b = fingerprint(root.to_str().unwrap());
@@ -216,6 +367,72 @@ fn depo_olmayan_klasorde_imza_yok() {
     let root = temp_tree("fp-plain");
     assert_eq!(fingerprint(root.to_str().unwrap()), None);
     let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn is_unc_karisik_ayraclari_yakalar() {
+    // Git `//sunucu` ile `\\sunucu`yu ayni sayiyor, karisik ayraci da.
+    assert!(is_unc(r"\\sunucu\pay"));
+    assert!(is_unc("//sunucu/pay"));
+    assert!(is_unc(r"/\sunucu\pay"));
+    assert!(is_unc(r"\/sunucu/pay"));
+    assert!(is_unc(r"\\?\UNC\sunucu\pay"));
+    // Yerel yollar UNC degil:
+    assert!(!is_unc(r"C:\Users\x"));
+    assert!(!is_unc("/home/x"));
+    assert!(!is_unc(r"\tek"));
+    assert!(!is_unc("goreli/yol"));
+}
+
+#[test]
+fn unc_root_sunucu_ve_payi_cozuyor() {
+    // (sunucu, pay) her iki ayracta, verbatim UNC'de ve buyuk/kucuk
+    // harf onemsemeden cikarilmali; yonlendirme kiyasi buna dayaniyor.
+    assert_eq!(unc_root(r"\\sunucu\pay\proje"), Some(("sunucu".into(), "pay".into())));
+    assert_eq!(unc_root("//sunucu/pay/proje"), Some(("sunucu".into(), "pay".into())));
+    assert_eq!(unc_root(r"\\SUNUCU\Pay"), Some(("sunucu".into(), "pay".into())));
+    assert_eq!(unc_root(r"\\?\UNC\sunucu\pay\x"), Some(("sunucu".into(), "pay".into())));
+    assert_eq!(unc_root(r"\\localhost\c$\x"), Some(("localhost".into(), "c$".into())));
+    // Yerel / eksik yollar: kok yok.
+    assert_eq!(unc_root(r"C:\Users\x"), None);
+    assert_eq!(unc_root("goreli/yol"), None);
+    assert_eq!(unc_root(r"\\sunucu"), None); // pay yok
+}
+
+#[test]
+fn network_redirect_yerelden_aga_yonlendirme() {
+    use std::path::Path;
+    // Yerel bir taban, AG bir hedefi gosteriyorsa yonlendirme (engellenir).
+    assert!(network_redirect(Path::new(r"C:\repo"), r"\\saldirgan\pay\.git"));
+    assert!(network_redirect(Path::new(r"C:\repo"), "//saldirgan/pay/objects"));
+}
+
+#[test]
+fn network_redirect_ayni_pay_yonlendirme_degil() {
+    use std::path::Path;
+    // Kullanicinin kendi ag klasoru: AYNI sunucu/pay icindeki hedef yeni bir
+    // maruziyet degil → yonlendirme DEGIL (izin verilir).
+    assert!(!network_redirect(Path::new(r"\\sunucu\pay\proje"), r"\\sunucu\pay\proje\.git"));
+    assert!(!network_redirect(Path::new("//sunucu/pay/proje"), "//sunucu/pay/ortak/.git"));
+    // Buyuk/kucuk harf / ayrac farki yonlendirme yapmaz.
+    assert!(!network_redirect(Path::new(r"\\SUNUCU\PAY\a"), "//sunucu/pay/b"));
+}
+
+#[test]
+fn network_redirect_farkli_sunucu_ya_da_pay_yonlendirme() {
+    use std::path::Path;
+    // Ag tabandan BASKA bir sunucuya ya da paya yonlendirme engellenir.
+    assert!(network_redirect(Path::new(r"\\sunucu\pay\a"), r"\\baska\pay\b"));
+    assert!(network_redirect(Path::new(r"\\sunucu\pay1\a"), r"\\sunucu\pay2\b"));
+}
+
+#[test]
+fn network_redirect_yerel_hedef_yonlendirme_degil() {
+    use std::path::Path;
+    // Hedef yerel ya da goreli (git onu tabana gore cozer) → hicbir zaman yonlendirme.
+    assert!(!network_redirect(Path::new(r"C:\repo"), r"C:\repo\.git"));
+    assert!(!network_redirect(Path::new(r"\\sunucu\pay\a"), "../ortak/.git"));
+    assert!(!network_redirect(Path::new(r"C:\repo"), "gitdir/worktrees/x"));
 }
 
 // --------------------------------------------------------- geri alma
@@ -2826,5 +3043,272 @@ fn takipsiz_klasorun_dosyalari_tek_tek_listeleniyor() {
     assert_eq!(yollar, vec![".gitignore", "yeni/a.txt", "yeni/alt/b.txt"]);
     assert!(info.changes.iter().all(|c| c.status == "??"));
     assert_eq!(info.change_count, 3);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+// ------------------------------------------------------- okurken program kosmuyor
+
+#[test]
+fn okuma_yolu_deponun_filtre_programini_kosmuyor() {
+    // GUVENLIK regresyonu: bir deponun `filter.*.clean` PROGRAMI `git status` /
+    // `git diff` ile kendiliginden kosmamali (fsmonitor/textconv ile ayni sinif
+    // bir acik). Asil koruma GUVEN KAPISI: `filter.*` guvenli listede degil, depo
+    // DURAKLATILIR ve git hic kosmaz — `read` untrusted doner, `diff` None.
+    // Bu test o yolu uctan uca dogruluyor: sart, clean programinin HIC kosmamasi
+    // (kosarsa kanit dosyasi yazilir) ve okuma yolunun depoyu duraklatmasi.
+    let root = temp_repo("filtre-kosmaz");
+    let kanit = std::env::temp_dir().join(format!("nt-filtre-kanit-kosmaz-{}.txt", std::process::id()));
+    let _ = std::fs::remove_file(&kanit);
+    let kanit_fwd = kanit.to_string_lossy().replace('\\', "/");
+
+    yaz(&root, "a.txt", "aaaa\n");
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["commit", "--quiet", "-m", "ilk"]);
+    // Kotu filtre + baglama. `.gitattributes` takipsiz kalsa da gecerli.
+    git(&root, &["config", "filter.pwn.clean", &format!("sh -c 'printf KACTI > \"{kanit_fwd}\"; cat'")]);
+    git(&root, &["config", "filter.pwn.smudge", "cat"]);
+    yaz(&root, ".gitattributes", "*.txt filter=pwn\n");
+    // AYNI boyutta farkli icerik: git kossaydi dosyayi hash'lemek (clean) zorunda.
+    yaz(&root, "a.txt", "bbbb\n");
+    let _ = std::fs::remove_file(&kanit); // kurulum tetiklediyse sil
+
+    // status: bir klasore girince kendiliginden kosan okuma. Depo filtre
+    // tanimladigi icin guven kapisinda DURAKLATILIR; git ve dolayisiyla clean
+    // programi hic kosmaz.
+    let info = read(&yol_of(&root));
+    assert!(info.is_some(), "durum okunamadi");
+    assert!(info.as_ref().unwrap().untrusted, "filtreli depo duraklatilmaliydi");
+    assert!(!kanit.exists(), "FILTRE KOSTU: status deponun clean programini calistirdi");
+
+    // diff: duraklatilmis depoda None doner; clean programi yine kosmamali.
+    let _ = std::fs::remove_file(&kanit);
+    let fark = diff(&yol_of(&root), "a.txt", false);
+    assert!(fark.is_none(), "duraklatilmis depoda fark None olmaliydi: {fark:?}");
+    assert!(!kanit.exists(), "FILTRE KOSTU: diff deponun clean programini calistirdi");
+
+    let _ = std::fs::remove_file(&kanit);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn alt_modulun_filtre_programi_ust_depo_okumasinda_kosmuyor() {
+    // Ust deponun `git status`u alt modulun calisma agacini
+    // "degismis icerik var mi" diye tararken ORADAKI `filter.*.clean` PROGRAMINI
+    // kosabiliyor; guven kapisi yalniz UST deponun ayarina bakiyor, alt modulunkine
+    // degil. `--ignore-submodules=dirty` (git.rs `read`/`run_diff`) o taramayi
+    // atliyor -> alt modul filtresi kosmamali. Kosarsa kanit dosyasi yazilir.
+    let kaynak = temp_repo("altmodul-kaynak");
+    yaz(&kaynak, "s.txt", "aaaa\n");
+    git(&kaynak, &["add", "s.txt"]);
+    git(&kaynak, &["commit", "--quiet", "-m", "kaynak"]);
+
+    let ust = temp_repo("altmodul-ust");
+    // file:// alt modul varsayilan ENGELLI (CVE-2022-39253); testte acikca izin ver.
+    let kaynak_url = format!("file://{}", kaynak.to_string_lossy().replace('\\', "/"));
+    git(&ust, &["-c", "protocol.file.allow=always", "submodule", "add", &kaynak_url, "sub"]);
+    git(&ust, &["-c", "protocol.file.allow=always", "commit", "--quiet", "-m", "alt modul"]);
+
+    // Alt modulun KENDI ayarina kotu filtre + baglama; calisma agacini kirlet.
+    let kanit = std::env::temp_dir().join(format!("nt-altmodul-kanit-{}.txt", std::process::id()));
+    let _ = std::fs::remove_file(&kanit);
+    let kanit_fwd = kanit.to_string_lossy().replace('\\', "/");
+    let sub = ust.join("sub");
+    git(&sub, &["config", "filter.pwn.clean", &format!("sh -c 'printf KACTI > \"{kanit_fwd}\"; cat'")]);
+    git(&sub, &["config", "filter.pwn.smudge", "cat"]);
+    yaz(&sub, ".gitattributes", "*.txt filter=pwn\n");
+    yaz(&sub, "s.txt", "bbbb\n"); // ayni boyut, farkli icerik: clean'i zorlar
+    let _ = std::fs::remove_file(&kanit); // kurulum tetiklediyse sil
+
+    // Ust depo temiz ayarli (submodule.sub.url/active zararsiz) -> guven kapisindan
+    // gecer ve `git status` kosar; alt modul calisma agacina girmemeli.
+    let info = read(&yol_of(&ust));
+    assert!(info.is_some(), "ust depo durumu okunamadi");
+    assert!(
+        !info.as_ref().unwrap().untrusted,
+        "ust depo (temiz ayar) duraklatilmamaliydi"
+    );
+    assert!(
+        !kanit.exists(),
+        "ALT MODUL FILTRESI KOSTU: ust status alt modulun clean programini calistirdi"
+    );
+
+    let _ = std::fs::remove_file(&kanit);
+    let _ = std::fs::remove_dir_all(&ust);
+    let _ = std::fs::remove_dir_all(&kaynak);
+}
+
+/// Calistirilabilir bir kanca yazar.
+fn kanca_yaz(root: &std::path::Path, ad: &str, govde: &str) {
+    let dosya = root.join(".git/hooks").join(ad);
+    std::fs::create_dir_all(dosya.parent().unwrap()).unwrap();
+    std::fs::write(&dosya, format!("#!/bin/sh\n{govde}\n")).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&dosya, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+fn duz_yol(path: &std::path::Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
+#[test]
+fn okuma_kanca_kosturmuyor_terminaldeki_git_kosturuyor() {
+    let root = repo_bir_commitli("kanca-okuma");
+    let iz = root.join(".git/kanca-izi");
+    kanca_yaz(&root, "post-index-change", &format!("echo iz >> \"{}\"", duz_yol(&iz)));
+    // Icerik ayni, zaman baska: `git diff` indeksi tazeliyor ve kancayi cagiriyor.
+    let dokun = |saniye| {
+        let dosya = std::fs::File::options().write(true).open(root.join("a.txt")).unwrap();
+        let an = std::time::SystemTime::now() - std::time::Duration::from_secs(saniye);
+        dosya.set_modified(an).unwrap();
+    };
+
+    dokun(3600);
+    assert!(diff(&yol_of(&root), "a.txt", false).is_some());
+    read(&yol_of(&root)).unwrap();
+    branches(&yol_of(&root), true);
+    outgoing(&yol_of(&root)).unwrap();
+    stashes(&yol_of(&root));
+    assert!(!iz.exists(), "gostermek icin kosan git deponun kancasini calistirdi");
+
+    // Karsilastirma: kanca gercekten calisiyor, yani yukaridaki bosluk rastlanti degil.
+    dokun(7200);
+    git(&root, &["diff"]);
+    assert!(iz.exists(), "deneme kancasi hic kosmuyor, test bir sey olcmuyor");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn commit_kancasi_terminaldeki_gibi_kosuyor() {
+    // OLCULDU: okumanin koruma bayraklari commit'e de konunca ortamdan kancaya geciyordu ve
+    // ciplak bir depoya bakan kanca "cannot use bare repository" ile dusuyordu.
+    let root = repo_bir_commitli("kanca-commit");
+    let ciplak = temp_tree("kanca-ciplak");
+    git(&ciplak, &["init", "--quiet", "--bare"]);
+    kanca_yaz(&root, "pre-commit", &format!("cd \"{}\" && git rev-parse --git-dir", duz_yol(&ciplak)));
+    yaz(&root, "a.txt", "degisti\n");
+    stage(&yol_of(&root), &liste(&["a.txt"])).unwrap();
+
+    commit(&yol_of(&root), "kancali").expect("kanca terminaldeki gibi kosmali");
+    assert_eq!(git_out(&root, &["log", "-1", "--format=%s"]), "kancali");
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&ciplak);
+}
+
+#[test]
+fn okuma_bayraklari_yazmaya_gecmiyor() {
+    let parcalar = |cmd: &Command| {
+        let args: Vec<String> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        let env: Vec<(String, Option<String>)> = cmd
+            .get_envs()
+            .map(|(k, v)| (k.to_string_lossy().into_owned(), v.map(|v| v.to_string_lossy().into_owned())))
+            .collect();
+        (args, env)
+    };
+    let var = |env: &[(String, Option<String>)], ad: &str| {
+        env.iter().find(|(k, _)| k == ad).and_then(|(_, v)| v.clone())
+    };
+
+    let (args, env) = parcalar(&git_guarded("C:/olmayan/yer"));
+    let bayrak = |ad: &str| args.windows(2).any(|w| w[0] == "-c" && w[1].starts_with(ad));
+    assert!(bayrak("safe.bareRepository=explicit"), "{args:?}");
+    assert!(bayrak("core.fsmonitor=false"), "{args:?}");
+    assert!(bayrak("core.hooksPath="), "{args:?}");
+    assert!(!crate::git_trust::missing_dir().exists(), "kanca dizini olarak verilen yol var olmamali");
+    assert_eq!(var(&env, "GIT_NO_LAZY_FETCH").as_deref(), Some("1"));
+    assert_eq!(var(&env, "GIT_TERMINAL_PROMPT").as_deref(), Some("0"));
+
+    let (_, env) = parcalar(&git_fetching("C:/olmayan/yer"));
+    assert_eq!(var(&env, "GIT_NO_LAZY_FETCH"), None);
+
+    let (args, env) = parcalar(&git_at("C:/olmayan/yer"));
+    assert_eq!(args, ["-C", "C:/olmayan/yer"]);
+    assert_eq!(env, [("GIT_TERMINAL_PROMPT".to_string(), Some("0".to_string()))]);
+}
+
+#[test]
+fn kismi_klonda_eski_commitin_farki_gorunuyor() {
+    // `--filter=blob:none`: eski surumun icerigi yerelde yok, fark acilinca uzaktan gelmeli.
+    let kaynak = repo_bir_commitli("kismi-kaynak");
+    git(&kaynak, &["config", "uploadpack.allowFilter", "true"]);
+    git(&kaynak, &["config", "uploadpack.allowAnySHA1InWant", "true"]);
+    yaz(&kaynak, "a.txt", "iki\n");
+    git(&kaynak, &["commit", "--quiet", "-am", "iki"]);
+    yaz(&kaynak, "a.txt", "uc\n");
+    git(&kaynak, &["commit", "--quiet", "-am", "uc"]);
+    let ust = temp_tree("kismi-klon");
+    let adres = format!("file:///{}", duz_yol(&kaynak).trim_start_matches('/'));
+    git(&ust, &["clone", "--quiet", "--filter=blob:none", &adres, "klon"]);
+    let klon = ust.join("klon");
+    let eski = git_out(&klon, &["rev-parse", "HEAD~1"]);
+
+    assert!(!read(&yol_of(&klon)).unwrap().untrusted, "kismi klon soru cikarmamali");
+    let fark = commit_diff(&yol_of(&klon), &eski, "a.txt", None).unwrap_or_default();
+    assert!(fark.contains("-ilk") && fark.contains("+iki"), "{fark:?}");
+    let _ = std::fs::remove_dir_all(&ust);
+    let _ = std::fs::remove_dir_all(&kaynak);
+}
+
+#[test]
+fn duraklatilmis_depoda_hicbir_islem_git_baslatmiyor() {
+    // Panelin her islemi kapidan geciyor; iz dosyasi deponun programinin kostugu anlamina gelir.
+    let root = repo_bir_commitli("duraklatilmis");
+    let iz = root.join("iz.txt");
+    yaz(&root, "a.txt", "degisti\n");
+    yaz(&root, "yeni.txt", "yeni\n");
+    let bas = git_out(&root, &["rev-parse", "HEAD"]);
+    git(&root, &["config", "filter.f.clean", &format!("sh -c 'echo iz >> \"{}\"; cat'", duz_yol(&iz))]);
+    yaz(&root, ".gitattributes", "*.txt filter=f\n");
+    let p = yol_of(&root);
+    let dosya = liste(&["a.txt"]);
+
+    assert!(read(&p).unwrap().untrusted);
+    assert!(branches(&p, true).is_empty());
+    assert!(stashes(&p).is_empty());
+    assert_eq!(outgoing(&p).unwrap(), GitOutgoing::default());
+    assert!(diff(&p, "a.txt", false).is_none() && diff(&p, "yeni.txt", true).is_none());
+    assert!(diff_sides(&p, "a.txt", None, false).is_err());
+    assert!(commit_files(&p, &bas).is_err() && commit_diff(&p, &bas, "a.txt", None).is_none());
+    assert!(stash_files(&p, &bas).is_err() && stash_diff(&p, &bas, "a.txt", None, false).is_none());
+    assert!(stage(&p, &dosya).is_err() && unstage(&p, &dosya).is_err());
+    assert!(commit(&p, "olmaz").is_err() && push(&p).is_err() && undo_last_commit(&p, &bas).is_err());
+    assert!(revert(&p, "a.txt", false).is_err() && revert(&p, "yeni.txt", true).is_err());
+    assert!(stash_push(&p, "", &dosya, false).is_err());
+    assert!(stash_apply(&p, &bas, false, false).is_err() && stash_drop(&p, &bas).is_err());
+
+    assert!(!iz.exists(), "duraklatilmis depoda deponun programi kostu");
+    assert_eq!(oku(&root, "a.txt"), "degisti\n");
+    assert!(root.join("yeni.txt").exists());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn duraklatilmis_depo_okumasi_kok_veriyor() {
+    // Duraklatılmış depoda kök için `git rev-parse` koşmak deponun ayarını (ve `include`
+    // ettiği dosyayı) okuturdu. Kök `locate` ile süreç başlatmadan bulunuyor; alt
+    // klasörden bile deponun kökünü vermeli.
+    let root = repo_bir_commitli("paused-root");
+    git(&root, &["config", "core.fsmonitor", "kotu-program"]); // duraklatır
+    let derin = root.join("alt/derin");
+    std::fs::create_dir_all(&derin).unwrap();
+
+    let info = read(&derin.to_string_lossy()).expect("duraklatılmış depo bilgi vermeli");
+    assert!(info.untrusted, "depo duraklatılmalıydı");
+    assert_eq!(
+        std::fs::canonicalize(&info.root).unwrap(),
+        std::fs::canonicalize(&root).unwrap(),
+        "kök alt klasör değil deponun kökü olmalı"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn duraklatilmis_depoda_dal_listesi_bos() {
+    let root = repo_bir_commitli("paused-branches");
+    git(&root, &["config", "core.fsmonitor", "kotu"]);
+    assert!(branches(&root.to_string_lossy(), false).is_empty());
+    assert!(branches(&root.to_string_lossy(), true).is_empty());
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -442,6 +442,17 @@ başlıkta Enter'a basarak) açılır ve uygulama açık kaldığı sürece aç�
 Arama kapalı bölümdeki eşleşmeleri de bulur. Bir uzak dalı seçmek `git checkout
 --track origin/ad` gönderir; yerel bir izleme dalı oluşur.
 
+**Git duraklatıldı.** Dal ve değişiklikler bir klasöre girince kendiliğinden
+okunuyor; deponun kendi git ayarları da bu sırada program çalıştırabiliyor. Deponun
+ayarında böyle bir tanım ya da tanınmayan bir anahtar varsa git başlatılmıyor: dal
+rozetinin yerinde **Git duraklatıldı · İncele** yazıyor, basınca sebebi görünüyor.
+**Güven ve aç** derseniz o depo bir daha sorulmaz. Başka bir ağ klasörünü gösteren
+ve Windows'ta indirilmiş bir arşivden çıkan depo da bir kez sorulur. Klonladığınız ya
+da kendi kurduğunuz sıradan bir depoda soru çıkmaz: dal izleme, Husky ve sık
+kullanılan git araçlarının yazdığı ayarlar tanınıyor. Kendi süzgeci olan depoda
+(git-crypt, nbstripout) bir kez çıkar. Terminalde yazdığınız git komutları bundan
+etkilenmez. Karar *Ayarlar › Güvenlik*'ten geri alınır.
+
 **Dosya paneli.** Başlık çubuğundaki klasör düğmesi bulunulan dizinin ağacını
 **terminalin üstünde**, sol kenarında açar — terminal daralmaz, kabuk ekranı
 yeniden çizmez (önceden panel kendi sütunuydu ve açılınca terminali
@@ -1288,6 +1299,7 @@ Varsayılan konum `%APPDATA%\NTerminal`:
 | `mcp.json` | MCP sunucusunun izinleri ve token'ı; dışa aktarılmaz |
 | `jobs.json` | İşler sayfasındaki işler, sonuçları ve süreleri; dışa aktarılmaz |
 | `jobs/<iş>.json` | Süren işin Claude'a verilen ayarları, grubun ortam değişkenleriyle; iş Claude'un listesinden çıkınca silinir |
+| `trusted-repos.json` | Git'in çalışmasına izin verdiğiniz depolar (*Ayarlar › Güvenlik*); dışa aktarılmaz |
 | `agent-sessions.json` | Sessions bölümündeki adlar, session grupları ve renkleri, seçilen ana klasörler ve hangi sessionın hangi grupta çalıştırıldığı |
 | `scrollback/<sekme>.ansi` | Sekme başına kaydedilmiş ekran çıktısı |
 | `shell-integration/` | Kabuğa yüklenen betikler |
@@ -1344,7 +1356,8 @@ da *Ayarlar › Oturum › Kapatma düğmesi*ni *Uygulamadan tamamen çık* yap�
 favori komutlar, komut geçmişi, ekran çıktıları. Favoriler varsayılan olarak
 dahil — başka makinede ilk isteyeceğiniz şeylerden biri. Sessions bölümündeki
 adlar ve gruplar dosyaya girmiyor: AI araçlarının bu makinedeki kayıtlarına
-bağlılar.
+bağlılar. Profillere ve gruplara tanımladığınız ortam değişkenlerinin değerleri düz
+metin yazılır; varsa pencere bunu söylüyor.
 
 *Taşınabilir yollar* açıkken makineye özel ön ekler belirteçlere çevrilir:
 
@@ -1382,13 +1395,13 @@ Gruplarda *birleştir*, gelen grupları mevcutların yanına ekler; ad çakış�
 
 ## Ayarlar penceresi
 
-On iki bölüm, dikey gezinme: **Genel** (dil, görünüm kipi), **Görünüm** (tema,
+On üç bölüm, dikey gezinme: **Genel** (dil, görünüm kipi), **Görünüm** (tema,
 terminal yazı tipi, **arayüz yazı tipi**, imleç), **Terminal** (kopyala/yapıştır,
 bağlantılar, komut önerisi),
 **Oturum** (devamlılık, bildirimler, sekme kapatma onayı), **Geçmiş**, **Profiller**,
 **Gruplar**, **Kısayollar**, **MCP** (bkz.
 [MCP](#mcp-uygulamayı-dışarıdan-kontrol-etmek)), **İşler** (bkz. [İşler](#işler)),
-**Yedekleme**, **Hakkında**.
+**Yedekleme**, **Güvenlik** (git'in çalışmasına izin verdiğiniz depolar), **Hakkında**.
 
 **Hakkında.** Sürüm ve veri dosyalarının yanında geliştirici bilgileri de burada:
 ad, kaynak deposunun adresi (yanındaki düğme varsayılan tarayıcıda açıyor) ve

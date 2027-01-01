@@ -5,7 +5,7 @@ import { changeTotal } from "../lib/gitStage";
 import { tp, useT } from "../lib/i18n";
 import { isLocked } from "../lib/tabs";
 import { sessions, useStore } from "../store/useStore";
-import { BranchIcon, FolderIcon, NodeIcon } from "./Icons";
+import { BranchIcon, FolderIcon, NodeIcon, ShieldIcon } from "./Icons";
 import { useCompact } from "./useCompact";
 
 /**
@@ -180,7 +180,24 @@ ${t(locked ? "dirs.lockedTitle" : "dirs.open")}`}
       </button>
       {children}
 
-      {git && (
+      {/* GÜVEN KAPISI: depo duraklatıldıysa (yerel git ayarı program
+          çalıştırabilecek bir tanım taşıyor, kullanıcı henüz güvenmedi) dal +
+          değişiklik rozetleri yerine bu gösterge. Tıklayınca güven diyaloğu
+          (`TrustGate`) açılıyor; bkz. `git_trust` arka uçta. */}
+      {git && git.untrusted && (
+        <button
+          type="button"
+          className="ctx-chip git-paused"
+          title={t("git.pausedTitle")}
+          onClick={() => setUi({ trustGate: { cwd, root: git.root, keys: git.untrustedKeys ?? [] } })}
+        >
+          <ShieldIcon size={11} />
+          {compact ? <span className="ctx-text">{t("git.paused")}</span> : t("git.paused")}
+          <span className="ctx-review">{t("git.review")}</span>
+        </button>
+      )}
+
+      {git && !git.untrusted && (
         <>
           {/* Ayrık HEAD'de geçilecek dal listesi yok; rozet bilgi olarak
               kalıyor ama tıklanmıyor. */}

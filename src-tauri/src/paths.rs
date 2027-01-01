@@ -60,6 +60,11 @@ impl DataPaths {
         self.root.join("favorites.json")
     }
 
+    /// Kullanicinin "guvendigim" dedigi depolar (`git_trust`).
+    pub fn trusted_repos_file(&self) -> PathBuf {
+        self.root.join("trusted-repos.json")
+    }
+
     /// "Sessions" bölümünün adları, grupları ve bağları (`agents::save_meta`).
     pub fn agent_sessions_file(&self) -> PathBuf {
         self.root.join("agent-sessions.json")

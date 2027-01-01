@@ -3,6 +3,7 @@
  * süzüyor.
  */
 
+import { quoteForShell, type ShellFamily } from "./shellQuote";
 import type { GitBranch } from "../types";
 
 /**
@@ -14,11 +15,47 @@ import type { GitBranch } from "../types";
  * `git checkout ad` kısayolu da aynı şeyi yapıyor ama iki uzakta aynı ad
  * varsa "hangisi?" diye durduruyor; `--track` ile uzak açıkça söyleniyor ve
  * komut geçmişte "yerel dal oluşturdu" gerçeğini de anlatıyor.
+ *
+ * ## Dal adı KABUĞA GÖRE alıntılanıyor; alıntılanamayan ad GÖNDERİLMİYOR
+ *
+ * Bu komut kabuğa olduğu gibi yazılıp çalıştırılıyor (bkz. `BranchPicker`
+ * `gecis` → `insertCommand(..., true)`). Git dal adları boşluk ve `:`
+ * içeremez ama `check-ref-format` `; | & $ ( ) > < ' "` gibi kabukta
+ * tehlikeli karakterlere izin veriyor; bunlar `packed-refs` üzerinden normal
+ * `git clone` ile uzak-izleme dalı olarak gelebiliyor. Alıntılamazsak
+ * `surum;kötü-komut` adlı bir dalı SEÇMEK kabukta `git checkout ...` sonrası
+ * `;kötü-komut`u çalıştırırdı. `quoteForShell` ref'i çalışan kabuğa göre
+ * (PowerShell / POSIX / cmd) alıntılıyor; güvenli adlar (`main`, `origin/dev`)
+ * olduğu gibi kalıyor.
+ *
+ * Bazı adlar alıntıyla bile GÜVENLİ DEĞİL; onlar için `null` dönüyor ve arayüz komut
+ * göndermek yerine bunu söylüyor (bkz. `shellRefSafe`).
+ *
+ * `cmd` ailesi "bilinmeyen kabuk" da demek (bkz. `shellFamily`): `;` cmd'de zararsız ama
+ * başka bir kabukta komut ayırıyor. O yüzden orada düz olmayan her ad tırnaklı.
  */
-export function checkoutCommand(branch: GitBranch): string {
-  return branch.remote
-    ? `git checkout --track ${branch.remote}/${branch.name}`
-    : `git checkout ${branch.name}`;
+export function checkoutCommand(branch: GitBranch, family: ShellFamily): string | null {
+  const ref = branch.remote ? `${branch.remote}/${branch.name}` : branch.name;
+  if (!shellRefSafe(ref, family)) return null;
+  const plain = /^[\p{L}\p{N}_\-./+=@#]+$/u.test(ref);
+  const q = family === "cmd" && !plain ? `"${ref}"` : quoteForShell(ref, family);
+  return branch.remote ? `git checkout --track ${q}` : `git checkout ${q}`;
+}
+
+/**
+ * Bir ref'in bu kabukta ALINTIYLA BİLE güvenli olup olmadığı.
+ *
+ * - Lider `-`: her kabukta git bunu SEÇENEK sanır (`-f`, `--upload-pack=…`),
+ *   ref değil; alıntı bunu çözmez.
+ * - cmd: `"` tırnağı kapatır (cmd'de `"` kaçışı yok) ve `%DEĞİŞKEN%` genişler —
+ *   ikisi de `"…"` içinde bile komut çalıştırabilir. `$` ve `` ` `` cmd'de zararsız ama
+ *   kabuk aslında başka bir şeyse çift tırnağın içinde genişler. PowerShell ve POSIX'te
+ *   tek tırnak bunları etkisiz kılıyor, orada sorun yok.
+ */
+function shellRefSafe(ref: string, family: ShellFamily): boolean {
+  if (ref.startsWith("-")) return false;
+  if (family === "cmd" && /["%$`]/.test(ref)) return false;
+  return true;
 }
 
 /**

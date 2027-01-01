@@ -168,6 +168,17 @@ describe("bölümü açma", () => {
     expect(useStore.getState().insertCommand).toHaveBeenCalledWith("git checkout dev", true);
   });
 
+  it("kabuğa güvenle yazılamayan dal adı gönderilmiyor, sebebi söyleniyor", async () => {
+    const toast = vi.fn();
+    useStore.setState({ toast });
+    const { container, onClose } = await ac([{ name: "--force", remote: null }]);
+    fireEvent.click(container.querySelector(".pop-row")!);
+
+    expect(useStore.getState().insertCommand).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining("dal değiştirilmedi"), "err");
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it("başlığa basmak komut GÖNDERMİYOR", async () => {
     // Başlık bir dal değil, bir bölüm; basınca kabuğa `git checkout` gitmemeli.
     const { container, onClose } = await ac();

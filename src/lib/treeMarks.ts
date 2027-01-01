@@ -30,7 +30,8 @@ export function fileInRepo(
   git: GitInfo | null | undefined,
   path: string,
 ): { path: string; change: GitChange | null; known: boolean } | null {
-  if (!git) return null;
+  // Git'i duraklatılmış depoda liste boş; fark da istenemiyor.
+  if (!git || git.untrusted) return null;
   const rel = relativePath(git.root, path);
   if (!rel) return null;
   const key = pathKey(rel);

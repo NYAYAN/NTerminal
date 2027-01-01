@@ -355,6 +355,17 @@ export function BranchIcon(props: IconProps) {
   );
 }
 
+/** Güven kapısının kalkanı: duraklatılmış git rozetinde ve güven diyaloğunda. */
+export function ShieldIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M8 1.6 L13.2 3.6 V7.6 C13.2 11 10.8 13.2 8 14.4 C5.2 13.2 2.8 11 2.8 7.6 V3.6 Z" />
+      <path d="M8 5.6 V8.4" />
+      <path d="M8 10.8 h0.01" />
+    </Svg>
+  );
+}
+
 /** Komut satırındaki Node rozetinin altıgeni (Node.js logosunun biçimi). */
 export function NodeIcon(props: IconProps) {
   return (

@@ -26,7 +26,7 @@ import { nextViewMode, normalizeViewMode } from "../lib/panes";
 import { applyDrop, type DropTarget } from "../lib/favoriteGroups";
 import { MAX_CD_SUGGESTIONS, cdQuery, cdSuggestions, descend, exactDir } from "../lib/cdSuggest";
 import { sanitizePaste } from "../lib/paste";
-import { quoteForShell, shellFamily } from "../lib/shellQuote";
+import { quoteForShell, shellFamily, type ShellFamily } from "../lib/shellQuote";
 import { ancestorDirs, sameDir } from "../lib/dirs";
 import { DEFAULT_FLAGS } from "../lib/textSearch";
 import {
@@ -369,6 +369,13 @@ export interface UiState {
    * çiziliyor, hangi depo için açıldığını buradan öğreniyor.
    */
   branchPicker: { cwd: string; current: string } | null;
+  /**
+   * Güven kapısı diyaloğunun açık olduğu depo ve gerekçe anahtarları; kapalıyken
+   * null. Uygulamanın kökünde çiziliyor (`branchPicker` ile aynı sebep: rozet
+   * `pointer-events: none` bir katmanın içinde). "Git duraklatıldı · İncele"
+   * rozetine basınca açılıyor (bkz. `git_trust`, `TrustGate`).
+   */
+  trustGate: { cwd: string; root: string; keys: string[] } | null;
   /**
    * Dal seçicide "Uzak dallar" bölümü açık mı.
    *
@@ -784,6 +791,8 @@ interface Store {
   loadSuggestHistory: () => Promise<void>;
   refreshGit: (cwd: string | null) => Promise<void>;
   pollGit: (cwd: string | null) => Promise<void>;
+  /** Güven değişti: depo olan bütün klasörler yeniden okunuyor, `first` önce. */
+  recheckGit: (first?: string) => Promise<void>;
   /**
    * Git YAZMA işlemleri: yolları indekse ekle / indeksten çıkar, commit at,
    * gönder. Hepsi tek bir sırada koşuyor ve bitince depoyu tazeliyor (bkz.
@@ -849,6 +858,13 @@ interface Store {
   openFile: (path: string, at?: { line: number; col: number; len: number }) => void;
   insertCommand: (command: string, execute: boolean) => void;
   /**
+   * Etkin sekmenin kabuk ailesi (posix / powershell / cmd). Kabuğa yazılıp
+   * çalıştırılacak bir değeri (örn. dal adı) göndermeden önce kabuğa özel güvenlik
+   * denetimi için gerekiyor (bkz. `checkoutCommand`: cmd'de `"`/`%` gibi adlar
+   * alıntıyla bile komut çalıştırabilir).
+   */
+  activeShellFamily: () => ShellFamily;
+  /**
    * Panodaki metni yapıştırır: o sekmenin komut kutusu açıksa kutuya, değilse
    * terminaline. Panoyu Rust tarafı okuyor; gerekçesi uygulamada.
    */
@@ -892,11 +908,15 @@ const GROUP_COLORS = [
  * klasöre gidiyordu. Aile profilin türünden, o yoksa çalıştırılan kabuğun
  * adından, o da yoksa platformdan.
  */
-function quoteFor(session: TerminalSession | null): (path: string) => string {
+function familyFor(session: TerminalSession | null): ShellFamily {
   const kind = session
     ? useStore.getState().settings.profiles.find((p) => p.id === session.profileId)?.kind
     : undefined;
-  const family = shellFamily(kind, session?.shell, platform());
+  return shellFamily(kind, session?.shell, platform());
+}
+
+function quoteFor(session: TerminalSession | null): (path: string) => string {
+  const family = familyFor(session);
   return (path) => quoteForShell(path, family);
 }
 
@@ -1190,6 +1210,7 @@ export const useStore = create<Store>((set, get) => ({
     searchOpen: false,
     dirPicker: null,
     branchPicker: null,
+    trustGate: null,
     branchRemotesOpen: false,
     stashDialog: null,
     stashOpen: false,
@@ -2592,6 +2613,13 @@ export const useStore = create<Store>((set, get) => ({
     await get().refreshGit(cwd);
   },
 
+  // `pollGit` bunu göremez, `HEAD` ve `index` aynı. Sırayla: açık sekme kadar `git`
+  // sürecini birden başlatmak makineyi takardı.
+  async recheckGit(first) {
+    const known = Object.entries(get().gitInfo).flatMap(([cwd, info]) => (info ? [cwd] : []));
+    for (const cwd of new Set(first ? [first, ...known] : known)) await get().refreshGit(cwd);
+  },
+
   stageFiles(cwd, files) {
     return gitWrite(cwd, () => api.gitStage(cwd, files));
   },
@@ -2995,6 +3023,10 @@ export const useStore = create<Store>((set, get) => ({
       return;
     }
     get().activeSession()?.insertCommand(command, execute);
+  },
+
+  activeShellFamily() {
+    return familyFor(get().activeSession());
   },
 
   /*

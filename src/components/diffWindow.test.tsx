@@ -274,6 +274,14 @@ describe("açılış", () => {
     expect(container.querySelector(".dw-files")?.textContent).toBe("1/2 dosya");
   });
 
+  it("depoda git duraklatılmışsa sebebi yazıyor, dosya istenmiyor", async () => {
+    vi.spyOn(api, "gitInfo").mockResolvedValue({ ...info([]), untrusted: true });
+    const { container } = render(<DiffWindow target={{ root: ROOT, path: "a.ts" }} />);
+    await settle();
+    expect(container.querySelector(".dw-message")?.textContent).toContain("Git duraklatıldı");
+    expect(api.gitDiffSides).not.toHaveBeenCalled();
+  });
+
   it("ilk farka gidiyor", async () => {
     const { container } = render(<DiffWindow target={{ root: ROOT, path: "a.ts" }} />);
     await settle();

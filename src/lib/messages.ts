@@ -237,6 +237,43 @@ export const MESSAGES = {
   ],
   "git.clean": ["Değişiklik yok", "No changes"],
   "git.noRepo": ["Bu klasör bir git deposu değil", "This folder is not a git repository"],
+  // Güven kapısı: yerel git ayarı program çalıştırabilecek bir tanım taşıyan
+  // depoda rozet yerine bu gösterge çıkıyor (bkz. `git_trust`, `TrustGate`).
+  "git.paused": ["Git duraklatıldı", "Git paused"],
+  "git.pausedTitle": [
+    "Bu depoda git özellikleri, siz depoya güvenene kadar duraklatıldı. İncelemek için tıklayın.",
+    "Git features are paused for this repository until you trust it. Click to review.",
+  ],
+  "git.review": ["İncele", "Review"],
+  "trust.title": ["Bu depoya güveniyor musunuz?", "Do you trust this repository?"],
+  "trust.lead": [
+    "Bir deponun kendi git ayarları, durumu okunurken bu bilgisayarda program çalıştırabilir. Siz güvenene kadar dal, değişiklikler ve farklar kapalı.",
+    "A repository's own git settings can run programs on this computer while its status is being read. Branch, changes and diffs stay off until you trust it.",
+  ],
+  "trust.found": ["Neden soruyoruz:", "Why we're asking:"],
+  "trust.downloaded": [
+    "Depo git ile klonlanmamış, internetten indirilmiş",
+    "The repository was downloaded from the internet, not cloned with git",
+  ],
+  "trust.unreadable": ["Git ayar dosyası okunamadı", "The git config file could not be read"],
+  "trust.note": [
+    "Terminal her zamanki gibi çalışır. Güvenirseniz bu depo bir daha sorulmaz; Ayarlar › Güvenlik'ten geri alabilirsiniz.",
+    "The terminal works as usual. If you trust it, you won't be asked again for this repository; you can undo this in Settings › Security.",
+  ],
+  "trust.deny": ["Güvenme", "Don't trust"],
+  "trust.allow": ["Güven ve aç", "Trust and enable"],
+  "trust.manageTitle": ["Güvenilen depolar", "Trusted repositories"],
+  "trust.empty": ["Henüz güvenilen depo yok.", "No trusted repositories yet."],
+  "trust.forget": ["Çıkar", "Remove"],
+  "trust.forgetTitle": [
+    "Git bu depoda yeniden duraklatılır ve size sorulur",
+    "Git is paused in this repository again and you are asked",
+  ],
+  "trust.forgotten": ["Depo güvenilenlerden çıkarıldı", "Repository removed from trusted list"],
+  "git.unsafeBranch": [
+    "Bu dal adı kabuğa güvenle yazılamıyor, dal değiştirilmedi",
+    "This branch name cannot be passed to the shell safely, branch not switched",
+  ],
   "git.noDiff": ["Gösterilecek fark yok", "No diff to show"],
   "git.modified": ["Değişti", "Modified"],
   "git.added": ["Eklendi", "Added"],
@@ -2062,6 +2099,7 @@ export const MESSAGES = {
     "Also off while notifications are off with the bell in the bottom bar or in the project's group.",
   ],
   "settings.backup": ["Yedekleme", "Backup"],
+  "settings.security": ["Güvenlik", "Security"],
   "settings.about": ["Hakkında", "About"],
   "settings.preview": ["Önizleme", "Preview"],
   // Önizlemedeki örnek çıktı: yalnızca klasör ve dosya adları çevriliyor.
@@ -2155,6 +2193,10 @@ export const MESSAGES = {
   "settings.descBackup": [
     "Ayarları, grupları ve geçmişi bir dosyaya yedekleyin ya da bir yedekten geri yükleyin.",
     "Back up settings, groups and history to a file, or restore from a backup.",
+  ],
+  "settings.descSecurity": [
+    "Git'in çalışmasına izin verdiğiniz depolar.",
+    "Repositories where you allowed git to run.",
   ],
   "settings.descAbout": [
     "Sürüm, güncellemeler, dosya konumları ve sağlık durumu.",
@@ -2669,6 +2711,10 @@ export const MESSAGES = {
   "transfer.exScrollback": [
     "Sekmelerin ekran çıktısı (dosyayı belirgin şekilde büyütür)",
     "Tab screen output (grows the file noticeably)",
+  ],
+  "transfer.envWarning": [
+    "Ortam değişkenlerinizin değerleri dosyaya düz metin yazılır. Anahtar ya da parola varsa dosyayı paylaşmayın.",
+    "The values of your environment variables are written to the file in plain text. If they include keys or passwords, do not share the file.",
   ],
   "transfer.portability": ["Taşınabilirlik", "Portability"],
   "transfer.portablePaths": [

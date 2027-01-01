@@ -11,7 +11,7 @@ import type { Design } from "../lib/design";
 import { SettingsDialog } from "./SettingsDialog";
 
 /**
- * Sıkı tasarımda Ayarlar: pencere değil tam sayfa, on iki yerine on bölüm,
+ * Sıkı tasarımda Ayarlar: pencere değil tam sayfa, on üç yerine on bir bölüm,
  * arama sonuçları sayfanın içinde. Öteki tasarımların penceresi
  * `SettingsDialog.test.tsx`te; buradaki son grup onun değişmediğini bağlıyor.
  *
@@ -102,7 +102,7 @@ describe("Ayarlar sayfası", () => {
     expect(ui().settingsOpen).toBe(false);
   });
 
-  it("on bölüm; Oturum ve Geçmiş'in ayarları Genel'in içinde", async () => {
+  it("on bir bölüm; Oturum ve Geçmiş'in ayarları Genel'in içinde", async () => {
     const c = await open();
     expect(sections(c)).toEqual([
       "Genel",
@@ -114,6 +114,7 @@ describe("Ayarlar sayfası", () => {
       "İşler",
       "MCP",
       "Yedekleme",
+      "Güvenlik",
       "Hakkında",
     ]);
     expect(current(c)).toBe("Genel");
@@ -142,7 +143,7 @@ describe("Ayarlar sayfası", () => {
   it("sonuçlar sayfanın içinde, bölümler yerinde; tıklanınca satırına gidiyor", async () => {
     const c = await open();
     await search(c, "imleç");
-    expect(sections(c)).toHaveLength(10);
+    expect(sections(c)).toHaveLength(11);
     const hits = [...c.querySelectorAll<HTMLElement>(".modal-body .settings-result")];
     expect(hits.length).toBeGreaterThan(0);
     // Aranan metin adın içinde işaretli; sonuçların altında bölüm çizilmiyor.
@@ -254,11 +255,11 @@ describe("Ayarlar'ın üstüne açılanlar", () => {
 });
 
 describe("öteki tasarımlarda pencere aynı", () => {
-  it("on iki bölüm, kartlı seçici, kaydırıcı; Sıkı'nın hiçbir öğesi yok", async () => {
+  it("on üç bölüm, kartlı seçici, kaydırıcı; Sıkı'nın hiçbir öğesi yok", async () => {
     for (const design of ["premium", "kokpit", "classic"] as const) {
       setDesign(design);
       const c = await open("Görünüm");
-      expect(sections(c)).toHaveLength(12);
+      expect(sections(c)).toHaveLength(13);
       expect(c.querySelectorAll(".design-card")).toHaveLength(4);
       expect(c.querySelector(".range-stepper input[type=range]")).not.toBe(null);
       expect(c.querySelector(".set-row, .set-ctl, .set-saved, .preview-card, output")).toBe(null);

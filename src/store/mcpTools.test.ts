@@ -208,6 +208,28 @@ describe("klasör ve dosya", () => {
     expect(called("readTextFile")).toEqual([]);
   });
 
+  it("git'i duraklatılmış depoda hiçbir git aracı koşmuyor, sebebi söyleniyor", async () => {
+    h.answers.gitInfo = () => ({ branch: "", root: "C:/work", changes: [], untrusted: true, untrustedKeys: ["diff.external"] });
+    for (const [tool, args] of [
+      ["git_status", {}],
+      ["git_diff", { file: "a.txt" }],
+      ["git_stage", {}],
+      ["git_commit", { message: "x" }],
+      ["git_push", {}],
+      ["git_stash", { action: "push" }],
+      ["git_stash_drop", { id: "s1" }],
+      ["git_revert", { file: "a.txt" }],
+    ] as const) {
+      const { ok, text } = await call(tool, { tab_id: "t1", ...args });
+      expect(ok, tool).toBe(false);
+      expect(text, tool).toContain("Git is paused");
+    }
+    expect(store().ui.confirm).toBeNull();
+    for (const name of ["gitOutgoing", "gitStashes", "gitDiff", "gitStage", "gitCommit", "gitPush", "gitRevert"]) {
+      expect(called(name), name).toEqual([]);
+    }
+  });
+
   it("git aracı değişiklik listesinde olmayan dosyayı açmıyor", async () => {
     h.answers.gitInfo = () => ({ branch: "main", root: "C:/work", changes: [] });
     expect((await call("git_diff", { tab_id: "t1", file: "../../.ssh/id" })).ok).toBe(false);

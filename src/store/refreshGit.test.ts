@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "../lib/ipc";
+import type { GitInfo } from "../types";
 import { useStore } from "./useStore";
 
 /**
@@ -74,5 +75,23 @@ describe("refreshGit", () => {
     const info = vi.spyOn(api, "gitInfo");
     await useStore.getState().refreshGit(null);
     expect(info).not.toHaveBeenCalled();
+  });
+});
+
+describe("recheckGit", () => {
+  it("depo olan klasörler tek tek, istenen önce; depo olmayana bakılmıyor", async () => {
+    const depo = {} as GitInfo;
+    useStore.setState({ gitInfo: { "/a": depo, "/depo-degil": null, "/b": depo } });
+    const olaylar: string[] = [];
+    vi.spyOn(api, "gitInfo").mockImplementation(async (cwd) => {
+      olaylar.push(`${cwd} başladı`);
+      await Promise.resolve();
+      olaylar.push(`${cwd} bitti`);
+      return null;
+    });
+    vi.spyOn(api, "gitFingerprint").mockResolvedValue("abc");
+
+    await useStore.getState().recheckGit("/b");
+    expect(olaylar).toEqual(["/b başladı", "/b bitti", "/a başladı", "/a bitti"]);
   });
 });

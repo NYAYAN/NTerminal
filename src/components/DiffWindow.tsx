@@ -417,6 +417,7 @@ export function DiffWindow({ target }: { target: DiffTarget }) {
       const mine = ++seq.current;
       try {
         const info = await api.gitInfo(root).catch(() => null);
+        if (info?.untrusted) throw t("git.paused");
         const list = info?.changes ?? [];
         const change = list.find((c) => c.path === p);
         const untracked = change?.status.trim() === "??";

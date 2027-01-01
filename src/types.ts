@@ -624,6 +624,21 @@ export interface GitInfo {
    * yol üretiyordu.
    */
   root: string;
+  /**
+   * Depo "duraklatıldı": yerel git ayarı program çalıştırabilecek bir tanım
+   * taşıyor ve kullanıcı henüz güvenmedi. Bu durumda `branch`/`changes` boş;
+   * arayüz git paneli yerine "Git duraklatıldı · İncele" gösterir (bkz.
+   * `git_trust` arka uçta). Eski bir Rust derlemesinde yok (o zaman `undefined`).
+   */
+  untrusted?: boolean;
+  /** Duraklatma gerekçesi: güvenli listede olmayan anahtarlar (güven diyaloğunda gösterilir). */
+  untrustedKeys?: string[];
+}
+
+/** Güvenilen depo (Ayarlar › Güvenlik). `id` kayıttaki anahtar, `path` gösterilen yol. */
+export interface TrustedRepo {
+  id: string;
+  path: string;
 }
 
 /** Stash listesindeki tek satır. */

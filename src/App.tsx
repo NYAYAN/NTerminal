@@ -8,6 +8,7 @@ import { CompactSidebar } from "./components/CompactSidebar";
 import { CompactStatus } from "./components/CompactStatus";
 import { TitleCrumb, TitleTools } from "./components/CompactTitle";
 import { ConfirmDialog } from "./components/ConfirmDialog";
+import { TrustGate } from "./components/TrustGate";
 import { FilePanel } from "./components/FilePanel";
 import { GroupRail } from "./components/GroupRail";
 import { GroupSidebar } from "./components/GroupSidebar";
@@ -938,6 +939,7 @@ export function App() {
       {stashDialog && <StashDialog cwd={stashDialog.cwd} />}
 
       <ConfirmDialog />
+      <TrustGate />
 
       <Toast />
 

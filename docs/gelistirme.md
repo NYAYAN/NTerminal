@@ -264,6 +264,8 @@ src-tauri/
   src/transfer.rs               içe/dışa aktarım, yol taşınabilirliği
   src/store.rs                  settings/workspace kalıcılığı (atomik yazma)
   src/shells.rs                 kurulu kabukların tespiti
+  src/git.rs                    dal, değişiklikler, fark, commit, stash; bütün `git` çağrıları
+  src/git_trust.rs              depo güven kapısı: bu klasörde git başlatılabilir mi
   src/agents.rs                 Claude, Codex, Gemini, Grok, Qwen kayıtlarının okuyucuları
   src/notify.rs                 işletim sistemi bildirimi ve ona tıklama (Windows, macOS)
   src/mcp.rs                    MCP sunucusu: HTTP, token, izinler, dosya sınırı
@@ -296,6 +298,15 @@ istemci tarafında düşüyor; onay ve bekleme birlikte 50 saniyeyi geçmemeli.
 
 Elle denemek için geliştirme örneğini ayrı bir `NTERMINAL_DATA_DIR` ile açın ve
 kurulu uygulamanınkinden farklı bir port seçin.
+
+### Git çağırmak
+
+Git'i başlatan her işlev önce güven kapısından geçiyor: `git_trust::allowed` ya da onu
+çağıran `work_dir`. Göstermek için koşan git (rozet, fark, liste, arama) `git_guarded`
+ile başlıyor: deponun kancası ve programı koşmuyor, ağa çıkmıyor. Kullanıcının bastığı
+işlem (commit, gönder, stash) `git_at` ile, terminaldeki gibi. Yeni bir çağrıda
+`quiet_command("git")` yazmayın. Deponun yerini `git::locate`ten alın: kapı ile git
+ayrı depolara bakarsa kapının anlamı kalmıyor.
 
 ### Neden bazı kararlar böyle
 

@@ -497,7 +497,12 @@ async function projects(): Promise<ProjectRow[]> {
 
 async function gitOf(tabId: string): Promise<{ cwd: string; git: GitInfo }> {
   const cwd = cwdOf(tabId);
-  return { cwd, git: (await api.gitInfo(cwd)) ?? fail("The tab's folder is not in a git repository.") };
+  const git = (await api.gitInfo(cwd)) ?? fail("The tab's folder is not in a git repository.");
+  // Duraklatılmış deponun listesi boş: aracı "değişiklik yok" sanmasın.
+  if (git.untrusted) {
+    fail("Git is paused for this repository. The user has to review it in the app first: the \"Git paused\" badge.");
+  }
+  return { cwd, git };
 }
 
 function changeOf(git: GitInfo, file: string) {

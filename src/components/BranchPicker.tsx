@@ -171,7 +171,13 @@ export function BranchPicker({
     // Zaten o daldaysak komut göndermenin anlamı yok; kabuk "already on"
     // yazıp geçiyor ve geçmişe boş bir kayıt giriyor.
     if (branch.remote || branch.name !== current) {
-      useStore.getState().insertCommand(checkoutCommand(branch), true);
+      // Dal adı kabuğa göre alıntılanıyor: kötü adlı bir dal (packed-refs ile
+      // klona gelebiliyor) seçmek komut enjeksiyonuna yol açmasın. Alıntıyla bile
+      // güvenli olmayan ad (cmd'de `"`/`%`, lider `-`) için komut GÖNDERİLMİYOR.
+      const store = useStore.getState();
+      const command = checkoutCommand(branch, store.activeShellFamily());
+      if (command) store.insertCommand(command, true);
+      else store.toast(t("git.unsafeBranch"), "err");
     }
     onClose();
   };

@@ -104,6 +104,15 @@ export function BackupPanel() {
     portablePaths: true,
   });
   const [exportResult, setExportResult] = useState<ExportSummary | null>(null);
+  // Uyarı yalnızca dosyaya gerçekten ortam değişkeni yazılacaksa çıkıyor; hiç
+  // tanımlamamış birine her açılışta aynı satırı okutmanın anlamı yok.
+  const exportsEnv = useStore((s) => {
+    const filled = (item: { env?: Record<string, string> }) => Object.keys(item.env ?? {}).length > 0;
+    return (
+      (exportOptions.includeSettings && s.settings.profiles.some(filled)) ||
+      (exportOptions.includeWorkspace && s.groups.some(filled))
+    );
+  });
 
   const [preview, setPreview] = useState<BundleInfo | null>(null);
   const [importOptions, setImportOptions] = useState<ImportOptions>({
@@ -299,6 +308,7 @@ export function BackupPanel() {
                 <RowLabel htmlFor="exScrollback" text={t("transfer.exScrollback")} />
               </div>
             </SettingRow>
+            {exportsEnv && <div className="hintline warn">{t("transfer.envWarning")}</div>}
           </div>
 
           <div className="section">
