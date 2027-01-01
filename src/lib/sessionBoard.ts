@@ -135,17 +135,23 @@ export interface Board {
   order: string[];
   /** Görünen klasörlerin bütün oturumları, en son çalıştırılan üstte. */
   recent: AgentSession[];
+  /** Durum süzgecinden ÖNCE eşleşenler: süzgecin düğmelerindeki sayılar buradan. */
+  matched: AgentSession[];
   /** Kullanıcının gizlediği ve şu an çizilmeyen klasör sayısı. */
   hidden: number;
 }
 
+/** `activity`: yalnızca o durumdakiler; arama gibi boş kalan yerleri de atıyor. */
 export function buildBoard(
   sessions: readonly AgentSession[],
   meta: AgentMeta,
   query: string,
+  activity: AgentSession["activity"] = null,
 ): Board {
   const { board } = meta;
   const needle = fold(query.trim());
+  const narrowed = !!needle || !!activity;
+  const matched: AgentSession[] = [];
   const byFolder = new Map<string, AgentSession[]>();
   for (const session of sessions) {
     const key = boardKey(session);
@@ -176,8 +182,12 @@ export function buildBoard(
       hidden += 1;
       continue;
     }
-    const mine = known
-      .filter((session) => !needle || matches(session, [label, main?.name], meta, needle))
+    const found = known.filter(
+      (session) => !needle || matches(session, [label, main?.name], meta, needle),
+    );
+    matched.push(...found);
+    const mine = found
+      .filter((session) => !activity || session.activity === activity)
       .sort((a, b) => byLastRun(a, b, meta));
     if (mine.length === 0) continue;
     const split = splitByGroup(mine, every, meta.members);
@@ -191,9 +201,9 @@ export function buildBoard(
       sessions: mine,
       groups: keepGroups(
         split.groups,
-        ({ group, sessions }) => sessions.length > 0 || (!needle && group.folder === key),
+        ({ group, sessions }) => sessions.length > 0 || (!narrowed && group.folder === key),
         // Sekmelerin altında açılan boş alt grubun klasörü yok: üstünün yanında.
-        ({ group }) => !needle && !group.folder && !used.has(group.id),
+        ({ group }) => !narrowed && !group.folder && !used.has(group.id),
       ),
       ungrouped: split.ungrouped,
     });
@@ -219,7 +229,7 @@ export function buildBoard(
     const all = inside(id);
     const folders = shown(all);
     // Boş ana grup duruyor; süzgecin boşalttığı çizilmiyor.
-    const keep = !needle && (all.length === 0 || !board.onlyFavorites);
+    const keep = !narrowed && (all.length === 0 || !board.onlyFavorites);
     return folders.length > 0 || keep ? [{ id, main, folders }] : [];
   });
   const order = inside().flatMap((id) => [id, ...inside(id)]);
@@ -230,7 +240,7 @@ export function buildBoard(
     if (seen.get(folder.label)! > 1) folder.parent = folder.path.replace(/[\\/][^\\/]*$/, "");
   }
   const recent = folders.flatMap((f) => f.sessions).sort((a, b) => byLastRun(a, b, meta));
-  return { nodes, folders, order, recent, hidden };
+  return { nodes, folders, order, recent, matched, hidden };
 }
 
 function matches(

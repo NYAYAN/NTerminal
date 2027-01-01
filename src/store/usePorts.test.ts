@@ -55,7 +55,7 @@ vi.mock("../lib/ipc", () => ({
   },
 }));
 
-const { sessions: terminals, useStore } = await import("./useStore");
+const { markFinished, sessions: terminals, useStore } = await import("./useStore");
 const { startAgents } = await import("./useAgents");
 const { startLan, usePorts } = await import("./usePorts");
 
@@ -309,6 +309,16 @@ describe("durdurmak", () => {
     expect(await done).toBe(true);
     expect(web.sendKeys).toHaveBeenCalledExactlyOnceWith(SIGINT);
     expect(waiting()).toEqual({});
+  });
+
+  it("durdurulan komut sekmesinde 'hatayla bitti' diye kalmıyor", async () => {
+    terminal("web").onInterrupt = () => {
+      end("web");
+      markFinished("web", "fail");
+    };
+    begin("web", "npm start");
+    expect(await stop("web")).toBe(true);
+    expect(useStore.getState().finished).toEqual({});
   });
 
   it("toplu iş dosyasının sorusuna ikinci Ctrl+C", async () => {

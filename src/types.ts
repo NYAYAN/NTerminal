@@ -85,9 +85,9 @@ export interface Appearance {
   theme: string;
   /**
    * Arayüz tasarımı: `classic` (düz, yoğun), `premium` (katmanlı, yumuşak
-   * gölgeli, cam etkili) ya da `kokpit` (premium görünüşü, grup rayı ve sabit
-   * panelli yerleşim). Renk temasından BAĞIMSIZ — gerekçe `lib/design.ts`
-   * içinde.
+   * gölgeli, cam etkili), `kokpit` (premium görünüşü, grup rayı ve sabit
+   * panelli yerleşim) ya da `compact` (Sıkı: tek ağaç, tek durum satırı). Renk
+   * temasından BAĞIMSIZ — gerekçe `lib/design.ts` içinde.
    */
   design: Design;
   cursorStyle: "block" | "bar" | "underline";

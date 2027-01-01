@@ -36,6 +36,7 @@ import {
   CheckIcon,
   ChevronIcon,
   ClockIcon,
+  CloseIcon,
   HandIcon,
   InfoIcon,
   PauseIcon,
@@ -47,9 +48,12 @@ import { JobDetail, JobTime, ProjectResults } from "./JobDetail";
 import { JobForm } from "./JobForm";
 import { JobSetup } from "./JobSetup";
 import { Button, Tool } from "./PortParts";
+import { useCompact } from "./useCompact";
 
 /** Genişlik eşikleri (rem), Portlar sayfasındaki gibi. */
 const BESIDE = 60;
+/** Sıkı'da sayfa kenar çubuğunu da örtüyor: aynı pencerede daha geniş. */
+const COMPACT_BESIDE = 72;
 const FILTER = 42;
 /** Yalnızca gösterirken arka uçtan olay gelmiyor. */
 const READ_ONLY_MS = 5000;
@@ -70,7 +74,8 @@ export function JobsPage() {
   const readOnly = view?.readOnly ?? true;
   useRefresh(view?.readOnly ?? false);
 
-  const beside = width >= BESIDE;
+  const compact = useCompact();
+  const beside = width >= (compact ? COMPACT_BESIDE : BESIDE);
   const filtered = width >= FILTER;
   const rule = filter && filtered ? JOB_FILTERS[filter] : null;
   const projects = useMemo(() => jobProjects(view?.jobs ?? [], groups), [view, groups]);
@@ -303,6 +308,7 @@ function ProjectJobs({
   chosen: JobChoice | null;
 }) {
   const t = useT();
+  const compact = useCompact();
   const { key, name, path, group, done } = project;
   const unfolded = useJobs((s) => s.unfolded.includes(key));
   const [drag, setDrag] = useState<string | null>(null);
@@ -349,6 +355,16 @@ function ProjectJobs({
         <strong>{name}</strong>
         <span className="ports-dim">{shortenPath(path, 2)}</span>
         <span className="ports-count">{t("jobs.doneCount", { done, n: project.rows.length })}</span>
+        {compact && (
+          <>
+            <span className="jobs-col" aria-hidden="true">
+              {t("board.colState")}
+            </span>
+            <span className="jobs-col" aria-hidden="true">
+              {t("jobs.duration")}
+            </span>
+          </>
+        )}
       </button>
       {folded > 0 && (
         <button
@@ -370,6 +386,7 @@ function ProjectJobs({
         const { label, tone, mark } = jobLook(job, view?.paused ?? false);
         const before = after ? project.rows[after - 1]?.job.title : undefined;
         const why = waitReason(job, view?.paused ?? false, before);
+        const failed = compact && job.state === "failed";
         return (
           <button
             key={job.id}
@@ -396,8 +413,8 @@ function ProjectJobs({
           >
             <span className="jobs-n">{n}</span>
             <span className="jobs-name">{job.title}</span>
-            <span className={`jobs-state ${tone}`}>
-              {MARKS[mark]}
+            <span className={`jobs-state ${failed ? "err" : tone}`}>
+              {failed ? <CloseIcon size={12} /> : MARKS[mark]}
               {t(label, { n: after ?? 0 })}
             </span>
             <span className="jobs-time">

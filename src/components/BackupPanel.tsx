@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
 import { formatBytes, formatFullDate } from "../lib/format";
@@ -14,6 +14,7 @@ import type {
   ImportOptions,
   ImportResult,
 } from "../types";
+import { RowLabel, SettingRow } from "./SettingRow";
 
 const MODE_KEYS: Record<ImportMode, MsgKey> = {
   replace: "transfer.modeReplace",
@@ -86,7 +87,12 @@ export function BackupPanel() {
   const t = useT();
   const store = useStore.getState;
 
-  const [tab, setTab] = useState<"export" | "import">("export");
+  const [tab, setTab] = useState<"export" | "import">(() =>
+    store().ui.backupImport ? "import" : "export",
+  );
+  useEffect(() => {
+    if (store().ui.backupImport) store().setUi({ backupImport: false });
+  }, [store]);
   const [busy, setBusy] = useState(false);
 
   const [exportOptions, setExportOptions] = useState<ExportOptions>({
@@ -237,65 +243,77 @@ export function BackupPanel() {
         <>
           <div className="section">
             <h3>{t("transfer.whatToExport")}</h3>
-            <div className="check-row">
-              <input
-                id="exSettings"
-                type="checkbox"
-                checked={exportOptions.includeSettings}
-                onChange={(e) => patchExport({ includeSettings: e.target.checked })}
-              />
-              <label htmlFor="exSettings">{t("transfer.exSettings")}</label>
-            </div>
-            <div className="check-row">
-              <input
-                id="exWorkspace"
-                type="checkbox"
-                checked={exportOptions.includeWorkspace}
-                onChange={(e) => patchExport({ includeWorkspace: e.target.checked })}
-              />
-              <label htmlFor="exWorkspace">{t("transfer.exWorkspace")}</label>
-            </div>
-            <div className="check-row">
-              <input
-                id="exHistory"
-                type="checkbox"
-                checked={exportOptions.includeHistory}
-                onChange={(e) => patchExport({ includeHistory: e.target.checked })}
-              />
-              <label htmlFor="exHistory">{t("transfer.exHistory")}</label>
-            </div>
-            <div className="check-row">
-              <input
-                id="exFavorites"
-                type="checkbox"
-                checked={exportOptions.includeFavorites}
-                onChange={(e) => patchExport({ includeFavorites: e.target.checked })}
-              />
-              <label htmlFor="exFavorites">{t("transfer.exFavorites")}</label>
-            </div>
-            <div className="check-row">
-              <input
-                id="exScrollback"
-                type="checkbox"
-                disabled={!exportOptions.includeWorkspace}
-                checked={exportOptions.includeScrollback}
-                onChange={(e) => patchExport({ includeScrollback: e.target.checked })}
-              />
-              <label htmlFor="exScrollback">{t("transfer.exScrollback")}</label>
-            </div>
+            <SettingRow>
+              <div className="check-row">
+                <input
+                  id="exSettings"
+                  type="checkbox"
+                  checked={exportOptions.includeSettings}
+                  onChange={(e) => patchExport({ includeSettings: e.target.checked })}
+                />
+                <RowLabel htmlFor="exSettings" text={t("transfer.exSettings")} />
+              </div>
+            </SettingRow>
+            <SettingRow>
+              <div className="check-row">
+                <input
+                  id="exWorkspace"
+                  type="checkbox"
+                  checked={exportOptions.includeWorkspace}
+                  onChange={(e) => patchExport({ includeWorkspace: e.target.checked })}
+                />
+                <RowLabel htmlFor="exWorkspace" text={t("transfer.exWorkspace")} />
+              </div>
+            </SettingRow>
+            <SettingRow>
+              <div className="check-row">
+                <input
+                  id="exHistory"
+                  type="checkbox"
+                  checked={exportOptions.includeHistory}
+                  onChange={(e) => patchExport({ includeHistory: e.target.checked })}
+                />
+                <RowLabel htmlFor="exHistory" text={t("transfer.exHistory")} />
+              </div>
+            </SettingRow>
+            <SettingRow>
+              <div className="check-row">
+                <input
+                  id="exFavorites"
+                  type="checkbox"
+                  checked={exportOptions.includeFavorites}
+                  onChange={(e) => patchExport({ includeFavorites: e.target.checked })}
+                />
+                <RowLabel htmlFor="exFavorites" text={t("transfer.exFavorites")} />
+              </div>
+            </SettingRow>
+            <SettingRow>
+              <div className="check-row">
+                <input
+                  id="exScrollback"
+                  type="checkbox"
+                  disabled={!exportOptions.includeWorkspace}
+                  checked={exportOptions.includeScrollback}
+                  onChange={(e) => patchExport({ includeScrollback: e.target.checked })}
+                />
+                <RowLabel htmlFor="exScrollback" text={t("transfer.exScrollback")} />
+              </div>
+            </SettingRow>
           </div>
 
           <div className="section">
             <h3>{t("transfer.portability")}</h3>
-            <div className="check-row">
-              <input
-                id="exPortable"
-                type="checkbox"
-                checked={exportOptions.portablePaths}
-                onChange={(e) => patchExport({ portablePaths: e.target.checked })}
-              />
-              <label htmlFor="exPortable">{t("transfer.portablePaths")}</label>
-            </div>
+            <SettingRow>
+              <div className="check-row">
+                <input
+                  id="exPortable"
+                  type="checkbox"
+                  checked={exportOptions.portablePaths}
+                  onChange={(e) => patchExport({ portablePaths: e.target.checked })}
+                />
+                <RowLabel htmlFor="exPortable" text={t("transfer.portablePaths")} />
+              </div>
+            </SettingRow>
             <p className="dim" style={{ fontSize: 11 }}>
               {t("transfer.portableExplain", {
                 home: t("transfer.portableHomeExample"),
@@ -551,18 +569,20 @@ export function BackupPanel() {
                   />
                 </div>
                 {preview.scrollback > 0 && (
-                  <div className="check-row">
-                    <input
-                      id="imScrollback"
-                      type="checkbox"
-                      checked={importOptions.scrollback}
-                      onChange={(e) => {
-                        const scrollback = e.target.checked;
-                        setImportOptions((p) => ({ ...p, scrollback }));
-                      }}
-                    />
-                    <label htmlFor="imScrollback">{t("transfer.restoreScrollback")}</label>
-                  </div>
+                  <SettingRow>
+                    <div className="check-row">
+                      <input
+                        id="imScrollback"
+                        type="checkbox"
+                        checked={importOptions.scrollback}
+                        onChange={(e) => {
+                          const scrollback = e.target.checked;
+                          setImportOptions((p) => ({ ...p, scrollback }));
+                        }}
+                      />
+                      <RowLabel htmlFor="imScrollback" text={t("transfer.restoreScrollback")} />
+                    </div>
+                  </SettingRow>
                 )}
               </div>
             </>

@@ -39,6 +39,27 @@ export const SECTIONS: { id: Section; key: MsgKey }[] = [
   { id: "about", key: "settings.about" },
 ];
 
+/**
+ * Sıkı tasarımın bölümleri: Oturum ve Geçmiş kısa oldukları için Genel'in
+ * altında. Sıra öbekli, `gap` yeni öbeği başlatıyor.
+ */
+export const COMPACT_SECTIONS: { id: Section; key: MsgKey; gap?: boolean }[] = [
+  { id: "general", key: "settings.general" },
+  { id: "appearance", key: "settings.appearance" },
+  { id: "terminal", key: "settings.navTerminal" },
+  { id: "profiles", key: "settings.profiles", gap: true },
+  { id: "groups", key: "settings.groups" },
+  { id: "keys", key: "settings.keys" },
+  { id: "jobs", key: "settings.jobs", gap: true },
+  { id: "mcp", key: "settings.mcp" },
+  { id: "backup", key: "settings.backup" },
+  { id: "about", key: "settings.about", gap: true },
+];
+
+/** Bir bölümün Sıkı'da açıldığı sayfa. */
+export const compactSection = (id: Section): Section =>
+  id === "session" || id === "history" ? "general" : id;
+
 export interface SettingEntry {
   section: Section;
   /**
@@ -445,7 +466,7 @@ export function softened(needle: string): string | null {
  * ayarlar altta. Başlık da etiket gibi sayılıyor: "arayüz" yazan, "Arayüz
  * yazı tipi" başlığının altındaki iki ayarı bulmalı.
  */
-export function searchSettings(query: string, t: Translate): SettingHit[] {
+export function searchSettings(query: string, t: Translate, compact = false): SettingHit[] {
   const needle = fold(query.trim());
   if (!needle) return [];
   const short = softened(needle);
@@ -470,10 +491,12 @@ export function searchSettings(query: string, t: Translate): SettingHit[] {
 
     const label = settingLabel(t(entry.key));
     const groupLabel = entry.group ? t(entry.group) : undefined;
+    const section = compact ? compactSection(entry.section) : entry.section;
     const hit: SettingHit = {
       ...entry,
+      section,
       label,
-      sectionLabel: sectionLabel.get(entry.section) ?? entry.section,
+      sectionLabel: sectionLabel.get(section) ?? section,
       groupLabel,
     };
 
@@ -487,4 +510,23 @@ export function searchSettings(query: string, t: Translate): SettingHit[] {
   }
 
   return [...byLabel, ...byHint];
+}
+
+/**
+ * Aranan metnin adda geçtiği yer; yalnızca açıklamadan bulunduysa `null`.
+ * `fold` harfleri bire bir çeviriyor, konum asıl metinde de aynı.
+ */
+export function matchAt(text: string, query: string): [from: number, to: number] | null {
+  const needle = fold(query.trim());
+  for (const part of [needle, softened(needle)]) {
+    const at = part ? fold(text).indexOf(part) : -1;
+    if (part && at >= 0) return [at, at + part.length];
+  }
+  return null;
+}
+
+/** "Ad — açıklama" ya da "Ad (açıklama)" biçimindeki bir ayar adını ikiye ayırır. */
+export function nameAndNote(text: string): [name: string, note: string | null] {
+  const parts = /^(.+?)(?: — (.+)| \((.+)\))$/.exec(text);
+  return parts ? [parts[1], parts[2] ?? parts[3]] : [text, null];
 }

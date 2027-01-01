@@ -25,7 +25,15 @@ import type { MsgKey } from "../lib/messages";
 import { pickFolder } from "../lib/pickFolder";
 import { defaultFontStack, isMac } from "../lib/platform";
 import { defaultPromptColors } from "../lib/promptColors";
-import { SECTIONS, searchSettings, type Section } from "../lib/settingsIndex";
+import {
+  COMPACT_SECTIONS,
+  SECTIONS,
+  compactSection,
+  matchAt,
+  searchSettings,
+  settingLabel,
+  type Section,
+} from "../lib/settingsIndex";
 import { LIMITS, terminalFontSize } from "../lib/settingsLimits";
 import { sessions, useStore, type UpdateInstall } from "../store/useStore";
 import { useMcp } from "../store/useMcp";
@@ -41,11 +49,15 @@ import type {
   ShellPrediction,
   ViewMode,
 } from "../types";
+import { AppearancePreview } from "./AppearancePreview";
 import { ArgsInput } from "./ArgsInput";
 import { BackupPanel } from "./BackupPanel";
+import { CloseMark } from "./CloseMark";
 import { ColorButton } from "./ColorPanel";
 import { DesignPicker } from "./DesignPicker";
 import { EnvEditor } from "./EnvEditor";
+import { PageBar } from "./FullPage";
+import { focusWorkArea } from "./focusWorkArea";
 import {
   AppIcon,
   AppearanceIcon,
@@ -68,13 +80,21 @@ import { McpPanel } from "./McpPanel";
 import { NumberField } from "./NumberField";
 import { RangeStepper } from "./RangeStepper";
 import { SettingHint, SettingHints } from "./SettingHint";
+import { CompactBox, RowLabel, SettingRow } from "./SettingRow";
 import { SettingUndo } from "./SettingUndo";
 import { ThemePicker } from "./ThemePicker";
+import { useCompact } from "./useCompact";
 
 
 const VIEW_MODES: { value: ViewMode; key: MsgKey }[] = [
   { value: "tabs", key: "view.tabs" },
   { value: "panes", key: "view.panes" },
+];
+
+const CURSOR_STYLES: { value: Appearance["cursorStyle"]; key: MsgKey }[] = [
+  { value: "bar", key: "settings.cursorBar" },
+  { value: "block", key: "settings.cursorBlock" },
+  { value: "underline", key: "settings.cursorUnderline" },
 ];
 
 /**
@@ -239,8 +259,23 @@ function underRoot(root: string, path: string): string {
   return path;
 }
 
+/** Adın aranan yeri `<mark>` içinde. */
+function marked(label: string, query: string): React.ReactNode {
+  const at = matchAt(label, query);
+  if (!at) return label;
+  return (
+    <>
+      {label.slice(0, at[0])}
+      <mark>{label.slice(...at)}</mark>
+      {label.slice(at[1])}
+    </>
+  );
+}
+
 export function SettingsDialog() {
   const t = useT();
+  // Sıkı tasarımda pencere değil tam sayfa; bölümlerin içi aynı.
+  const compact = useCompact();
   const settings = useStore((s) => s.settings);
   // Renk seçilmemişken istemin gerçekte göründüğü renkler (bkz. `promptColors.ts`).
   const promptDefaults = defaultPromptColors(settings.appearance.theme);
@@ -269,7 +304,7 @@ export function SettingsDialog() {
   const [checking, setChecking] = useState(false);
   const [result, setResult] = useState<"ok" | "failed" | null>(null);
 
-  const [section, setSection] = useState<Section>(
+  const [picked, setSection] = useState<Section>(
     editingGroupId ? "groups" : (useStore.getState().ui.settingsSection ?? "general"),
   );
 
@@ -355,6 +390,12 @@ export function SettingsDialog() {
       ? settings.appearance.uiFontFamily
       : CUSTOM_FONT;
   const [query, setQuery] = useState("");
+  /** Sıkı'da sonuçlar sayfanın içinde: birine gidilince ayarlar geri geliyor. */
+  const [listing, setListing] = useState(true);
+  const found = query !== "" && (!compact || listing);
+  // Sıkı'da sonuçlar açıkken altında bölüm yok; gezinmedeki seçim `current`.
+  const current = compact ? compactSection(picked) : picked;
+  const section = compact && found ? null : current;
   /** Aramadan gidilen ayar: bulunduğunda kısa bir vurgu alıyor. */
   const [highlight, setHighlight] = useState<string | null>(null);
   const [historySize, setHistorySize] = useState<string>("");
@@ -391,14 +432,29 @@ export function SettingsDialog() {
     searchRef.current?.focus();
     const onFocusIn = (event: FocusEvent) => {
       const modal = modalRef.current;
-      if (modal && focusEscaped(event.target, modal)) searchRef.current?.focus();
+      if (!modal || !focusEscaped(event.target, modal)) return;
+      // Sıkı'da sayfa: başlık çubuğu örtülmüyor, düğmelerine gidilebiliyor.
+      if (modal.matches(".page") && (event.target as Element).closest?.(".titlebar")) return;
+      searchRef.current?.focus();
     };
     document.addEventListener("focusin", onFocusIn);
     return () => {
       document.removeEventListener("focusin", onFocusIn);
       if (back?.isConnected) back.focus();
+      // Sayfa açılırken altındaki `inert` oluyor ve odağı bırakıyor: dönülecek
+      // yer belli değilse yazılan yine çalışılan yere gitsin.
+      if (
+        document.activeElement === document.body &&
+        useStore.getState().settings.appearance.design === "compact"
+      ) {
+        focusWorkArea();
+      }
     };
   }, []);
+  // Tasarım buradan değişince çerçeve yenileniyor; odak gövdede kalmasın.
+  useEffect(() => {
+    if (document.activeElement === document.body) searchRef.current?.focus();
+  }, [compact]);
 
   /**
    * Kaydırma tamponunu kaydeder; küçültmek açık sekmelerden satır SİLİYORSA
@@ -699,8 +755,10 @@ export function SettingsDialog() {
   };
 
   // Geçmiş boyutunu yalnızca ilgili bölüm açıldığında oku.
+  const showsSession = section === "session" || (compact && section === "general");
+  const showsHistory = section === "history" || (compact && section === "general");
   useEffect(() => {
-    if (section !== "history") return;
+    if (!showsHistory) return;
     let alive = true;
     void api
       .historyStats()
@@ -719,7 +777,7 @@ export function SettingsDialog() {
     return () => {
       alive = false;
     };
-  }, [section]);
+  }, [showsHistory]);
 
   /**
    * Aramadan gidilen ayarı görünür alana getirip kısa süre vurgular.
@@ -729,7 +787,9 @@ export function SettingsDialog() {
    */
   useEffect(() => {
     if (!highlight) return;
-    const row = document.querySelector<HTMLElement>(`[data-setting="${highlight}"]`);
+    const setting = document.querySelector<HTMLElement>(`[data-setting="${highlight}"]`);
+    // Sıkı'da satırın kutusu dışarıda (`SettingRow`), işaretlenenin kendisi yok.
+    const row = setting?.closest<HTMLElement>(".set-row") ?? setting;
     if (!row) return;
     row.scrollIntoView({ block: "center" });
     row.classList.add("found");
@@ -743,7 +803,8 @@ export function SettingsDialog() {
     };
   }, [highlight, section]);
 
-  const hits = searchSettings(query, t);
+  const sections = compact ? COMPACT_SECTIONS : SECTIONS;
+  const hits = searchSettings(query, t, compact);
   const active = Math.min(activeHit, hits.length - 1);
 
   /*
@@ -765,9 +826,9 @@ export function SettingsDialog() {
    * Tab'lamak gerekmiyor.
    */
   const moveSection = (from: Section, step: ListStep, focus: boolean) => {
-    const index = SECTIONS.findIndex((s) => s.id === from);
-    const next = SECTIONS[stepIndex(index, step, SECTIONS.length)].id;
-    if (next !== section) setSection(next);
+    const index = sections.findIndex((s) => s.id === from);
+    const next = sections[stepIndex(index, step, sections.length)].id;
+    if (next !== current) setSection(next);
     const button = navRef.current?.querySelector<HTMLElement>(`[data-section="${next}"]`);
     if (focus) button?.focus();
     else button?.scrollIntoView?.({ block: "nearest" });
@@ -777,7 +838,7 @@ export function SettingsDialog() {
     if (hits.length === 0) return;
     const next = stepIndex(from, step, hits.length);
     setActiveHit(next);
-    const row = navRef.current?.querySelectorAll<HTMLElement>(".settings-result")[next];
+    const row = modalRef.current?.querySelectorAll<HTMLElement>(".settings-result")[next];
     if (focus) row?.focus();
     else row?.scrollIntoView?.({ block: "nearest" });
   };
@@ -785,167 +846,153 @@ export function SettingsDialog() {
   const openHit = (hit: (typeof hits)[number]) => {
     setSection(hit.section);
     setHighlight(hit.key);
+    setListing(false);
   };
+  /** Profilin ya da grubun rengi: Sıkı'da kenardaki gibi kare. */
+  const swatch = (color: string | null) =>
+    compact ? (
+      <i className="group-sq" style={{ background: color ?? undefined }} />
+    ) : (
+      <span
+        className="dot"
+        style={{ background: color ?? "#666", width: 8, height: 8, borderRadius: "50%" }}
+      />
+    );
   const conflicts = comboConflicts(settings.keybindings);
+  // Boyutun yanında: aynı ayar terminalden de değişiyor.
+  const zoomKeys = ["zoomIn", "zoomOut"]
+    .map((action) => prettyCombo(settings.keybindings[action] ?? ""))
+    .filter(Boolean)
+    .map((keys) => <kbd key={keys}>{keys}</kbd>);
 
-  return (
-    <div className="overlay" onMouseDown={close}>
-      <div
-        ref={modalRef}
-        className="modal settings"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        {/* Başlıkta ayar dosyasının yolu YOK: aynı yol Hakkında › Dosya
-            konumları'nda duruyor ve başlığın en göze çarpan şeyi oydu. */}
-        <div className="modal-head">
-          <h2 id={titleId}>{t("settings.title")}</h2>
-          {/* Sayfa başlığı: yalnızca premium tasarımda görünüyor (klasikte
-              bölüm adı gezinmede zaten seçili duruyor). */}
-          <div className="settings-page">
-            <h3 className="settings-page-title">
-              {t(SECTIONS.find((s) => s.id === section)!.key)}
-            </h3>
-            <p className="settings-page-desc">{t(SECTION_DESC[section])}</p>
-          </div>
-          <button
-            className="icon-btn"
-            title={t("common.close")}
-            aria-label={t("common.close")}
-            onClick={close}
-          >
-            ×
-          </button>
+  const onListKey = (e: React.KeyboardEvent) => {
+    const target = e.target as HTMLElement;
+    const inList = target.dataset.section || target.classList.contains("settings-result");
+    const step = inList ? listStep(e, true) : null;
+    if (step === null) return;
+    e.preventDefault();
+    if (target.dataset.section) {
+      moveSection(target.dataset.section as Section, step, true);
+      return;
+    }
+    const rows = [...(modalRef.current?.querySelectorAll(".settings-result") ?? [])];
+    const index = rows.indexOf(target);
+    if (step === -1 && index === 0) searchRef.current?.focus();
+    else moveHit(index, step, true);
+  };
+
+  const search = (
+    <div className="settings-search">
+      <span className="settings-search-ico" aria-hidden="true">
+        <SearchIcon size={13} />
+      </span>
+      <input
+        ref={searchRef}
+        value={query}
+        placeholder={t("settings.searchPlaceholder")}
+        // Doluyken Esc aramayı temizliyor, boşken pencereyi kapatıyor
+        // (bkz. `escapeOwnedBy`).
+        data-owns-escape={query ? "" : undefined}
+        onClick={() => setListing(true)}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setActiveHit(0);
+          setListing(true);
+        }}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Escape") setQuery("");
+          // Yalnız ↑/↓: Home/End kutuda imleci taşımaya devam ediyor.
+          const step = listStep(e, false);
+          if (step !== null) {
+            e.preventDefault();
+            if (query && !found) setListing(true);
+            else if (query) moveHit(active, step, false);
+            else moveSection(current, step, false);
+          }
+          // Enter: vurgulu sonuca (başta ilki) git. Arama kutusundan
+          // elini çekmeden en olası hedefe ulaşmak için.
+          if (e.key === "Enter" && hits.length > 0) openHit(hits[active]);
+        }}
+      />
+      {query && (
+        <button
+          className="icon-btn"
+          title={t("settings.searchClear")}
+          onClick={() => setQuery("")}
+        >
+          <CloseMark />
+        </button>
+      )}
+    </div>
+  );
+
+  const results = (
+    <div className="settings-results">
+      {hits.length === 0 && <div className="hint">{t("settings.searchNoResult")}</div>}
+      {hits.length > 0 && (
+        <div className="settings-results-count dim">
+          {tp("settings.searchCount", hits.length)}
         </div>
-
-        <div className="settings-body">
-          {/* Dikey gezinme: dokuz bölüm yatay bir şeride sığmıyor ve her
-              yeni ayar şeridi biraz daha daraltıyordu. */}
-          <nav
-            className="settings-nav"
-            ref={navRef}
-            onKeyDown={(e) => {
-              const target = e.target as HTMLElement;
-              const step = listStep(e, true);
-              if (step === null) return;
-              if (target.dataset.section) {
-                e.preventDefault();
-                moveSection(target.dataset.section as Section, step, true);
-                return;
-              }
-              if (target.classList.contains("settings-result")) {
-                e.preventDefault();
-                const rows = [...(navRef.current?.querySelectorAll(".settings-result") ?? [])];
-                const index = rows.indexOf(target);
-                if (step === -1 && index === 0) searchRef.current?.focus();
-                else moveHit(index, step, true);
-              }
-            }}
-          >
-            <div className="settings-search">
-              <span className="settings-search-ico" aria-hidden="true">
-                <SearchIcon size={13} />
-              </span>
-              <input
-                ref={searchRef}
-                value={query}
-                placeholder={t("settings.searchPlaceholder")}
-                // Doluyken Esc aramayı temizliyor, boşken pencereyi kapatıyor
-                // (bkz. `escapeOwnedBy`).
-                data-owns-escape={query ? "" : undefined}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setActiveHit(0);
-                }}
-                onKeyDown={(e) => {
-                  e.stopPropagation();
-                  if (e.key === "Escape") setQuery("");
-                  // Yalnız ↑/↓: Home/End kutuda imleci taşımaya devam ediyor.
-                  const step = listStep(e, false);
-                  if (step !== null) {
-                    e.preventDefault();
-                    if (query) moveHit(active, step, false);
-                    else moveSection(section, step, false);
-                  }
-                  // Enter: vurgulu sonuca (başta ilki) git. Arama kutusundan
-                  // elini çekmeden en olası hedefe ulaşmak için.
-                  if (e.key === "Enter" && hits.length > 0) openHit(hits[active]);
-                }}
-              />
-              {query && (
-                <button
-                  className="icon-btn"
-                  title={t("settings.searchClear")}
-                  onClick={() => setQuery("")}
-                >
-                  ×
-                </button>
-              )}
-            </div>
-
-            {query ? (
-              <div className="settings-results">
-                {hits.length === 0 && <div className="hint">{t("settings.searchNoResult")}</div>}
-                {hits.length > 0 && (
-                  <div className="settings-results-count dim">
-                    {tp("settings.searchCount", hits.length)}
-                  </div>
-                )}
-                {hits.map((hit, i) => (
-                  <button
-                    key={`${hit.section}:${hit.key}`}
-                    className={i === active ? "settings-result on" : "settings-result"}
-                    tabIndex={i === active ? 0 : -1}
-                    onClick={() => openHit(hit)}
-                  >
-                    <span className="settings-result-label">{hit.label}</span>
-                    {/* Bölüm › başlık: iki "Boyut" (terminal ve arayüz) ancak
-                        başlığıyla ayırt ediliyor. */}
-                    <span className="settings-result-where">
-                      <span className="settings-result-section">{hit.sectionLabel}</span>
-                      {hit.groupLabel && (
-                        <span className="settings-result-group"> › {hit.groupLabel}</span>
-                      )}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              SECTIONS.map((s) => {
-                const Icon = SECTION_ICONS[s.id];
-                return (
-                  <button
-                    key={s.id}
-                    data-section={s.id}
-                    className={section === s.id ? "on" : ""}
-                    aria-current={section === s.id}
-                    tabIndex={section === s.id ? 0 : -1}
-                    onClick={(e) => {
-                      setSection(s.id);
-                      // macOS (WebKit) tıklanan düğmeye odak vermiyor; odak
-                      // pencerenin gövdesine düşüyor ve ardından basılan ok
-                      // tuşu hiçbir yere gitmiyordu. Odağı açıkça veriyoruz.
-                      e.currentTarget.focus();
-                    }}
-                  >
-                    <span className="nav-ico" aria-hidden="true">
-                      <Icon size={13} />
-                    </span>
-                    {t(s.key)}
-                  </button>
-                );
-              })
+      )}
+      {hits.map((hit, i) => (
+        <button
+          key={`${hit.section}:${hit.key}`}
+          className={i === active ? "settings-result on" : "settings-result"}
+          tabIndex={i === active ? 0 : -1}
+          onClick={() => openHit(hit)}
+        >
+          <span className="settings-result-label">
+            {compact ? marked(hit.label, query) : hit.label}
+          </span>
+          {/* Bölüm › başlık: iki "Boyut" (terminal ve arayüz) ancak
+              başlığıyla ayırt ediliyor. */}
+          <span className="settings-result-where">
+            <span className="settings-result-section">{hit.sectionLabel}</span>
+            {hit.groupLabel && (
+              <span className="settings-result-group"> › {hit.groupLabel}</span>
             )}
-          </nav>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
 
-          {/* Aciklama katmanlarinin kabi. `key={section}`: `useId` agactaki
-              KONUMA gore kimlik uretiyor, yani bolum degisince ayni konumdaki
-              yeni aciklama eskisinin kimligini alip kendiliginden acik
-              gorunurdu. Kap yenilenince acik olan sifirlaniyor. */}
+  const sectionList = sections.map((s: (typeof COMPACT_SECTIONS)[number]) => {
+    const Icon = SECTION_ICONS[s.id];
+    const on = section === s.id;
+    return (
+      <button
+        key={s.id}
+        data-section={s.id}
+        className={[on && "on", s.gap && "gap"].filter(Boolean).join(" ")}
+        aria-current={on}
+        tabIndex={current === s.id ? 0 : -1}
+        onClick={(e) => {
+          setSection(s.id);
+          setListing(false);
+          // macOS (WebKit) tıklanan düğmeye odak vermiyor; odak
+          // pencerenin gövdesine düşüyor ve ardından basılan ok
+          // tuşu hiçbir yere gitmiyordu. Odağı açıkça veriyoruz.
+          e.currentTarget.focus();
+        }}
+      >
+        <span className="nav-ico" aria-hidden="true">
+          <Icon size={compact ? 14 : 13} />
+        </span>
+        {t(s.key)}
+      </button>
+    );
+  });
+
+  /* Aciklama katmanlarinin kabi. `key={section}`: `useId` agactaki
+  KONUMA gore kimlik uretiyor, yani bolum degisince ayni konumdaki
+  yeni aciklama eskisinin kimligini alip kendiliginden acik
+  gorunurdu. Kap yenilenince acik olan sifirlaniyor. */
+  const body = (
           <SettingHints key={section}>
-          <div className="modal-body">
+          <div className="modal-body" onKeyDown={compact ? onListKey : undefined}>
+          {compact && found && results}
           {section === "general" && (
             <>
               <div className="section">
@@ -1104,6 +1151,9 @@ export function SettingsDialog() {
                     value={settings.appearance.fontSize}
                     min={LIMITS.fontSize.min}
                     max={LIMITS.fontSize.max}
+                    name={settingLabel(t("settings.fontSize"))}
+                    text={(n) => `${n} px`}
+                    after={<span className="set-keys">{zoomKeys}</span>}
                     label={(n) => t("settings.fontSize", { n })}
                     fill={(n) => rangeFill(n, LIMITS.fontSize.min, LIMITS.fontSize.max)}
                     onCommit={(fontSize) =>
@@ -1126,6 +1176,8 @@ export function SettingsDialog() {
                     min={LIMITS.lineHeight.min}
                     max={LIMITS.lineHeight.max}
                     step={0.05}
+                    name={settingLabel(t("settings.lineHeightLabel"))}
+                    text={(n) => n.toFixed(2)}
                     label={(n) => t("settings.lineHeightLabel", { n: n.toFixed(2) })}
                     fill={(n) => rangeFill(n, LIMITS.lineHeight.min, LIMITS.lineHeight.max)}
                     onCommit={(lineHeight) => void store().patchAppearance({ lineHeight })}
@@ -1141,6 +1193,7 @@ export function SettingsDialog() {
                     min={LIMITS.letterSpacing.min}
                     max={LIMITS.letterSpacing.max}
                     step={1}
+                    name={settingLabel(t("settings.letterSpacingLabel"))}
                     label={(n) => t("settings.letterSpacingLabel", { n })}
                     fill={(n) =>
                       rangeFill(n, LIMITS.letterSpacing.min, LIMITS.letterSpacing.max)
@@ -1219,6 +1272,8 @@ export function SettingsDialog() {
                     value={settings.appearance.uiFontSize}
                     min={LIMITS.uiFontSize.min}
                     max={LIMITS.uiFontSize.max}
+                    name={settingLabel(t("settings.uiFontSize"))}
+                    text={(n) => `${n} px`}
                     label={(n) => t("settings.uiFontSize", { n })}
                     fill={(n) => rangeFill(n, LIMITS.uiFontSize.min, LIMITS.uiFontSize.max)}
                     onCommit={(uiFontSize) => void store().patchAppearance({ uiFontSize })}
@@ -1232,51 +1287,74 @@ export function SettingsDialog() {
                 <h3>{t("settings.cursorScroll")}</h3>
                 <div className="field" data-setting="settings.cursorStyle">
                   <label>{t("settings.cursorStyle")}</label>
-                  <select
-                    value={settings.appearance.cursorStyle}
-                    onChange={(e) =>
-                      void store().patchAppearance({
-                        cursorStyle: e.target.value as "block" | "bar" | "underline",
-                      })
-                    }
-                  >
-                    <option value="bar">{t("settings.cursorBar")}</option>
-                    <option value="block">{t("settings.cursorBlock")}</option>
-                    <option value="underline">{t("settings.cursorUnderline")}</option>
-                  </select>
+                  {compact ? (
+                    <div className="seg" role="group" aria-label={t("settings.cursorStyle")}>
+                      {CURSOR_STYLES.map(({ value, key }) => (
+                        <button
+                          key={value}
+                          type="button"
+                          className={settings.appearance.cursorStyle === value ? "on" : ""}
+                          aria-pressed={settings.appearance.cursorStyle === value}
+                          onClick={() => void store().patchAppearance({ cursorStyle: value })}
+                        >
+                          {t(key)}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <select
+                      value={settings.appearance.cursorStyle}
+                      onChange={(e) =>
+                        void store().patchAppearance({
+                          cursorStyle: e.target.value as Appearance["cursorStyle"],
+                        })
+                      }
+                    >
+                      {CURSOR_STYLES.map(({ value, key }) => (
+                        <option key={value} value={value}>
+                          {t(key)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   {undoAppearance("cursorStyle")}
                 </div>
-                <div className="check-row" data-setting="settings.cursorBlink">
-                  <input
-                    id="cursorBlink"
-                    type="checkbox"
-                    checked={settings.appearance.cursorBlink}
-                    onChange={(e) => void store().patchAppearance({ cursorBlink: e.target.checked })}
-                  />
-                  <label htmlFor="cursorBlink">{t("settings.cursorBlink")}</label>
-                </div>
-                {undoAppearance("cursorBlink")}
+                <SettingRow>
+                  <div className="check-row" data-setting="settings.cursorBlink">
+                    <input
+                      id="cursorBlink"
+                      type="checkbox"
+                      checked={settings.appearance.cursorBlink}
+                      onChange={(e) => void store().patchAppearance({ cursorBlink: e.target.checked })}
+                    />
+                    <label htmlFor="cursorBlink">{t("settings.cursorBlink")}</label>
+                  </div>
+                  {undoAppearance("cursorBlink")}
+                </SettingRow>
               </div>
 
               <div className="section">
                 <h3>{t("settings.tabsHeading")}</h3>
-                <div className="check-row" data-setting="settings.shellBadge">
-                  <input
-                    id="showShellBadge"
-                    type="checkbox"
-                    checked={settings.appearance.showShellBadge}
-                    onChange={(e) =>
-                      void store().patchAppearance({ showShellBadge: e.target.checked })
-                    }
-                  />
-                  <label htmlFor="showShellBadge">{t("settings.shellBadge")}</label>
-                </div>
-                {/* Örnek kodlar platformun kabuklarından: mac'te PS/CMD/WSL yok. */}
-                <SettingHint>
-                  {t(isMac() ? "settings.shellBadgeHintMac" : "settings.shellBadgeHint")}
-                </SettingHint>
-                {undoAppearance("showShellBadge")}
+                <SettingRow>
+                  <div className="check-row" data-setting="settings.shellBadge">
+                    <input
+                      id="showShellBadge"
+                      type="checkbox"
+                      checked={settings.appearance.showShellBadge}
+                      onChange={(e) =>
+                        void store().patchAppearance({ showShellBadge: e.target.checked })
+                      }
+                    />
+                    <label htmlFor="showShellBadge">{t("settings.shellBadge")}</label>
+                  </div>
+                  {/* Örnek kodlar platformun kabuklarından: mac'te PS/CMD/WSL yok. */}
+                  <SettingHint>
+                    {t(isMac() ? "settings.shellBadgeHintMac" : "settings.shellBadgeHint")}
+                  </SettingHint>
+                  {undoAppearance("showShellBadge")}
+                </SettingRow>
               </div>
+              {compact && <AppearancePreview />}
             </>
           )}
 
@@ -1284,16 +1362,18 @@ export function SettingsDialog() {
             <>
               <div className="section">
                 <h3>{t("settings.copyPaste")}</h3>
-                <div className="check-row" data-setting="settings.copyOnSelect">
-                  <input
-                    id="copyOnSelect"
-                    type="checkbox"
-                    checked={settings.behavior.copyOnSelect}
-                    onChange={(e) => void store().patchBehavior({ copyOnSelect: e.target.checked })}
-                  />
-                  <label htmlFor="copyOnSelect">{t("settings.copyOnSelect")}</label>
-                </div>
-                {undoBehavior("copyOnSelect")}
+                <SettingRow>
+                  <div className="check-row" data-setting="settings.copyOnSelect">
+                    <input
+                      id="copyOnSelect"
+                      type="checkbox"
+                      checked={settings.behavior.copyOnSelect}
+                      onChange={(e) => void store().patchBehavior({ copyOnSelect: e.target.checked })}
+                    />
+                    <label htmlFor="copyOnSelect">{t("settings.copyOnSelect")}</label>
+                  </div>
+                  {undoBehavior("copyOnSelect")}
+                </SettingRow>
                 <div className="field" data-setting="settings.rightClick">
                   <label>{t("settings.rightClick")}</label>
                   <select
@@ -1314,7 +1394,7 @@ export function SettingsDialog() {
                     Ctrl+C ile bir cakisma olmuyor. Gostermek "acsam ne olur"
                     diye dusundurur, cevabi "hicbir sey". */}
                 {!isMac() && (
-                  <>
+                  <SettingRow>
                     <div className="check-row" data-setting="settings.ctrlCCopies">
                       <input
                         id="ctrlCCopiesSelection"
@@ -1328,64 +1408,72 @@ export function SettingsDialog() {
                     </div>
                     <SettingHint>{t("settings.ctrlCHint")}</SettingHint>
                     {undoBehavior("ctrlCCopiesSelection")}
-                  </>
+                  </SettingRow>
                 )}
               </div>
 
               <div className="section">
                 <h3>{t("settings.links")}</h3>
-                <div className="check-row" data-setting="settings.highlightLinks">
-                  <input
-                    id="highlightLinks"
-                    type="checkbox"
-                    checked={settings.appearance.highlightLinks}
-                    onChange={(e) =>
-                      void store().patchAppearance({ highlightLinks: e.target.checked })
-                    }
-                  />
-                  <label htmlFor="highlightLinks">{t("settings.highlightLinks")}</label>
-                </div>
-                <SettingHint>{t("settings.highlightLinksHint")}</SettingHint>
-                {undoAppearance("highlightLinks")}
+                <SettingRow>
+                  <div className="check-row" data-setting="settings.highlightLinks">
+                    <input
+                      id="highlightLinks"
+                      type="checkbox"
+                      checked={settings.appearance.highlightLinks}
+                      onChange={(e) =>
+                        void store().patchAppearance({ highlightLinks: e.target.checked })
+                      }
+                    />
+                    <label htmlFor="highlightLinks">{t("settings.highlightLinks")}</label>
+                  </div>
+                  <SettingHint>{t("settings.highlightLinksHint")}</SettingHint>
+                  {undoAppearance("highlightLinks")}
+                </SettingRow>
               </div>
 
               <div className="section">
                 <h3>{t("settings.commandLine")}</h3>
-                <div className="check-row" data-setting="settings.commandBlocks">
-                  <input
-                    id="commandBlocks"
-                    type="checkbox"
-                    checked={settings.behavior.commandBlocks}
-                    onChange={(e) =>
-                      void store().patchBehavior({ commandBlocks: e.target.checked })
-                    }
-                  />
-                  <label htmlFor="commandBlocks">{t("settings.commandBlocks")}</label>
-                </div>
-                <SettingHint>{t("settings.commandBlocksHint")}</SettingHint>
-                {undoBehavior("commandBlocks")}
+                <SettingRow>
+                  <div className="check-row" data-setting="settings.commandBlocks">
+                    <input
+                      id="commandBlocks"
+                      type="checkbox"
+                      checked={settings.behavior.commandBlocks}
+                      onChange={(e) =>
+                        void store().patchBehavior({ commandBlocks: e.target.checked })
+                      }
+                    />
+                    <label htmlFor="commandBlocks">{t("settings.commandBlocks")}</label>
+                  </div>
+                  <SettingHint>
+                    {t(compact ? "settings.commandBlocksHintCompact" : "settings.commandBlocksHint")}
+                  </SettingHint>
+                  {undoBehavior("commandBlocks")}
+                </SettingRow>
                 {/* Blok basligi bloklara BAGLI: bloklar kapaliyken cizilecek
                     bir baslik da yok. Bagi girinti de gosteriyor (`.sub`):
                     yalnizca soluklasan bir satir neden kapali oldugunu
                     soylemiyordu. */}
-                <div className="check-row sub" data-setting="settings.blockHeaders">
-                  <input
-                    id="blockHeaders"
-                    type="checkbox"
-                    checked={settings.behavior.blockHeaders}
-                    disabled={!settings.behavior.commandBlocks}
-                    onChange={(e) =>
-                      void store().patchBehavior({ blockHeaders: e.target.checked })
-                    }
-                  />
-                  <label htmlFor="blockHeaders">{t("settings.blockHeaders")}</label>
-                </div>
-                <SettingHint>{t("settings.blockHeadersHint")}</SettingHint>
-                {undoBehavior("blockHeaders")}
+                <SettingRow>
+                  <div className="check-row sub" data-setting="settings.blockHeaders">
+                    <input
+                      id="blockHeaders"
+                      type="checkbox"
+                      checked={settings.behavior.blockHeaders}
+                      disabled={!settings.behavior.commandBlocks}
+                      onChange={(e) =>
+                        void store().patchBehavior({ blockHeaders: e.target.checked })
+                      }
+                    />
+                    <label htmlFor="blockHeaders">{t("settings.blockHeaders")}</label>
+                  </div>
+                  <SettingHint>{t("settings.blockHeadersHint")}</SettingHint>
+                  {undoBehavior("blockHeaders")}
+                </SettingRow>
                 {/* Yalnızca macOS: PowerShell istemi bu değişkenleri okumuyor ve
                     `nterminal.sh` Git Bash/WSL'de de yükleniyor. */}
                 {isMac() && (
-                  <>
+                  <SettingRow>
                     <div className="check-row" data-setting="settings.colorPrompt">
                       <input
                         id="colorPrompt"
@@ -1399,7 +1487,7 @@ export function SettingsDialog() {
                     </div>
                     <SettingHint>{t("settings.colorPromptHint")}</SettingHint>
                     {undoBehavior("colorPrompt")}
-                  </>
+                  </SettingRow>
                 )}
                 {/* Renkler renkli istem AÇIKKEN anlamlı: kapalıyken kabuk hiçbirini
                     okumuyor. Seçilmemişken istemin GERÇEKTE göründüğü renk (kalın
@@ -1424,59 +1512,67 @@ export function SettingsDialog() {
                     </div>
                   </>
                 )}
-                <div className="check-row" data-setting="settings.appInput">
-                  <input
-                    id="appInput"
-                    type="checkbox"
-                    checked={settings.behavior.appInput}
-                    onChange={(e) => void store().patchBehavior({ appInput: e.target.checked })}
-                  />
-                  <label htmlFor="appInput">{t("settings.appInput")}</label>
-                </div>
-                <SettingHint>{t("settings.appInputHint")}</SettingHint>
-                {undoBehavior("appInput")}
-                <div className="check-row" data-setting="settings.gitEditorInBox">
-                  <input
-                    id="gitEditorInBox"
-                    type="checkbox"
-                    checked={settings.behavior.gitEditorInBox}
-                    disabled={!settings.behavior.appInput}
-                    onChange={(e) => void store().patchBehavior({ gitEditorInBox: e.target.checked })}
-                  />
-                  <label htmlFor="gitEditorInBox">{t("settings.gitEditorInBox")}</label>
-                </div>
-                <SettingHint>{t("settings.gitEditorInBoxHint")}</SettingHint>
-                {undoBehavior("gitEditorInBox")}
-                <div className="check-row" data-setting="settings.promptAtBottom">
-                  <input
-                    id="promptAtBottom"
-                    type="checkbox"
-                    checked={settings.behavior.promptAtBottom}
-                    onChange={(e) =>
-                      void store().patchBehavior({ promptAtBottom: e.target.checked })
-                    }
-                  />
-                  <label htmlFor="promptAtBottom">{t("settings.promptAtBottom")}</label>
-                </div>
-                <SettingHint>{t("settings.promptAtBottomHint")}</SettingHint>
-                {undoBehavior("promptAtBottom")}
+                <SettingRow>
+                  <div className="check-row" data-setting="settings.appInput">
+                    <input
+                      id="appInput"
+                      type="checkbox"
+                      checked={settings.behavior.appInput}
+                      onChange={(e) => void store().patchBehavior({ appInput: e.target.checked })}
+                    />
+                    <label htmlFor="appInput">{t("settings.appInput")}</label>
+                  </div>
+                  <SettingHint>{t("settings.appInputHint")}</SettingHint>
+                  {undoBehavior("appInput")}
+                </SettingRow>
+                <SettingRow>
+                  <div className="check-row" data-setting="settings.gitEditorInBox">
+                    <input
+                      id="gitEditorInBox"
+                      type="checkbox"
+                      checked={settings.behavior.gitEditorInBox}
+                      disabled={!settings.behavior.appInput}
+                      onChange={(e) => void store().patchBehavior({ gitEditorInBox: e.target.checked })}
+                    />
+                    <label htmlFor="gitEditorInBox">{t("settings.gitEditorInBox")}</label>
+                  </div>
+                  <SettingHint>{t("settings.gitEditorInBoxHint")}</SettingHint>
+                  {undoBehavior("gitEditorInBox")}
+                </SettingRow>
+                <SettingRow>
+                  <div className="check-row" data-setting="settings.promptAtBottom">
+                    <input
+                      id="promptAtBottom"
+                      type="checkbox"
+                      checked={settings.behavior.promptAtBottom}
+                      onChange={(e) =>
+                        void store().patchBehavior({ promptAtBottom: e.target.checked })
+                      }
+                    />
+                    <label htmlFor="promptAtBottom">{t("settings.promptAtBottom")}</label>
+                  </div>
+                  <SettingHint>{t("settings.promptAtBottomHint")}</SettingHint>
+                  {undoBehavior("promptAtBottom")}
+                </SettingRow>
               </div>
 
               <div className="section">
                 <h3>{t("settings.prediction")}</h3>
-                <div className="check-row" data-setting="settings.appSuggestions">
-                  <input
-                    id="appSuggestions"
-                    type="checkbox"
-                    checked={settings.behavior.appSuggestions}
-                    onChange={(e) =>
-                      void store().patchBehavior({ appSuggestions: e.target.checked })
-                    }
-                  />
-                  <label htmlFor="appSuggestions">{t("settings.appSuggestions")}</label>
-                </div>
-                <SettingHint>{t("settings.appSuggestionsHint")}</SettingHint>
-                {undoBehavior("appSuggestions")}
+                <SettingRow>
+                  <div className="check-row" data-setting="settings.appSuggestions">
+                    <input
+                      id="appSuggestions"
+                      type="checkbox"
+                      checked={settings.behavior.appSuggestions}
+                      onChange={(e) =>
+                        void store().patchBehavior({ appSuggestions: e.target.checked })
+                      }
+                    />
+                    <label htmlFor="appSuggestions">{t("settings.appSuggestions")}</label>
+                  </div>
+                  <SettingHint>{t("settings.appSuggestionsHint")}</SettingHint>
+                  {undoBehavior("appSuggestions")}
+                </SettingRow>
                 <div className="field" data-setting="settings.predictionShell">
                   <label>{t("settings.predictionShell")}</label>
                   <select
@@ -1517,40 +1613,44 @@ export function SettingsDialog() {
               {isMac() && (
                 <div className="section">
                   <h3>{t("settings.keyboard")}</h3>
-                  <div className="check-row" data-setting="settings.macOptionIsMeta">
-                    <input
-                      id="macOptionIsMeta"
-                      type="checkbox"
-                      checked={settings.behavior.macOptionIsMeta}
-                      onChange={(e) =>
-                        void store().patchBehavior({ macOptionIsMeta: e.target.checked })
-                      }
-                    />
-                    <label htmlFor="macOptionIsMeta">{t("settings.macOptionIsMeta")}</label>
-                  </div>
-                  <SettingHint>{t("settings.macOptionIsMetaHint")}</SettingHint>
-                  {undoBehavior("macOptionIsMeta")}
+                  <SettingRow>
+                    <div className="check-row" data-setting="settings.macOptionIsMeta">
+                      <input
+                        id="macOptionIsMeta"
+                        type="checkbox"
+                        checked={settings.behavior.macOptionIsMeta}
+                        onChange={(e) =>
+                          void store().patchBehavior({ macOptionIsMeta: e.target.checked })
+                        }
+                      />
+                      <label htmlFor="macOptionIsMeta">{t("settings.macOptionIsMeta")}</label>
+                    </div>
+                    <SettingHint>{t("settings.macOptionIsMetaHint")}</SettingHint>
+                    {undoBehavior("macOptionIsMeta")}
+                  </SettingRow>
                 </div>
               )}
             </>
           )}
 
-          {section === "session" && (
+          {showsSession && (
             <>
               <div className="section">
                 <h3>{t("settings.sessionRestore")}</h3>
-                <div className="check-row" data-setting="settings.restoreSessionLabel">
-                  <input
-                    id="restoreSession"
-                    type="checkbox"
-                    checked={settings.behavior.restoreSession}
-                    onChange={(e) =>
-                      void store().patchBehavior({ restoreSession: e.target.checked })
-                    }
-                  />
-                  <label htmlFor="restoreSession">{t("settings.restoreSessionLabel")}</label>
-                </div>
-                {undoBehavior("restoreSession")}
+                <SettingRow>
+                  <div className="check-row" data-setting="settings.restoreSessionLabel">
+                    <input
+                      id="restoreSession"
+                      type="checkbox"
+                      checked={settings.behavior.restoreSession}
+                      onChange={(e) =>
+                        void store().patchBehavior({ restoreSession: e.target.checked })
+                      }
+                    />
+                    <label htmlFor="restoreSession">{t("settings.restoreSessionLabel")}</label>
+                  </div>
+                  {undoBehavior("restoreSession")}
+                </SettingRow>
               </div>
 
               {/*
@@ -1579,18 +1679,20 @@ export function SettingsDialog() {
                     onUndo={() => void commitScrollback(opened.appearance.scrollback)}
                   />
                 </div>
-                <div className="check-row" data-setting="settings.restoreScrollbackLabel">
-                  <input
-                    id="restoreScrollback"
-                    type="checkbox"
-                    checked={settings.behavior.restoreScrollback}
-                    onChange={(e) =>
-                      void store().patchBehavior({ restoreScrollback: e.target.checked })
-                    }
-                  />
-                  <label htmlFor="restoreScrollback">{t("settings.restoreScrollbackLabel")}</label>
-                </div>
-                {undoBehavior("restoreScrollback")}
+                <SettingRow>
+                  <div className="check-row" data-setting="settings.restoreScrollbackLabel">
+                    <input
+                      id="restoreScrollback"
+                      type="checkbox"
+                      checked={settings.behavior.restoreScrollback}
+                      onChange={(e) =>
+                        void store().patchBehavior({ restoreScrollback: e.target.checked })
+                      }
+                    />
+                    <label htmlFor="restoreScrollback">{t("settings.restoreScrollbackLabel")}</label>
+                  </div>
+                  {undoBehavior("restoreScrollback")}
+                </SettingRow>
                 {/* Ekran çıktısı geri yüklenmiyorsa diske yazılan satır sayısının
                     bir etkisi yok: kutu kapalı. */}
                 <div className="field" data-setting="settings.scrollbackPerTab">
@@ -1614,33 +1716,37 @@ export function SettingsDialog() {
                   açılışta neyin geri geleceğiyle ilgili değil. */}
               <div className="section">
                 <h3>{t("settings.newTabs")}</h3>
-                <div className="check-row" data-setting="settings.inheritCwd">
-                  <input
-                    id="inheritCwd"
-                    type="checkbox"
-                    checked={settings.behavior.inheritCwd}
-                    onChange={(e) => void store().patchBehavior({ inheritCwd: e.target.checked })}
-                  />
-                  <label htmlFor="inheritCwd">{t("settings.inheritCwd")}</label>
-                </div>
-                {undoBehavior("inheritCwd")}
+                <SettingRow>
+                  <div className="check-row" data-setting="settings.inheritCwd">
+                    <input
+                      id="inheritCwd"
+                      type="checkbox"
+                      checked={settings.behavior.inheritCwd}
+                      onChange={(e) => void store().patchBehavior({ inheritCwd: e.target.checked })}
+                    />
+                    <label htmlFor="inheritCwd">{t("settings.inheritCwd")}</label>
+                  </div>
+                  {undoBehavior("inheritCwd")}
+                </SettingRow>
               </div>
 
               <div className="section">
                 <h3>{t("settings.notices")}</h3>
-                <div className="check-row" data-setting="settings.notifyClaudeDone">
-                  <input
-                    id="notifyClaudeDone"
-                    type="checkbox"
-                    checked={settings.behavior.notifyClaudeDone}
-                    onChange={(e) =>
-                      void store().patchBehavior({ notifyClaudeDone: e.target.checked })
-                    }
-                  />
-                  <label htmlFor="notifyClaudeDone">{t("settings.notifyClaudeDone")}</label>
-                </div>
-                <SettingHint>{t("settings.notifyClaudeDoneHint")}</SettingHint>
-                {undoBehavior("notifyClaudeDone")}
+                <SettingRow>
+                  <div className="check-row" data-setting="settings.notifyClaudeDone">
+                    <input
+                      id="notifyClaudeDone"
+                      type="checkbox"
+                      checked={settings.behavior.notifyClaudeDone}
+                      onChange={(e) =>
+                        void store().patchBehavior({ notifyClaudeDone: e.target.checked })
+                      }
+                    />
+                    <label htmlFor="notifyClaudeDone">{t("settings.notifyClaudeDone")}</label>
+                  </div>
+                  <SettingHint>{t("settings.notifyClaudeDoneHint")}</SettingHint>
+                  {undoBehavior("notifyClaudeDone")}
+                </SettingRow>
               </div>
 
               <div className="section">
@@ -1681,7 +1787,7 @@ export function SettingsDialog() {
             </>
           )}
 
-          {section === "history" && (
+          {showsHistory && (
             <div className="section">
               <h3>{t("settings.history")}</h3>
               {/* Sınırı küçültmek kayıt SİLİYOR: kutu yazarken değil kutudan
@@ -1689,12 +1795,15 @@ export function SettingsDialog() {
                   (`commitHistoryLimit`). Geri alma da aynı yoldan. */}
               <div className="field" data-setting="settings.historyLimit">
                 <label>{t("settings.historyLimit")}</label>
-                <NumberField
-                  value={settings.behavior.historyLimit}
-                  limit={LIMITS.historyLimit}
-                  step={1000}
-                  onCommit={commitHistoryLimit}
-                />
+                <CompactBox className="set-ctl">
+                  <NumberField
+                    value={settings.behavior.historyLimit}
+                    limit={LIMITS.historyLimit}
+                    step={1000}
+                    onCommit={commitHistoryLimit}
+                  />
+                  {compact && <span className="dim">{historySize}</span>}
+                </CompactBox>
                 <SettingHint>
                   {t("settings.historyLimitHint", {
                     size: historySize || t("settings.historyReading"),
@@ -1705,16 +1814,18 @@ export function SettingsDialog() {
                   onUndo={() => void commitHistoryLimit(opened.behavior.historyLimit)}
                 />
               </div>
-              <div className="check-row" data-setting="settings.historyDedupeDefault">
-                <input
-                  id="historyDedupe"
-                  type="checkbox"
-                  checked={settings.behavior.historyDedupe}
-                  onChange={(e) => void store().patchBehavior({ historyDedupe: e.target.checked })}
-                />
-                <label htmlFor="historyDedupe">{t("settings.historyDedupeDefault")}</label>
-              </div>
-              {undoBehavior("historyDedupe")}
+              <SettingRow>
+                <div className="check-row" data-setting="settings.historyDedupeDefault">
+                  <input
+                    id="historyDedupe"
+                    type="checkbox"
+                    checked={settings.behavior.historyDedupe}
+                    onChange={(e) => void store().patchBehavior({ historyDedupe: e.target.checked })}
+                  />
+                  <label htmlFor="historyDedupe">{t("settings.historyDedupeDefault")}</label>
+                </div>
+                {undoBehavior("historyDedupe")}
+              </SettingRow>
             </div>
           )}
 
@@ -1732,10 +1843,7 @@ export function SettingsDialog() {
                       aria-pressed={p.id === selectedProfileId}
                       onClick={() => setSelectedProfileId(p.id)}
                     >
-                      <span
-                        className="dot"
-                        style={{ background: p.color ?? "#666", width: 8, height: 8, borderRadius: "50%" }}
-                      />
+                      {swatch(p.color)}
                       <span className="nm">{p.name}</span>
                       {p.id === settings.defaultProfileId && (
                         <span className="kbd">{t("common.default")}</span>
@@ -1850,17 +1958,20 @@ export function SettingsDialog() {
                         onChange={(color) => updateProfile({ color })}
                       />
                     </div>
-                    <div className="check-row">
-                      <input
-                        id="shellIntegration"
-                        type="checkbox"
-                        checked={profile.shellIntegration}
-                        onChange={(e) => updateProfile({ shellIntegration: e.target.checked })}
-                      />
-                      <label htmlFor="shellIntegration">
-                        {t("settings.shellIntegrationLoad")}
-                      </label>
-                    </div>
+                    <SettingRow>
+                      <div className="check-row">
+                        <input
+                          id="shellIntegration"
+                          type="checkbox"
+                          checked={profile.shellIntegration}
+                          onChange={(e) => updateProfile({ shellIntegration: e.target.checked })}
+                        />
+                        <RowLabel
+                          htmlFor="shellIntegration"
+                          text={t("settings.shellIntegrationLoad")}
+                        />
+                      </div>
+                    </SettingRow>
                     {/*
                       Onay kutusu DEĞİL: her zaman tam bir varsayılan profil
                       var, yani işaret kaldırılamıyordu — tıklamak hiçbir şey
@@ -1903,10 +2014,7 @@ export function SettingsDialog() {
                     aria-pressed={g.id === selectedGroupId}
                     onClick={() => setSelectedGroupId(g.id)}
                   >
-                    <span
-                      className="dot"
-                      style={{ background: g.color ?? "#666", width: 8, height: 8, borderRadius: "50%" }}
-                    />
+                    {swatch(g.color)}
                     <span className="nm">{g.name}</span>
                     <span className="kbd">{g.tabs.length}</span>
                   </button>
@@ -2024,6 +2132,7 @@ export function SettingsDialog() {
                 dinleyici ilk eşleşeni çalıştırıyor, öteki eylem kısayoldan
                 sessizce erişilemez oluyordu.
               */}
+              <CompactBox className="keys-cols">
               {groupBindings(settings.keybindings).map((group) => (
                 <div className="section" key={group.key}>
                   <h3>{t(group.key)}</h3>
@@ -2073,6 +2182,7 @@ export function SettingsDialog() {
                   })}
                 </div>
               ))}
+              </CompactBox>
             </>
           )}
 
@@ -2135,51 +2245,59 @@ export function SettingsDialog() {
                 <SettingHint>{t("settings.jobKeepHint")}</SettingHint>
                 {undoBehavior("jobKeepDays")}
               </div>
-              <div className="check-row" data-setting="settings.jobNoCommit">
-                <input
-                  id="jobNoCommit"
-                  type="checkbox"
-                  checked={settings.behavior.jobNoCommit}
-                  onChange={(e) => void store().patchBehavior({ jobNoCommit: e.target.checked })}
-                />
-                <label htmlFor="jobNoCommit">{t("settings.jobNoCommit")}</label>
-              </div>
-              <SettingHint>{t("settings.jobNoCommitHint")}</SettingHint>
-              {undoBehavior("jobNoCommit")}
-              <div className="check-row" data-setting="settings.jobWaitLimit">
-                <input
-                  id="jobWaitLimit"
-                  type="checkbox"
-                  checked={settings.behavior.jobWaitLimit}
-                  onChange={(e) => void store().patchBehavior({ jobWaitLimit: e.target.checked })}
-                />
-                <label htmlFor="jobWaitLimit">{t("settings.jobWaitLimit")}</label>
-              </div>
-              <SettingHint>{t("settings.jobWaitLimitHint")}</SettingHint>
-              {undoBehavior("jobWaitLimit")}
-              <div className="check-row" data-setting="settings.jobKeepAwake">
-                <input
-                  id="jobKeepAwake"
-                  type="checkbox"
-                  checked={settings.behavior.jobKeepAwake}
-                  onChange={(e) => void store().patchBehavior({ jobKeepAwake: e.target.checked })}
-                />
-                <label htmlFor="jobKeepAwake">{t("settings.jobKeepAwake")}</label>
-              </div>
-              <SettingHint>{t("settings.jobKeepAwakeHint")}</SettingHint>
-              {undoBehavior("jobKeepAwake")}
-              <div className="check-row" data-setting="settings.jobNotify">
-                <input
-                  id="jobNotify"
-                  type="checkbox"
-                  checked={settings.behavior.jobNotify}
-                  disabled={!settings.behavior.notifyClaudeDone}
-                  onChange={(e) => void store().patchBehavior({ jobNotify: e.target.checked })}
-                />
-                <label htmlFor="jobNotify">{t("settings.jobNotify")}</label>
-              </div>
-              <SettingHint>{t("settings.jobNotifyHint")}</SettingHint>
-              {undoBehavior("jobNotify")}
+              <SettingRow>
+                <div className="check-row" data-setting="settings.jobNoCommit">
+                  <input
+                    id="jobNoCommit"
+                    type="checkbox"
+                    checked={settings.behavior.jobNoCommit}
+                    onChange={(e) => void store().patchBehavior({ jobNoCommit: e.target.checked })}
+                  />
+                  <label htmlFor="jobNoCommit">{t("settings.jobNoCommit")}</label>
+                </div>
+                <SettingHint>{t("settings.jobNoCommitHint")}</SettingHint>
+                {undoBehavior("jobNoCommit")}
+              </SettingRow>
+              <SettingRow>
+                <div className="check-row" data-setting="settings.jobWaitLimit">
+                  <input
+                    id="jobWaitLimit"
+                    type="checkbox"
+                    checked={settings.behavior.jobWaitLimit}
+                    onChange={(e) => void store().patchBehavior({ jobWaitLimit: e.target.checked })}
+                  />
+                  <label htmlFor="jobWaitLimit">{t("settings.jobWaitLimit")}</label>
+                </div>
+                <SettingHint>{t("settings.jobWaitLimitHint")}</SettingHint>
+                {undoBehavior("jobWaitLimit")}
+              </SettingRow>
+              <SettingRow>
+                <div className="check-row" data-setting="settings.jobKeepAwake">
+                  <input
+                    id="jobKeepAwake"
+                    type="checkbox"
+                    checked={settings.behavior.jobKeepAwake}
+                    onChange={(e) => void store().patchBehavior({ jobKeepAwake: e.target.checked })}
+                  />
+                  <label htmlFor="jobKeepAwake">{t("settings.jobKeepAwake")}</label>
+                </div>
+                <SettingHint>{t("settings.jobKeepAwakeHint")}</SettingHint>
+                {undoBehavior("jobKeepAwake")}
+              </SettingRow>
+              <SettingRow>
+                <div className="check-row" data-setting="settings.jobNotify">
+                  <input
+                    id="jobNotify"
+                    type="checkbox"
+                    checked={settings.behavior.jobNotify}
+                    disabled={!settings.behavior.notifyClaudeDone}
+                    onChange={(e) => void store().patchBehavior({ jobNotify: e.target.checked })}
+                  />
+                  <label htmlFor="jobNotify">{t("settings.jobNotify")}</label>
+                </div>
+                <SettingHint>{t("settings.jobNotifyHint")}</SettingHint>
+                {undoBehavior("jobNotify")}
+              </SettingRow>
             </div>
           )}
 
@@ -2308,18 +2426,20 @@ export function SettingsDialog() {
                   </>
                 )}
 
-                <div className="check-row" data-setting="update.autoCheck">
-                  <input
-                    id="checkUpdates"
-                    type="checkbox"
-                    checked={settings.behavior.checkUpdates}
-                    onChange={(e) =>
-                      void store().patchBehavior({ checkUpdates: e.target.checked })
-                    }
-                  />
-                  <label htmlFor="checkUpdates">{t("update.autoCheck")}</label>
-                </div>
-                <SettingHint>{t("update.autoCheckHint")}</SettingHint>
+                <SettingRow>
+                  <div className="check-row" data-setting="update.autoCheck">
+                    <input
+                      id="checkUpdates"
+                      type="checkbox"
+                      checked={settings.behavior.checkUpdates}
+                      onChange={(e) =>
+                        void store().patchBehavior({ checkUpdates: e.target.checked })
+                      }
+                    />
+                    <label htmlFor="checkUpdates">{t("update.autoCheck")}</label>
+                  </div>
+                  <SettingHint>{t("update.autoCheckHint")}</SettingHint>
+                </SettingRow>
               </div>
 
               {/*
@@ -2415,6 +2535,69 @@ export function SettingsDialog() {
           )}
           </div>
           </SettingHints>
+  );
+
+  if (compact) {
+    return (
+      <div ref={modalRef} className="page set-page" role="dialog" aria-labelledby={titleId}>
+        <PageBar title={t("settings.title")} titleId={titleId} onBack={close}>
+          <span className="spacer" />
+          <span className="dim set-saved">{t("settings.savedInstantly")}</span>
+          {search}
+          <button className="outline" onClick={resetAll}>
+            {t("settings.resetAll")}
+          </button>
+        </PageBar>
+        <div className="settings-body">
+          <nav className="settings-nav" ref={navRef} onKeyDown={onListKey}>
+            {sectionList}
+          </nav>
+          {body}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="overlay" onMouseDown={close}>
+      <div
+        ref={modalRef}
+        className="modal settings"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        {/* Başlıkta ayar dosyasının yolu YOK: aynı yol Hakkında › Dosya
+            konumları'nda duruyor ve başlığın en göze çarpan şeyi oydu. */}
+        <div className="modal-head">
+          <h2 id={titleId}>{t("settings.title")}</h2>
+          {/* Sayfa başlığı: yalnızca premium tasarımda görünüyor (klasikte
+              bölüm adı gezinmede zaten seçili duruyor). */}
+          <div className="settings-page">
+            <h3 className="settings-page-title">
+              {t(SECTIONS.find((s) => s.id === current)!.key)}
+            </h3>
+            <p className="settings-page-desc">{t(SECTION_DESC[current])}</p>
+          </div>
+          <button
+            className="icon-btn"
+            title={t("common.close")}
+            aria-label={t("common.close")}
+            onClick={close}
+          >
+            ×
+          </button>
+        </div>
+
+        <div className="settings-body">
+          {/* Dikey gezinme: dokuz bölüm yatay bir şeride sığmıyor ve her
+              yeni ayar şeridi biraz daha daraltıyordu. */}
+          <nav className="settings-nav" ref={navRef} onKeyDown={onListKey}>
+            {search}
+            {query ? results : sectionList}
+          </nav>
+          {body}
         </div>
 
         <div className="modal-foot">

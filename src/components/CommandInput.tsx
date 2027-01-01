@@ -13,6 +13,7 @@ import { DELETE_SUGGESTION_KEY } from "../lib/suggest";
 import { sessions, useStore } from "../store/useStore";
 import { GitMessageEditor } from "./GitMessageEditor";
 import { KeyBar } from "./KeyBar";
+import { RunningTime } from "./RunningTime";
 
 /**
  * Kullanıcı komut kutusundan BAŞKA bir metin kutusuna mı yazıyor?
@@ -446,6 +447,7 @@ export function CommandInput() {
           {armed ? t("input.stopAgain") : t("input.running")}
         </span>
         <span className="spacer" />
+        <RunningTime tabId={tabId!} />
         <button
           type="button"
           className="running-stop"
@@ -841,7 +843,7 @@ export function CommandInput() {
           </span>
         ) : (
           <span className="command-input-mark" aria-hidden="true">
-            {">_"}
+            {appearance.design === "compact" ? "❯" : ">_"}
           </span>
         )}
 
@@ -908,6 +910,7 @@ export function CommandInput() {
           </span>
         )}
 
+        {stdin && <RunningTime tabId={tabId} />}
         {stdin && (
           <button
             type="button"

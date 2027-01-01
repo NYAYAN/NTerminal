@@ -7,15 +7,30 @@ import { focusWorkArea } from "./focusWorkArea";
 import { ArrowIcon } from "./Icons";
 import { SidebarToggle } from "./SidebarToggle";
 
-/** Terminalin üstünü kaplayan sayfaların ("Portlar", "İşler") ortak parçaları. */
+/**
+ * Terminalin üstünü kaplayan sayfaların ("Portlar", "İşler", Sıkı'da "Tüm
+ * sessionlar") ortak parçaları.
+ */
 
 /** Üst çubuk: terminale dönen ok, sayfanın adı ve kendi denetimleri. */
-export function PageBar({ title, children }: { title: string; children: ReactNode }) {
+export function PageBar({
+  title,
+  titleId,
+  onBack = () => useStore.getState().closePage(),
+  children,
+}: {
+  title: string;
+  titleId?: string;
+  onBack?: () => void;
+  children: ReactNode;
+}) {
   const t = useT();
-  // Kokpit'te sayfa sütunun da üstünde: gizli mi değil mi görünmüyor.
+  // Kokpit'te ve Sıkı'da sayfa sütunun da üstünde: gizli mi değil mi görünmüyor.
   const showToggle = useStore(
     ({ settings: { appearance }, ui }) =>
-      appearance.design !== "kokpit" && columnHidden(appearance, ui.column),
+      appearance.design !== "kokpit" &&
+      appearance.design !== "compact" &&
+      columnHidden(appearance, ui.column),
   );
   return (
     <div className="page-bar">
@@ -25,11 +40,11 @@ export function PageBar({ title, children }: { title: string; children: ReactNod
         className="icon-btn"
         title={t("ports.back")}
         aria-label={t("ports.back")}
-        onClick={() => useStore.getState().closePage()}
+        onClick={onBack}
       >
         <ArrowIcon dir="left" size={16} />
       </button>
-      <h1>{title}</h1>
+      <h1 id={titleId}>{title}</h1>
       {children}
     </div>
   );

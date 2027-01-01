@@ -33,16 +33,19 @@ export function Tool({
   icon,
   onClick,
   disabled,
+  always,
 }: {
   label: string;
   icon: ReactNode;
   onClick: (event: MouseEvent) => void;
   disabled?: boolean;
+  /** Sıkı'da satırın düğmeleri yalnızca üzerine gelince görünüyor; bu hep duruyor. */
+  always?: boolean;
 }) {
   return (
     <button
       type="button"
-      className="icon-btn"
+      className={always ? "icon-btn always" : "icon-btn"}
       title={label}
       aria-label={label}
       disabled={disabled}

@@ -24,9 +24,12 @@ import {
   UnfoldIcon,
 } from "./Icons";
 import type { GitChange, GitInfo } from "../types";
+import { CloseMark } from "./CloseMark";
+import { ContextMenu, useContextMenu, type MenuEntry } from "./ContextMenu";
 import { GitCommitBox } from "./GitCommit";
 import { useActiveGit, useLabel } from "./gitShared";
 import { StashSection } from "./StashSection";
+import { useCompact } from "./useCompact";
 
 /**
  * Değişen dosyalar — sağ panelin "Değişiklikler" sekmesi.
@@ -255,7 +258,7 @@ function ChangesHeader({
               title={t("common.close")}
               onClick={() => setError(null)}
             >
-              ×
+              <CloseMark />
             </button>
           </div>
           <pre>{error}</pre>
@@ -349,6 +352,8 @@ function ChangeRow({
 }) {
   const t = useT();
   const { text, tone, Icon } = useLabel(change.status);
+  const compact = useCompact();
+  const menu = useContextMenu();
   /** Dosyanın commit'e girme durumu: kutunun üç hâli. */
   const stage = stageState(change.status);
   /**
@@ -573,6 +578,28 @@ function ChangeRow({
     await store.refreshGit(cwd);
   };
 
+  const openFile = () => useStore.getState().openFile(fullPath);
+  const copyPath = () => {
+    void navigator.clipboard
+      ?.writeText(change.path)
+      .then(() => useStore.getState().toast(t("common.pathCopied"), "ok"))
+      .catch(() => {});
+  };
+  const openDiff = () => {
+    void openDiffWindow({ root, path: change.path }, change.origPath).catch((err) =>
+      useStore.getState().toast(String(err), "err"),
+    );
+  };
+
+  /** Sıkı'da düğmeler satırın üzerine gelince çıkıyor; aynı eylemler sağ tıkta da var. */
+  const entries = (): MenuEntry[] => [
+    { kind: "item", label: t("git.openFile"), run: openFile },
+    { kind: "item", label: t("git.openDiffWindow"), run: openDiff },
+    { kind: "item", label: t("git.copyPath"), run: copyPath },
+    { kind: "separator" },
+    { kind: "item", label: t("git.revert"), danger: true, run: () => void revert() },
+  ];
+
   return (
     <div className={open ? "git-item open" : "git-item"}>
       {/*
@@ -584,7 +611,10 @@ function ChangeRow({
         akışta durunca çakışma diye bir şey kalmıyor ve yola ayrılan yer
         kendiliğinden doğru hesaplanıyor.
       */}
-      <div className="git-head">
+      <div
+        className="git-head"
+        onContextMenu={compact ? (e) => menu.open(e, entries()) : undefined}
+      >
       {/* Commit'e ekle / çıkar.
        *
        * Satırın SOLUNDA ve katlama düğmesinin DIŞINDA: satırın kendisi bir
@@ -645,12 +675,7 @@ function ChangeRow({
           type="button"
           className="icon-btn"
           title={t("git.copyPath")}
-          onClick={() => {
-            void navigator.clipboard
-              ?.writeText(change.path)
-              .then(() => useStore.getState().toast(t("common.pathCopied"), "ok"))
-              .catch(() => {});
-          }}
+          onClick={copyPath}
         >
           <CopyIcon size={14} />
         </button>
@@ -666,7 +691,7 @@ function ChangeRow({
           type="button"
           className="icon-btn"
           title={t("git.openFile")}
-          onClick={() => useStore.getState().openFile(fullPath)}
+          onClick={openFile}
         >
           {/* Klasör simgesi: uygulamada "aç" eylemlerinin dili bu (dosya
               sütunu, dizin seçici). İSTEK: "dosya aç ikonu klasör ikonu
@@ -682,11 +707,7 @@ function ChangeRow({
           type="button"
           className="icon-btn"
           title={t("git.openDiffWindow")}
-          onClick={() => {
-            void openDiffWindow({ root, path: change.path }, change.origPath).catch((err) =>
-              useStore.getState().toast(String(err), "err"),
-            );
-          }}
+          onClick={openDiff}
         >
           <DiffWindowIcon size={14} />
         </button>
@@ -795,6 +816,7 @@ function ChangeRow({
           })}
         </div>
       )}
+      {menu.state && <ContextMenu state={menu.state} onClose={menu.close} />}
     </div>
   );
 }

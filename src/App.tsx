@@ -4,6 +4,9 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { CommandPalette } from "./components/CommandPalette";
 import { FilePalette } from "./components/FilePalette";
 import { FolderIcon, GearIcon, SearchIcon } from "./components/Icons";
+import { CompactSidebar } from "./components/CompactSidebar";
+import { CompactStatus } from "./components/CompactStatus";
+import { TitleCrumb, TitleTools } from "./components/CompactTitle";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { FilePanel } from "./components/FilePanel";
 import { GroupRail } from "./components/GroupRail";
@@ -24,6 +27,7 @@ import { StatusBar } from "./components/StatusBar";
 import { SuggestionBar } from "./components/SuggestionBar";
 import { TabBar } from "./components/TabBar";
 import { TerminalArea } from "./components/TerminalArea";
+import { Toast } from "./components/Toast";
 import { StashDialog } from "./components/StashDialog";
 import { WindowControls } from "./components/WindowControls";
 import { focusPageSearch } from "./components/focusWorkArea";
@@ -44,7 +48,13 @@ import { startTurnNotices } from "./store/turnNotices";
 import { startAgents } from "./store/useAgents";
 import { startJobs } from "./store/useJobs";
 import { startLan } from "./store/usePorts";
-import { UPDATE_CHECK_INTERVAL_MS, flushAllState, isFullPage, useStore } from "./store/useStore";
+import {
+  UPDATE_CHECK_INTERVAL_MS,
+  flushAllState,
+  isFullPage,
+  settingsCover,
+  useStore,
+} from "./store/useStore";
 
 /** Etkin terminale giden kısayollar; tam sayfa onu örterken işlemiyorlar. */
 const TERMINAL_KEYS = [
@@ -64,6 +74,7 @@ export function App() {
   const sidebarCollapsed = settings.appearance.sidebarCollapsed;
   // Kokpit yerleşimi: grupların rayı ayrı bir sütun (bkz. `GroupRail`).
   const kokpit = settings.appearance.design === "kokpit";
+  const compact = settings.appearance.design === "compact";
 
   /*
    * `ui` nesnesinin TAMAMINA abone OLMUYORUZ, alan alan abone oluyoruz.
@@ -97,13 +108,14 @@ export function App() {
   const settingsOpen = useStore((s) => s.ui.settingsOpen);
   const stashDialog = useStore((s) => s.ui.stashDialog);
   const nodePicker = useStore((s) => s.ui.nodePicker);
-  const toast = useStore((s) => s.ui.toast);
   const appVersion = useStore((s) => s.appVersion);
 
-  // Kokpit'te tam sayfa sütunu da örtüyor; öteki tasarımlarda gruplar yalnızca
-  // orada, sayfa terminalin yerini alıyor.
-  const columnCovered = kokpit && isFullPage(page);
-  const filesShown = treeOpen && page === null;
+  // Tam sayfa Kokpit'te ve Sıkı'da sütunu da örtüyor; öteki tasarımlarda gruplar
+  // yalnızca orada, sayfa terminalin yerini alıyor. Sıkı'da "Tüm sessionlar" da
+  // tam sayfa.
+  const settingsPage = compact && settingsOpen;
+  const columnCovered = compact ? page !== null || settingsPage : kokpit && isFullPage(page);
+  const filesShown = treeOpen && page === null && !settingsPage;
   const t = useT();
   const key = (action: string) => prettyCombo(settings.keybindings[action] ?? "");
 
@@ -420,7 +432,7 @@ export function App() {
         // ona ait iptali yutuyordu (gerekçe `escapeOwnedBy` içinde).
         if (escapeOwnedBy(event.target)) return;
         // Sayfa açıkken öneri ve arama çubuğu onun altında, görünmüyor.
-        if (!store.ui.page) {
+        if (!store.ui.page && !settingsCover(store)) {
           if (store.ui.suggest) return store.closeSuggestions();
           if (store.ui.findOpen) return store.setUi({ findOpen: false });
         }
@@ -817,7 +829,8 @@ export function App() {
           className="icon-btn view-btn settings-btn"
           title={t("app.settingsTitle", { keys: key("settings") })}
           aria-label={t("app.settings")}
-          onClick={() => setUi({ settingsOpen: true })}
+          aria-pressed={compact ? settingsOpen : undefined}
+          onClick={() => setUi({ settingsOpen: !settingsPage })}
         >
           <GearIcon size={13} />
         </button>
@@ -827,6 +840,7 @@ export function App() {
           N-Terminal
           <span className="version">{appVersion}</span>
         </div>
+        {compact && <TitleCrumb />}
 
         {/* Arama alani ORTADA: iki yanindaki esnek surukleme alanlari onu
             merkezde tutuyor. Warp'ta da ustte, ortada duruyor. */}
@@ -863,6 +877,7 @@ export function App() {
             baslik cubugu kapali (`decorations: false`) oldugu icin onun isini
             bu cubuk devraldi. macOS'ta hic cizilmiyor - orada trafik isiklari
             yerel kaliyor. */}
+        {compact && <TitleTools />}
         <WindowControls />
       </div>
 
@@ -875,14 +890,15 @@ export function App() {
           iniyor ve terminal o alanı alıyor. Kokpit'in sekme ağacı açıkken de
           yok: aynı sekmeler rayda grupların altında (bkz. `railTree`). */}
       <div className="column-slot" inert={columnCovered}>
-        {column === "sessions" && <SessionBoard />}
-        {column === "tabs" && !sidebarCollapsed && !railTree(settings.appearance) && (
+        {!compact && column === "sessions" && <SessionBoard />}
+        {compact && <CompactSidebar />}
+        {!compact && column === "tabs" && !sidebarCollapsed && !railTree(settings.appearance) && (
           <GroupSidebar />
         )}
       </div>
 
-      <div className="main" inert={page !== null}>
-        <TabBar />
+      <div className="main" inert={page !== null || settingsPage}>
+        {!compact && <TabBar />}
         <TerminalArea />
         {/* Dosya paneli terminal hücresinin ÜSTÜNDE (ızgarada aynı alan, ayrı
             bir sütun DEĞİL): açılınca terminal daralmıyor, kabuk ekranı yeniden
@@ -890,14 +906,15 @@ export function App() {
             sırası başlık çubuğundaki düğmelerin sırasıyla hâlâ aynı. Kapalıyken
             hiç çizilmiyor. */}
         {treeOpen && <FilePanel />}
-        <ContextBar />
-        <RunningLinks />
+        {!compact && <ContextBar />}
+        {!compact && <RunningLinks />}
         <CommandInput />
         <SuggestionBar />
         {historyOpen && <SidePanel />}
-        <StatusBar />
+        {compact ? <CompactStatus /> : <StatusBar />}
       </div>
 
+      {compact && page === "session" && <SessionBoard />}
       {page === "ports" && <PortsPage />}
       {page === "jobs" && <JobsPage />}
 
@@ -922,22 +939,7 @@ export function App() {
 
       <ConfirmDialog />
 
-      {toast && (
-        <div className={`toast ${toast.tone}`}>
-          {toast.text}
-          {toast.action && (
-            <button
-              type="button"
-              onClick={() => {
-                toast.action?.run();
-                useStore.getState().setUi({ toast: null });
-              }}
-            >
-              {toast.action.label}
-            </button>
-          )}
-        </div>
-      )}
+      <Toast />
 
       {closing && <div className="toast">{t("app.savingState")}</div>}
     </div>

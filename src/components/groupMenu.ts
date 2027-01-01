@@ -110,3 +110,47 @@ export function groupMenu(
     },
   ];
 }
+
+/**
+ * Bütün grupları gösteren listenin BOŞ yerine sağ tık (Premium, Klasik, Sıkı).
+ *
+ * Boşluk bütün grupların dışında ve sekme GRUBA BAĞLI DEĞİL. Etkin gruba
+ * eklemek ilk hâliydi ve istenen bu değildi: "her zaman bir grup seçili olduğu
+ * için sağ tıklayıp sekme ekle dediğimde seçili gruba ekleniyor". Gruba
+ * eklemenin yolu grubun kendi "+" düğmesi ve satır menüsü.
+ */
+export function treeMenu(options: {
+  newTabHint: string;
+  newGroupHint: string;
+  allCollapsed: boolean;
+}): MenuEntry[] {
+  const { groups, settings, ...store } = useStore.getState();
+  const onlyFavorites = settings.behavior.showOnlyFavoriteGroups;
+  return [
+    {
+      kind: "item",
+      label: t("menu.newTab"),
+      hint: options.newTabHint,
+      run: () => store.addLooseTab(),
+    },
+    {
+      kind: "item",
+      label: t("menu.newGroup"),
+      hint: options.newGroupHint,
+      run: () => store.addGroup(),
+    },
+    { kind: "separator" },
+    {
+      kind: "item",
+      label: t(options.allCollapsed ? "group.expandAll" : "group.collapseAll"),
+      disabled: groups.length === 0,
+      run: () => store.toggleAllCollapsed(),
+    },
+    {
+      kind: "check",
+      label: t("group.favoritesOnly"),
+      checked: onlyFavorites,
+      run: () => void store.patchBehavior({ showOnlyFavoriteGroups: !onlyFavorites }),
+    },
+  ];
+}

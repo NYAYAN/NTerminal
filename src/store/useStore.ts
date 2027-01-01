@@ -87,10 +87,40 @@ export const isFullPage = (page: UiState["page"]) => page === "ports" || page ==
 /** Tam sayfanın altında kalan yerler: biri açılınca sayfa kapanıyor. */
 const UNDER_PAGE = ["column", "historyOpen", "treeOpen", "findOpen"] as const;
 
+/** Sıkı tasarımda Ayarlar da bir tam sayfa; ötekilerde üstteki pencere. */
+export const settingsCover = (s: Pick<Store, "ui" | "settings">) =>
+  s.ui.settingsOpen && s.settings.appearance.design === "compact";
+
 /** Sayfanın arkasındaki sekmeye bir şey yapıldı: kullanıcı onu görmek istiyor. */
 function leavePage() {
   const { ui, setUi } = useStore.getState();
   if (ui.page) setUi({ page: null });
+}
+
+/** Terminalin ekranını örten bir şey açık mı. */
+function covered(): boolean {
+  const { ui } = useStore.getState();
+  return ui.page !== null || ui.settingsOpen || (ui.treeOpen && ui.viewerPath !== null);
+}
+
+/**
+ * Kullanıcı bu sekmeyi görüyor mu. Odak şart: pencere başka bir programın
+ * arkasında da "görünür" sayılıyor.
+ */
+export function looking(tabId: string): boolean {
+  if (document.hidden || !document.hasFocus() || covered()) return false;
+  return useStore.getState().activeTab()?.tab.id === tabId;
+}
+
+/** Biten işi yazar; bakılan sekmede ve `null` ile siler. */
+export function markFinished(tabId: string, how: "ok" | "fail" | null) {
+  const { finished } = useStore.getState();
+  const mark = how && !looking(tabId) ? how : undefined;
+  if (finished[tabId] === mark) return;
+  const next = { ...finished };
+  if (mark) next[tabId] = mark;
+  else delete next[tabId];
+  useStore.setState({ finished: next });
 }
 
 export const sessions = new Map<string, TerminalSession>();
@@ -486,6 +516,8 @@ export interface UiState {
    * kendi yerel durumunda — bu alan yalnızca AÇILIŞ bölümünü söylüyor.
    */
   settingsSection: Section | null;
+  /** Yedekleme "İçe al" sekmesiyle açılsın; `settingsSection` gibi bir kez okunuyor. */
+  backupImport: boolean;
   toast: { text: string; tone: "ok" | "err" | "info"; action?: ToastAction } | null;
   /** Açık onay penceresi; yoksa null. */
   confirm: ConfirmRequest | null;
@@ -532,6 +564,11 @@ interface Store {
   running: Record<string, boolean>;
   /** Sekme kimliği -> kabuk süreci bitti mi. */
   exited: Record<string, boolean>;
+  /**
+   * Siz bakmıyorken biten iş, sekme başına: komut ya da Claude'un turu. Sekmeye
+   * bakınca siliniyor (`startTurnNotices`); Sıkı'nın ağacı ✓ ve × ile çiziyor.
+   */
+  finished: Record<string, "ok" | "fail">;
   /** Favori komutlar; kullanıcının belirlediği sırada. */
   favorites: Favorite[];
   /**
@@ -978,6 +1015,7 @@ type PerTabMaps = Pick<
   Store,
   | "running"
   | "exited"
+  | "finished"
   | "sessionEpoch"
   | "inputSignals"
   | "runLinks"
@@ -1002,6 +1040,7 @@ export function dropTabKeys(state: PerTabMaps, tabId: string): PerTabMaps {
   return {
     running: omit(state.running),
     exited: omit(state.exited),
+    finished: omit(state.finished),
     sessionEpoch: omit(state.sessionEpoch),
     inputSignals: omit(state.inputSignals),
     runLinks: omit(state.runLinks),
@@ -1120,6 +1159,7 @@ export const useStore = create<Store>((set, get) => ({
   restoredSession: false,
   running: {},
   exited: {},
+  finished: {},
   sessionEpoch: {},
   statusTick: 0,
   themeEpoch: 0,
@@ -1168,6 +1208,7 @@ export const useStore = create<Store>((set, get) => ({
     renamingTabId: null,
     editingGroupId: null,
     settingsSection: null,
+    backupImport: false,
     toast: null,
     confirm: null,
     suggest: null,
@@ -1975,14 +2016,16 @@ export const useStore = create<Store>((set, get) => ({
       },
       onCommandStart: (command) => {
         set({ running: { ...get().running, [tab.id]: true } });
+        markFinished(tab.id, null);
         get().updateTab(tab.id, { lastCommand: command });
         // Öneri kaynağı anında güncellensin: yeni çalıştırdığınız komut
         // hemen önerilebilir olmalı.
         get().noteCommand(command, sessions.get(tab.id)?.cwd ?? null, tab.id);
         get().closeSuggestions();
       },
-      onCommandEnd: () => {
+      onCommandEnd: (_command, exitCode) => {
         set({ running: { ...get().running, [tab.id]: false } });
+        markFinished(tab.id, exitCode ? "fail" : "ok");
         // Komut klasör açmış/silmiş olabilir (`mkdir`, `rm`): `cd` önerisinin
         // dizin listeleri bir sonraki tuşta diskten yeniden okunsun.
         forgetDirListings();
@@ -2133,7 +2176,7 @@ export const useStore = create<Store>((set, get) => ({
     for (const group of get().groups) {
       for (const tab of group.tabs) epochs[tab.id] = (epochs[tab.id] ?? 0) + 1;
     }
-    set({ running: {}, exited: {}, sessionEpoch: epochs });
+    set({ running: {}, exited: {}, finished: {}, sessionEpoch: epochs });
     await get().bootstrap();
   },
 
@@ -2443,12 +2486,13 @@ export const useStore = create<Store>((set, get) => ({
 
   toggleColumn(column) {
     // Sayfa sütunu örtüyor olabilir: arkada açık duran panel "kapat" değil, "göster".
-    const shown = !isFullPage(get().ui.page) && get().ui.column === column;
+    const shown =
+      !isFullPage(get().ui.page) && !settingsCover(get()) && get().ui.column === column;
     get().setUi({ column: shown ? "tabs" : column });
   },
 
   togglePage(page) {
-    if (get().ui.page === page) get().closePage();
+    if (get().ui.page === page && !settingsCover(get())) get().closePage();
     else get().setUi({ page });
   },
 
@@ -2462,10 +2506,16 @@ export const useStore = create<Store>((set, get) => ({
   setUi(patch) {
     const ui = { ...get().ui, ...patch };
     // Sayfanın altında kalacak bir şey açıldı: kullanıcı onu görmek istiyor.
-    if (!("page" in patch) && UNDER_PAGE.some((key) => patch[key])) {
+    const under = UNDER_PAGE.some((key) => patch[key]);
+    if (!("page" in patch) && under) {
       ui.page = patch.column === "sessions" ? "session" : null;
     }
+    if ((under || patch.page) && !patch.settingsOpen && settingsCover(get())) {
+      ui.settingsOpen = false;
+    }
     if (ui.page === "session" && ui.column !== "sessions") ui.page = null;
+    // Sıkı'da liste de sayfada: sayfadan çıkan sekmelerine dönüyor.
+    if (!ui.page && get().settings.appearance.design === "compact") ui.column = "tabs";
     set({ ui });
   },
 

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useT } from "../lib/i18n";
 import { keyBarInfo } from "../lib/keyPrograms";
 import { sessions, useStore } from "../store/useStore";
+import { RunningTime } from "./RunningTime";
 
 interface KeyBarProps {
   tabId: string;
@@ -61,6 +62,7 @@ export function KeyBar({ tabId, program, command, armed, rowStyle }: KeyBarProps
       <span className="keys-name">{info.name ?? t("input.keysProgram")}</span>
       <span className="running-text">{armed ? t("input.stopAgain") : t(info.hint)}</span>
       <span className="spacer" />
+      <RunningTime tabId={tabId} />
       {info.actions.map((action) => (
         <button
           key={action.label}

@@ -1,5 +1,6 @@
 import { DESIGNS, type Design } from "../lib/design";
 import { useT } from "../lib/i18n";
+import { useCompact } from "./useCompact";
 
 /**
  * Tasarım seçici: her tasarım bir kart, kart o tasarımın küçük bir şeması.
@@ -24,6 +25,25 @@ export function DesignPicker({
   onChange: (id: Design) => void;
 }) {
   const t = useT();
+  const compact = useCompact();
+
+  if (compact) {
+    return (
+      <select
+        value={value}
+        aria-label={t("settings.designLabel")}
+        title={t(DESIGNS.find((design) => design.id === value)!.descKey)}
+        onChange={(e) => onChange(e.target.value as Design)}
+      >
+        {DESIGNS.map((design) => (
+          <option key={design.id} value={design.id}>
+            {t(design.nameKey)}
+          </option>
+        ))}
+      </select>
+    );
+  }
+
   return (
     <div className="design-grid" role="radiogroup" aria-label={t("settings.designLabel")}>
       {DESIGNS.map((design) => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatAgo, formatShortAgo, formatUptime } from "./format";
+import { formatAgo, formatClock, formatShortAgo, formatUptime } from "./format";
 
 describe("geçen süre", () => {
   const simdi = new Date(2026, 10, 9, 23, 0, 0).getTime();
@@ -47,4 +47,14 @@ describe("formatShortAgo", () => {
     expect(once(24 * 1440)).toBe("30.11.26");
     expect(formatShortAgo(0, simdi)).toBe("");
   });
+});
+
+it("sayaç saniyeyi hep iki haneli yazıyor, saati yalnızca varsa", () => {
+  expect([0, 7_900, 760_000, 8_048_000, 90_000_000].map(formatClock)).toEqual([
+    "0:00",
+    "0:07",
+    "12:40",
+    "2:14:08",
+    "25:00:00",
+  ]);
 });

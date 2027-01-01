@@ -83,8 +83,9 @@ tek tuşla geçin (macOS'ta ⌘⇧E, Windows'ta Ctrl+Shift+E).
 
 ### Size göre
 
-Üç tasarım (varsayılan Kokpit, Premium, Klasik), açık ve koyu renk temaları;
-yazı tipi, satır aralığı, istem renkleri, kabuk profilleri ve kısayollar.
+Dört tasarım (varsayılan Kokpit; Premium, Klasik ve terminale en çok yer bırakan
+Sıkı), açık ve koyu renk temaları; yazı tipi, satır aralığı, istem renkleri, kabuk
+profilleri ve kısayollar.
 Değişiklikler anında uygulanır. Bütün yapılandırmanızı tek dosyayla başka bir
 bilgisayara taşıyabilirsiniz (*Ayarlar › Yedekleme*).
 

@@ -21,6 +21,7 @@ import { dropTabKeys } from "./useStore";
 const durum = () => ({
   running: { a: true, b: false },
   exited: { a: false, b: true },
+  finished: { a: "ok" as const, b: "fail" as const },
   sessionEpoch: { a: 3, b: 1 },
   inputSignals: {
     a: { atPrompt: true, altScreen: false, integration: true },

@@ -7,7 +7,7 @@ export function formatWhen(ms: number): string {
   const date = new Date(ms);
   const now = new Date();
   const locale = localeTag();
-  const time = date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+  const time = formatTime(ms);
 
   const sameDay =
     date.getFullYear() === now.getFullYear() &&
@@ -48,6 +48,27 @@ export function formatAgo(ms: number, now: number = Date.now()): string {
   if (days < 30) return t("unit.agoDay", { n: days });
   if (days < 365) return t("unit.agoMonth", { n: Math.floor(days / 30) });
   return t("unit.agoYear", { n: Math.floor(days / 365) });
+}
+
+/** Gün başlığı: "Bugün", "Dün", "26 Aralık"; başka yılınki yılıyla. */
+export function formatDay(ms: number, now: number = Date.now()): string {
+  const day = (at: number, back = 0) => {
+    const date = new Date(at);
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate() - back).getTime();
+  };
+  if (day(ms) === day(now)) return t("unit.dayToday");
+  if (day(ms) === day(now, 1)) return t("unit.dayYesterday");
+  const sameYear = new Date(ms).getFullYear() === new Date(now).getFullYear();
+  return new Date(ms).toLocaleDateString(localeTag(), {
+    day: "numeric",
+    month: "long",
+    ...(sameYear ? {} : { year: "numeric" }),
+  });
+}
+
+/** "23:39" */
+export function formatTime(ms: number): string {
+  return new Date(ms).toLocaleTimeString(localeTag(), { hour: "2-digit", minute: "2-digit" });
 }
 
 /** Dar satırlar için: "6 dk", "4 g", bir haftadan eskisi tarih (30.11.26). */
@@ -95,6 +116,15 @@ export function formatUptime(ms: number): string {
   const hours = Math.floor(min / 60);
   if (hours < 24) return t("unit.hourMin", { h: hours, m: min % 60 });
   return t("unit.dayHour", { d: Math.floor(hours / 24), h: hours % 24 });
+}
+
+/** Sayaç gibi: "0:07", "12:40", "2:14:08". */
+export function formatClock(ms: number): string {
+  const total = Math.floor(Math.max(0, ms) / 1000);
+  const two = (n: number) => String(n).padStart(2, "0");
+  const minutes = Math.floor(total / 60) % 60;
+  const hours = Math.floor(total / 3600);
+  return `${hours ? `${hours}:${two(minutes)}` : minutes}:${two(total % 60)}`;
 }
 
 export function formatBytes(bytes: number): string {

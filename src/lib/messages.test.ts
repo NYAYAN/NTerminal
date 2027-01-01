@@ -127,6 +127,10 @@ describe("büyük harf düzeni", () => {
     "unit.agoNow",
     "unit.shortNow",
     "transfer.defaultFileName",
+    // Örnek terminaldeki klasör ve dosya adları (`AppearancePreview`).
+    "preview.folder",
+    "preview.passed",
+    "preview.failed",
   ]);
 
   it("metinler büyük harfle başlıyor", () => {

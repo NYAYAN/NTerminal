@@ -4,6 +4,7 @@ import { BOARD_WIDTH, setBoard } from "../lib/agentMeta";
 import { useT } from "../lib/i18n";
 import { useAgents } from "../store/useAgents";
 import { useStore } from "../store/useStore";
+import { dragWidth } from "./dragWidth";
 import { ArrowIcon, SearchIcon } from "./Icons";
 import { SidebarToggle } from "./SidebarToggle";
 
@@ -38,7 +39,14 @@ export function ColumnPanel({
           {bar}
         </div>
         {children}
-        <div className="sidebar-resize" onMouseDown={startResize} />
+        <div
+          className="sidebar-resize"
+          onMouseDown={(e) =>
+            dragWidth(e, BOARD_WIDTH, (chosen) =>
+              useAgents.getState().changeMeta((m) => setBoard(m, { width: chosen })),
+            )
+          }
+        />
       </aside>
       {beside}
     </>
@@ -74,30 +82,4 @@ export function PanelSearch({
       />
     </div>
   );
-}
-
-/** Sağ kenar: sürerken DOM'a, bırakınca belgeye; sürüklemeden basmak yazmıyor. */
-function startResize(event: React.MouseEvent<HTMLElement>) {
-  const panel = event.currentTarget.parentElement;
-  if (event.button !== 0 || !panel) return;
-  event.preventDefault();
-  const startX = event.clientX;
-  const startWidth =
-    Math.round(panel.getBoundingClientRect().width) || parseInt(panel.style.width, 10);
-  let width: number | null = null;
-  const move = (e: MouseEvent) => {
-    width = Math.min(
-      BOARD_WIDTH.max,
-      Math.max(BOARD_WIDTH.min, Math.round(startWidth + e.clientX - startX)),
-    );
-    panel.style.width = `${width}px`;
-  };
-  const up = () => {
-    window.removeEventListener("mousemove", move);
-    window.removeEventListener("mouseup", up);
-    const chosen = width;
-    if (chosen !== null) useAgents.getState().changeMeta((m) => setBoard(m, { width: chosen }));
-  };
-  window.addEventListener("mousemove", move);
-  window.addEventListener("mouseup", up);
 }

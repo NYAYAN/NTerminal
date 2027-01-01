@@ -1,0 +1,4894 @@
+/*
+ * Sıkı (İngilizcede Compact) — dördüncü tasarım.
+ *
+ * İSTEK: "yeni bir tasarım üzerinde çalışır, compact ve profesyonel olması
+ * önemli … Tüm ekranları düşünerek tasarlamalarını yap." Çizimler görülüp
+ * onaylandı: "Bunu yeni tasarım olarak ekleyelim … Kişi isterse görünümde bu
+ * tasarımı seçebilir olsun." Kararlar ve ölçülen kazanç NOTLAR.md'de, 1.48.
+ *
+ * Üç kural:
+ *
+ *  - Ölçüler tek yerde (aşağıdaki değişkenler) ve arayüz yazısıyla büyüyor.
+ *  - Renkler temadan türüyor; bu dosyada tema rengi yok. Yüzeyler, seçili satır ve
+ *    yazı tonları (`--c-side`, `--c-raised`, `--c-sel`, `--c-fill`, `--c-dim`,
+ *    `--c-ok/warn/err/accent` ile `--c-sel-…` karşılıkları) karşıtlığı ölçülerek
+ *    `themes.ts`teki `compactColors`ta çıkıyor.
+ *  - Taban `global.css`: burada yalnızca ondan ayrılan yerler var. Kuralların
+ *    hepsi `data-design="compact"` altında, öbür tasarımlar etkilenmiyor
+ *    (testi `premium.test.ts`).
+ *
+ * `:where(:root[…]) body` ile başlayanlar etiket kuralları: tabandaki etiket
+ * kuralından bir basamak güçlü, bileşenlerin sınıf kuralları onları ezebiliyor.
+ *
+ * Pencere eşikleri `@container app` ve em: yazı büyüyünce dar yerleşime daha
+ * erken geçiliyor. `@media`nın em'i kullanıcının yazı boyunu bilmiyor.
+ */
+
+/* ------------------------------------------------------------------ ölçüler */
+
+:root[data-design="compact"] {
+  --radius: 4px;
+  --radius-lg: 6px;
+  /* Küçük yazı; arayüz yazısından iki piksel küçük, 11,5 pikselin altına inmiyor. */
+  --c-small: max(11.5px, 1rem - 2px);
+  --c-line-h: calc(1rem + 6px);
+  --c-small-h: calc(var(--c-small) + 6px);
+  /* Başlık çubuğu, sayfa ve panel başlığı / liste satırı / tablo satırı / denetim. */
+  --c-bar: calc(1rem + 20px);
+  --c-row: calc(1rem + 10px);
+  --c-trow: calc(1rem + 14px);
+  --c-ctl: calc(1rem + 12px);
+
+  --c-line: color-mix(in srgb, var(--text) 14%, var(--border));
+  --c-shadow: 0 10px 30px rgb(0 0 0 / 0.5);
+}
+
+:root[data-design="compact"][data-tone="light"] {
+  --c-line: color-mix(in srgb, var(--text) 24%, var(--border));
+  --c-shadow: 0 10px 28px rgb(31 35 40 / 0.2);
+}
+
+/* Tabandaki kurallar da bu tonları kullansın. Kökte satır içi stil var, o yüzden
+   değişkenler bir alttaki öğede değişiyor. */
+:root[data-design="compact"] body {
+  --text-dim: var(--c-dim);
+  --ok: var(--c-ok);
+  --warn: var(--c-warn);
+  --err: var(--c-err);
+  --accent: var(--c-accent);
+}
+
+/* Seçili satır ve basılı düğme: zemini dolu, üstündeki soluk ve renkli yazılar
+   güçleniyor. */
+:root[data-design="compact"] :is(
+  .nav-row,
+  .suggest-row,
+  .tree-row,
+  .file-result,
+  .hit-line,
+  .palette-row,
+  .pop-row,
+  .pop-group,
+  .git-push
+).on,
+:root[data-design="compact"] .git-item.open > .git-head,
+:root[data-design="compact"] .ports-row.sel,
+:root[data-design="compact"] .board-list :is(.board-row[aria-pressed="true"], .board-head[data-picked]),
+:root[data-design="compact"] .jobs-list .jobs-line[aria-pressed="true"],
+:root[data-design="compact"] .agents-tool[aria-pressed="true"],
+:root[data-design="compact"] .ctx-item:is(:hover, .open):not(:disabled) {
+  --c-dim: var(--c-sel-dim);
+  --text-dim: var(--c-sel-dim);
+  --ok: var(--c-sel-ok);
+  --warn: var(--c-sel-warn);
+  --err: var(--c-sel-err);
+  --accent: var(--c-sel-accent);
+}
+
+/* ----------------------------------------------------------------- denetimler */
+
+:where(:root[data-design="compact"]) body button {
+  min-height: var(--c-ctl);
+}
+
+:where(:root[data-design="compact"]) body button:active:not(:disabled) {
+  transform: none;
+}
+
+/* Klavye odağı her yerde aynı çizgi. */
+:where(:root[data-design="compact"]) body button:focus-visible,
+:root[data-design="compact"] .icon-btn:focus-visible,
+:root[data-design="compact"] .agent-row:focus-visible,
+:root[data-design="compact"] .win-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  box-shadow: none;
+}
+
+:where(:root[data-design="compact"]) body :is(input, select, textarea) {
+  border-color: var(--c-line);
+}
+
+:where(:root[data-design="compact"]) body :is(input, select, textarea):focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  box-shadow: none;
+}
+
+:where(:root[data-design="compact"]) body button.outline {
+  border-color: var(--c-line);
+}
+
+:root[data-design="compact"] .icon-btn {
+  position: relative;
+  flex: none;
+  justify-content: center;
+  gap: 4px;
+  min-width: 24px;
+  width: auto;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border-radius: var(--radius);
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .icon-btn:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+:root[data-design="compact"] .icon-btn.on {
+  background: var(--c-fill);
+  color: var(--text);
+}
+
+/* Süzgeç ve seçenek dizisi: kutusuz, seçili olanın zemini dolu. */
+:root[data-design="compact"] .seg {
+  display: inline-flex;
+  gap: 2px;
+  border: none;
+  overflow: visible;
+}
+
+:root[data-design="compact"] .seg button {
+  height: var(--c-row);
+  min-height: 0;
+  padding: 0 8px;
+  border-radius: var(--radius);
+  color: var(--c-dim);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+:root[data-design="compact"] .seg button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+:root[data-design="compact"] .seg button.on,
+:root[data-design="compact"] .seg button.on:hover:not(:disabled) {
+  background: var(--c-fill);
+  color: var(--text);
+  font-weight: 600;
+}
+
+:root[data-design="compact"] .switch {
+  width: 28px;
+  height: 16px;
+}
+
+:root[data-design="compact"] .switch,
+:root[data-design="compact"] .switch:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--c-dim) 82%, var(--surface));
+}
+
+:root[data-design="compact"] .switch[aria-checked="true"],
+:root[data-design="compact"] .switch[aria-checked="true"]:hover:not(:disabled) {
+  background: var(--accent-solid);
+}
+
+:root[data-design="compact"] .switch::before {
+  width: 12px;
+  height: 12px;
+  box-shadow: none;
+}
+
+:root[data-design="compact"] .switch[aria-checked="true"]::before {
+  transform: translateX(12px);
+}
+
+/* Onay kutusu iki sistemde de aynı: boşta ince çerçeve, seçiliyken dolu. */
+:root[data-design="compact"] input[type="checkbox"] {
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 14px;
+  min-width: 0;
+  height: 14px;
+  margin: 0;
+  padding: 0;
+  border: 1.5px solid color-mix(in srgb, var(--text) 42%, var(--surface));
+  border-radius: 3px;
+  background: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+:root[data-design="compact"] input[type="checkbox"]:is(:checked, :indeterminate) {
+  border-color: var(--accent-solid);
+  background: var(--accent-solid);
+}
+
+:root[data-design="compact"] input[type="checkbox"]:checked::before {
+  content: "";
+  width: 9px;
+  height: 8px;
+  background: var(--accent-fg);
+  clip-path: polygon(12% 42%, 0 57%, 38% 100%, 100% 16%, 87% 2%, 37% 71%);
+}
+
+:root[data-design="compact"] input[type="checkbox"]:indeterminate::before {
+  content: "";
+  width: 7px;
+  height: 2px;
+  background: var(--accent-fg);
+  clip-path: none;
+}
+
+:root[data-design="compact"] input[type="checkbox"]:disabled {
+  opacity: 0.5;
+}
+
+:root[data-design="compact"] .jobs-badge {
+  top: -2px;
+  right: -3px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  font-size: 11px;
+  line-height: 15px;
+}
+
+/* ------------------------------------------------------------- durum işareti */
+
+:root[data-design="compact"] .tab-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+}
+
+:root[data-design="compact"] .tab-mark:is(.run, .wait, .off)::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+:root[data-design="compact"] .tab-mark.run::before {
+  background: var(--ok);
+}
+
+:root[data-design="compact"] .tab-mark.wait::before {
+  border-radius: 1px;
+  background: var(--warn);
+  transform: rotate(45deg);
+}
+
+:root[data-design="compact"] .tab-mark.off::before {
+  border: 1.5px solid var(--c-dim);
+}
+
+:root[data-design="compact"] .tab-mark.done {
+  color: var(--accent);
+}
+
+:root[data-design="compact"] .tab-mark.fail {
+  color: var(--err);
+}
+
+:root[data-design="compact"] .group-sq {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--c-dim);
+}
+
+/* Açılır kutunun oku iki sistemde de aynı; rengi orta gri, iki temada okunuyor. */
+:root[data-design="compact"] select {
+  padding-right: 24px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.8 3.4 L5 6.6 L8.2 3.4' fill='none' stroke='%23889099' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right 7px center;
+  background-size: 11px;
+  background-repeat: no-repeat;
+  appearance: none;
+  -webkit-appearance: none;
+}
+/* ------------------------------------------------------------------ çerçeve */
+
+:root[data-design="compact"] .app {
+  grid-template-rows: var(--c-bar) minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
+  container: app / inline-size;
+  --c-find: 21.43rem;
+}
+
+/*
+ * Orta sütun: terminal, komut satırı, durum satırı. Yan panel sağda ve üçünün
+ * yanında; açıkken terminal daralıyor (Kokpit'teki gibi), dar pencerede üste
+ * biniyor.
+ */
+:root[data-design="compact"] .main {
+  position: relative;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "terminal panel"
+    "input panel"
+    "status panel";
+  container: main / inline-size;
+}
+
+/* -------------------------------------------------------------- başlık çubuğu */
+
+/*
+ * Dosyalar · Ayarlar · ad · bulunduğunuz sekme | arama | düğmeler. Arama
+ * pencerenin tam ortasında ve akışın dışında: sekme adı uzadıkça kaymıyor.
+ * Sekmenin yeri kalan boşluğun hepsi, pencere oradan sürükleniyor.
+ */
+:root[data-design="compact"] .titlebar {
+  --c-title-x: 6px;
+  /* Ad ve sürümün eni. */
+  --c-brand: 11.5rem;
+  /* Bulunduğunuz yere kalan: arama kutusunun sol kenarına kadar. */
+  --c-crumb: calc(50cqw - var(--c-find) / 2 - var(--c-brand) - 80px - var(--c-title-x));
+  position: relative;
+  display: grid;
+  grid-template-columns: auto auto auto minmax(0, 1fr) auto auto;
+  gap: 0;
+  padding: 0 0 0 var(--c-title-x);
+  background: var(--c-side);
+}
+
+:root[data-design="compact"][data-platform="macos"] .titlebar {
+  --c-title-x: 78px;
+  padding-right: 8px;
+}
+
+:root[data-design="compact"] .titlebar .drag {
+  display: none;
+}
+
+:root[data-design="compact"] .titlebar .settings-btn {
+  margin-left: 4px;
+}
+
+:root[data-design="compact"] .titlebar .settings-btn[aria-pressed="true"] {
+  background: var(--c-fill);
+  color: var(--text);
+}
+
+:root[data-design="compact"] .titlebar .brand {
+  gap: 6px;
+  margin-left: 4px;
+  padding: 0 6px;
+  letter-spacing: 0;
+}
+
+:root[data-design="compact"] .titlebar .version {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .title-crumb {
+  position: relative;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin: 0 12px 0 4px;
+  padding-left: 7px;
+}
+
+:root[data-design="compact"] .title-crumb:not(:empty)::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 16px;
+  background: var(--c-line);
+}
+
+/* Aramanın altına girmiyor: soldaki öğeler en çok ad + 74px. */
+:root[data-design="compact"] .crumb {
+  min-width: 0;
+  max-width: var(--c-crumb);
+  height: 24px;
+  min-height: 0;
+  padding: 0 4px;
+  color: var(--c-dim);
+  font-weight: 400;
+}
+
+:root[data-design="compact"] .crumb > :is(.crumb-group, b) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Yer yetmezse önce grup adı kısalıyor; çok uzun sekme adı ona da yer bırakıyor. */
+:root[data-design="compact"] .crumb > .crumb-group {
+  flex-shrink: 30;
+}
+
+:root[data-design="compact"] .crumb > b {
+  max-width: max(calc(var(--c-crumb) - 6rem), calc(var(--c-crumb) * 0.7));
+  color: var(--text);
+  font-weight: 600;
+}
+
+:root[data-design="compact"] .title-crumb .rename-input {
+  flex: 0 1 18rem;
+  max-width: var(--c-crumb);
+  height: 24px;
+  padding: 0 6px;
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .titlebar-search {
+  position: absolute;
+  left: calc(50% - var(--c-find) / 2);
+  width: var(--c-find);
+  min-width: 0;
+  max-width: none;
+  height: var(--c-row);
+  min-height: 0;
+  border-color: var(--c-line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--c-dim);
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: normal;
+}
+
+:root[data-design="compact"] .titlebar-search .kbd {
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .title-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+:root[data-design="compact"] .title-tool {
+  position: relative;
+  justify-content: center;
+  width: 28px;
+  height: 26px;
+  min-height: 0;
+  padding: 0;
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .title-tool:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+:root[data-design="compact"] .title-tool.on {
+  background: var(--c-fill);
+  color: var(--text);
+}
+
+:root[data-design="compact"] .title-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--c-line);
+}
+
+:root[data-design="compact"] .win-controls {
+  margin: 0 0 0 8px;
+}
+
+:root[data-design="compact"] .win-btn {
+  width: 44px;
+  min-width: 44px;
+}
+
+/* ------------------------------------------------------------ kenar çubuğu */
+
+:root[data-design="compact"] .sidebar {
+  background: var(--c-side);
+}
+
+:root[data-design="compact"] .sidebar-head {
+  height: var(--c-bar);
+  gap: 2px;
+  padding: 0 6px 0 5px;
+  color: var(--c-dim);
+  font-size: 1rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+:root[data-design="compact"] .sidebar-caption {
+  flex: 1 1 0;
+  padding-left: 4px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+:root[data-design="compact"] .icon-btn.narrow {
+  min-width: 18px;
+}
+
+:root[data-design="compact"] .nav-tree .sidebar-scroll {
+  padding: 0 4px 6px;
+}
+
+:root[data-design="compact"] .nav-tree .sidebar-scroll > .hint {
+  margin: 0;
+  padding: 8px;
+  text-align: left;
+}
+
+/* Satır: işaret, ad, soluk ek; sağda göstergeler, üzerine gelince düğmeler. */
+:root[data-design="compact"] .nav-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: var(--c-row);
+  min-height: 0;
+  padding: 0 6px 0 4px;
+  border: none;
+  border-radius: var(--radius);
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+:root[data-design="compact"] .nav-row:hover {
+  background: var(--hover);
+}
+
+:root[data-design="compact"] .nav-row.on {
+  background: var(--c-sel);
+}
+
+:root[data-design="compact"] .nav-row.leaf {
+  padding-left: 24px;
+}
+
+:root[data-design="compact"] .nav-row.add {
+  padding-left: 6px;
+  gap: 8px;
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .nav-row.leaf.add {
+  padding-left: 25px;
+}
+
+:root[data-design="compact"] .nav-group {
+  position: relative;
+}
+
+:root[data-design="compact"] .nav-group + .nav-group,
+:root[data-design="compact"] .nav-group + .nav-row {
+  margin-top: 4px;
+}
+
+:root[data-design="compact"] .nav-row.head + .nav-row {
+  margin-top: 2px;
+}
+
+:root[data-design="compact"] .nav-caret {
+  flex: none;
+  justify-content: center;
+  width: 16px;
+  height: 20px;
+  min-height: 0;
+  padding: 0;
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .nav-name {
+  flex: 0 1 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root[data-design="compact"] .nav-row.head > .nav-name {
+  display: block;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-weight: 600;
+  text-align: left;
+}
+
+:root[data-design="compact"] .nav-row.leaf.on .nav-name {
+  font-weight: 600;
+}
+
+:root[data-design="compact"] .nav-row.leaf.off .nav-name {
+  color: var(--c-dim);
+}
+
+/* Ek yazı yalnızca 48 piksel kalıyorsa görünüyor, yoksa alt satıra düşüp kırpılıyor. */
+:root[data-design="compact"] .nav-text {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  height: var(--c-row);
+  overflow: hidden;
+  line-height: var(--c-row);
+}
+
+:root[data-design="compact"] .nav-note {
+  flex: 1 1 48px;
+  min-width: 48px;
+  overflow: hidden;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+  text-overflow: ellipsis;
+}
+
+:root[data-design="compact"] .nav-note.mono {
+  font-family: var(--mono-font);
+}
+
+:root[data-design="compact"] .nav-end,
+:root[data-design="compact"] .nav-acts {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .nav-end > span {
+  display: inline-flex;
+}
+
+:root[data-design="compact"] .nav-acts {
+  display: none;
+  gap: 0;
+}
+
+:root[data-design="compact"] .nav-acts .icon-btn {
+  min-width: 22px;
+  height: 22px;
+}
+
+:root[data-design="compact"] .nav-row:is(:hover, :has(.nav-acts :focus-visible)):has(.nav-acts) .nav-end {
+  display: none;
+}
+
+:root[data-design="compact"] .nav-row:is(:hover, :has(.nav-acts :focus-visible)) .nav-acts {
+  display: flex;
+}
+
+:root[data-design="compact"] .grail-tab-port {
+  color: var(--ok);
+  font-family: var(--mono-font);
+}
+
+/* Sürükleme çizgisi: grubun, sekmenin ve raydaki karonun kenarında. */
+:root[data-design="compact"] :is(.nav-group, .nav-row, .nav-tile)[data-drop]::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: 4px;
+  right: 4px;
+  top: -2px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+:root[data-design="compact"] :is(.nav-group, .nav-row, .nav-tile)[data-drop="after"]::after {
+  top: auto;
+  bottom: -2px;
+}
+
+:root[data-design="compact"] .nav-row[data-into] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+:root[data-design="compact"] :is(.nav-group, .nav-row, .nav-tile).dragging {
+  opacity: 0.45;
+}
+
+:root[data-design="compact"] .nav-row.editing {
+  background: var(--hover);
+}
+
+/* Kapalı kenar çubuğu: grupların baş harfli rayı. */
+:root[data-design="compact"] .nav-rail {
+  grid-area: sidebar;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 44px;
+  min-height: 0;
+  padding: 5px 0;
+  border-right: 1px solid var(--border);
+  background: var(--c-side);
+}
+
+:root[data-design="compact"] .nav-tiles {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 0;
+  padding: 5px 0;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+
+:root[data-design="compact"] .nav-tile {
+  position: relative;
+  flex: none;
+  justify-content: center;
+  width: calc(1rem + 16px);
+  height: var(--c-trow);
+  min-height: 0;
+  padding: 0;
+  font-size: var(--c-small);
+  font-weight: 600;
+}
+
+:root[data-design="compact"] .nav-tile.on {
+  background: var(--c-sel);
+}
+
+:root[data-design="compact"] .nav-tile.add {
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .nav-tile:not(.add)::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 2px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--group-color);
+}
+
+:root[data-design="compact"] .nav-tile > .tab-mark {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+}
+
+/* Satırın ve karonun yanında açılan kutular (`railParts`). */
+:root[data-design="compact"] .grail-pop,
+:root[data-design="compact"] .grail-tip {
+  position: fixed;
+  z-index: 301;
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-lg);
+  background: var(--c-raised);
+  box-shadow: var(--c-shadow);
+}
+
+:root[data-design="compact"] .grail-pop {
+  display: flex;
+  align-items: center;
+  padding: 6px;
+}
+
+:root[data-design="compact"] .grail-pop .rename-input {
+  flex: none;
+  width: 16rem;
+  height: var(--c-ctl);
+  padding: 0 8px;
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .grail-pop .color-picker {
+  gap: 8px;
+}
+
+:root[data-design="compact"] .grail-pop .color-swatches:has(> .color-panel) {
+  width: 13.5rem;
+}
+
+:root[data-design="compact"] .grail-tip {
+  z-index: 302;
+  transform: translateY(-50%);
+  padding: 3px 8px;
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: var(--c-small);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* -------------------------------------------------- kenar çubuğunda Sessions */
+
+:root[data-design="compact"] .agents-head {
+  height: var(--c-trow);
+  gap: 2px;
+  padding: 0 6px 0 4px;
+}
+
+:root[data-design="compact"] .agents-toggle {
+  gap: 6px;
+  min-height: 0;
+  height: var(--c-row);
+  color: var(--ink, var(--c-dim));
+}
+
+:root[data-design="compact"] .agents-toggle > svg {
+  width: 12px;
+  height: 12px;
+}
+
+:root[data-design="compact"] .agents-project {
+  font-size: var(--c-small);
+  font-weight: 400;
+}
+
+:root[data-design="compact"] .agents-tools {
+  gap: 2px;
+  padding: 0 6px 2px 8px;
+}
+
+:root[data-design="compact"] .agents-tool {
+  height: calc(var(--c-row) - 2px);
+  min-height: 0;
+  border-radius: var(--radius);
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .agents-tool[aria-pressed="true"] {
+  background: var(--c-fill);
+}
+
+:root[data-design="compact"] .agents-scroll {
+  padding: 0 4px 6px;
+}
+
+:root[data-design="compact"] .agents-part + .agents-part {
+  margin-top: 2px;
+}
+
+:root[data-design="compact"] .agents-group-head {
+  height: var(--c-row);
+}
+
+:root[data-design="compact"] .agents-group-name {
+  font-size: 1rem;
+}
+
+/* Grubun rengi yazıda değil karede; sayı sağda, üzerine gelince yerine ⋯. */
+:root[data-design="compact"] .agents-group > .agents-group-head {
+  position: relative;
+}
+
+:root[data-design="compact"] .agents-group > .agents-group-head .agents-toggle {
+  color: var(--text);
+}
+
+:root[data-design="compact"] .agents-group > .agents-group-head .agents-group-name::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: var(--ink, var(--c-dim));
+}
+
+:root[data-design="compact"] .agents-group > .agents-group-head .agents-count {
+  margin-left: auto;
+}
+
+:root[data-design="compact"] .agents-group > .agents-group-head > .icon-btn {
+  position: absolute;
+  right: 0;
+  opacity: 0;
+}
+
+:root[data-design="compact"] .agents-group > .agents-group-head:is(:hover, :has(> .icon-btn:focus-visible)) > .icon-btn {
+  opacity: 1;
+}
+
+:root[data-design="compact"] .agents-group > .agents-group-head:is(:hover, :has(> .icon-btn:focus-visible)) .agents-count {
+  visibility: hidden;
+}
+
+:root[data-design="compact"] .agents-count,
+:root[data-design="compact"] .agent-row-time,
+:root[data-design="compact"] .agent-row-place {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .agent-row {
+  gap: 6px;
+  height: var(--c-row);
+  min-height: 0;
+  padding: 0 6px 0 24px;
+  color: var(--text);
+  font-size: 1rem;
+}
+
+/*
+ * Sekmelerdeki işaretler: çalışan dolu, sizi bekleyen elmas. Açık ama boşta
+ * olan içi boş; uygulamanın dışında açıksa soluk.
+ */
+:root[data-design="compact"] .agent-dot {
+  width: 14px;
+  height: 14px;
+  border: none;
+  background: none;
+  display: grid;
+  place-items: center;
+}
+
+:root[data-design="compact"] .agent-dot:is(.here, .there, .busy, .waiting)::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--ok);
+  border-radius: 50%;
+}
+
+:root[data-design="compact"] .agent-dot.there::before {
+  border-color: var(--c-dim);
+}
+
+:root[data-design="compact"] .agent-dot.busy::before {
+  border-color: var(--ok);
+  background: var(--ok);
+}
+
+:root[data-design="compact"] .agent-dot.waiting::before {
+  border-color: var(--warn);
+  border-radius: 1px;
+  background: var(--warn);
+  transform: rotate(45deg);
+}
+
+/* Düğmeler görünmezken adın yerini yemiyor. */
+:root[data-design="compact"] .agent-row-actions {
+  justify-content: flex-end;
+  width: 0;
+}
+
+:root[data-design="compact"] .agent-row:hover .agent-row-actions,
+:root[data-design="compact"] .agent-row-actions:has(:focus-visible) {
+  width: auto;
+}
+
+:root[data-design="compact"] .agent-row-actions .icon-btn {
+  min-width: 20px;
+  height: 20px;
+}
+
+:root[data-design="compact"] .agents-mark {
+  font-size: 11px;
+}
+
+:root[data-design="compact"] .agents-group .agents-group,
+:root[data-design="compact"] .agents-group > :is(.agent-row, .agents-hint) {
+  margin-left: 12px;
+}
+
+:root[data-design="compact"] .agents-links {
+  height: var(--c-row);
+  padding: 0 6px 0 44px;
+}
+
+:root[data-design="compact"] .agents-link,
+:root[data-design="compact"] .agents-hint {
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .agents-hint {
+  padding: 4px 8px 4px 24px;
+}
+
+/* ---------------------------------------------------------- komut satırı */
+
+/*
+ * İşaretin solu ile durum satırındaki klasör simgesinin solu aynı hizada.
+ * İSTEK: "komut kısmı ile proje klasör yapısı hizalı olmalı".
+ */
+:root[data-design="compact"] .command-input,
+:root[data-design="compact"] .command-running {
+  min-height: var(--c-bar);
+  box-sizing: border-box;
+  gap: 5px;
+  /* İlk satır, arayüz yazısı ne olursa olsun şeridin ortasında. */
+  padding: max(4px, (var(--c-bar) - var(--cmd-row-h, 20px)) / 2 - 1.5px) 8px 4px 12px;
+}
+
+:root[data-design="compact"] .command-input-row {
+  gap: 5px;
+}
+
+/* Hep odakta duran kutuda halka yok; şeridin üst çizgisi renkleniyor. */
+:root[data-design="compact"] .command-input-field:focus {
+  outline: none;
+}
+
+:root[data-design="compact"] .command-input:has(.command-input-field:focus) {
+  border-top-color: var(--accent);
+  box-shadow: inset 0 1px 0 var(--accent);
+}
+
+:root[data-design="compact"] .command-input-field::placeholder {
+  color: var(--c-dim);
+  opacity: 1;
+}
+
+:root[data-design="compact"] .command-input-mark,
+:root[data-design="compact"] .command-input-mark.running {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: var(--cmd-row-h, 20px);
+  padding: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  opacity: 1;
+}
+
+/* Yeşil çalışan, sarı sizi bekleyen, kırmızı durdurulmak üzere olan. */
+:root[data-design="compact"] .running-dot {
+  width: 8px;
+  height: 8px;
+  margin: 0 3px 0 2px;
+  background: var(--ok);
+}
+
+:root[data-design="compact"] .command-input-mark.running .running-dot {
+  margin: 0;
+}
+
+:root[data-design="compact"] .running-text {
+  font-size: 1rem;
+}
+
+/* Satırdan uzunsa taşan pay satırın boşluğuna giriyor: satırın boyu, yani
+   terminalin ölçüsü komut başlayınca değişmiyor. */
+:root[data-design="compact"] .running-stop {
+  --stop-h: max(var(--cmd-row-h, 20px), 1rem + 7px);
+  height: var(--stop-h);
+  margin-block: calc((var(--cmd-row-h, 20px) - var(--stop-h)) / 2);
+  line-height: 1;
+  border-color: color-mix(in srgb, var(--err) 55%, var(--border));
+  border-radius: var(--radius);
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .running-time {
+  flex: none;
+  margin-right: 3px;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+  line-height: var(--cmd-row-h, 20px);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-design="compact"] .alias-hint {
+  border-radius: var(--radius);
+}
+
+/* ----------------------------------------------------------- durum satırı */
+
+:root[data-design="compact"] .statusbar {
+  gap: 2px;
+  min-height: 0;
+  height: var(--c-row);
+  padding: 0 6px;
+  background: var(--c-side);
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .statusbar :is(.ctx-chip, .status-btn) {
+  flex: 0 1 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: none;
+  height: max(18px, var(--c-row) - 4px);
+  min-height: 0;
+  margin: 0;
+  padding: 0 6px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+  font-weight: 400;
+  line-height: normal;
+}
+
+:root[data-design="compact"] .statusbar :is(.ctx-chip, .status-btn):hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+:root[data-design="compact"] .statusbar .status-btn {
+  flex: none;
+}
+
+:root[data-design="compact"] .statusbar .status-btn svg,
+:root[data-design="compact"] .statusbar .copy-cwd svg {
+  width: 13px;
+  height: 13px;
+  opacity: 1;
+}
+
+:root[data-design="compact"] .statusbar .ctx-chip svg {
+  width: 13px;
+  height: 13px;
+  opacity: 1;
+}
+
+/* En dar hâlde bile simgenin yanında birkaç harf kalıyor. */
+:root[data-design="compact"] .statusbar .ctx-chip:is(.dir, .branch) {
+  min-width: 4.5rem;
+}
+
+:root[data-design="compact"] .statusbar .ctx-chip.dir {
+  gap: 0;
+  color: var(--text);
+  font-family: var(--mono-font);
+}
+
+:root[data-design="compact"] .statusbar .ctx-chip.dir > svg {
+  margin-right: 5px;
+}
+
+/* Yer daralınca önce yolun başı, sonra son klasör ve dal kısalıyor; sayılar duruyor. */
+:root[data-design="compact"] :is(.ctx-text, .ctx-last) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root[data-design="compact"] .ctx-text:has(+ .ctx-last) {
+  flex-shrink: 999;
+}
+
+:root[data-design="compact"] .statusbar .ctx-num {
+  flex: none;
+}
+
+:root[data-design="compact"] .statusbar .ctx-chip:is(.changes, .node) {
+  flex: none;
+}
+
+:root[data-design="compact"] .statusbar .ctx-chip.changes:not([data-empty]) {
+  color: var(--accent);
+}
+
+:root[data-design="compact"] .statusbar .ctx-chip.changes.on {
+  background: var(--c-fill);
+  color: var(--c-sel-accent);
+}
+
+:root[data-design="compact"] .statusbar .ctx-num {
+  color: var(--ok);
+  opacity: 1;
+}
+
+:root[data-design="compact"] .statusbar .run-link {
+  color: var(--ok);
+  font-family: var(--mono-font);
+}
+
+:root[data-design="compact"] .statusbar .run-link > .tab-mark {
+  width: 10px;
+}
+
+:root[data-design="compact"] .statusbar .status-btn.update,
+:root[data-design="compact"] .statusbar .status-btn.update:hover {
+  color: var(--accent);
+}
+
+/* --------------------------------------------------------- komut blokları */
+
+/* Şerit yalnızca haber verirken renkli: çalışan yeşil, hata veren kırmızı. */
+:root[data-design="compact"] .block-ok .block-stripe {
+  background: var(--text-dim);
+  opacity: 0.45;
+}
+
+:root[data-design="compact"] .block-running .block-stripe {
+  background: var(--ok);
+  opacity: 1;
+}
+
+:root[data-design="compact"] .block-fail .block-stripe {
+  opacity: 1;
+}
+
+:root[data-design="compact"] .block-badge {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+  opacity: 1;
+}
+
+/* Hap değil düz yazı: komutla aynı sütundan başlıyor. Tabanın 12 piksellik satırı
+   burada harflerin altını kesiyordu. */
+:root[data-design="compact"] .block-cwd {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+  line-height: 1.4;
+}
+
+:root[data-design="compact"] .block-tools button {
+  border-color: var(--c-line);
+  border-radius: 3px;
+  background: var(--c-raised);
+  color: var(--text);
+  font-size: var(--c-small);
+}
+
+/* ------------------------------------------------------------ öneri kutusu */
+
+/*
+ * Kutu komutun üstünde yüzüyor, 8 piksel solda; yeri `SuggestionBar` satır içi
+ * stile yazıyor ve terminalin genişliğini veriyor, burada içeriği kadar.
+ */
+:root[data-design="compact"] .suggest-bar {
+  max-width: 40rem;
+  margin: 0 8px 4px;
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-lg);
+  background: var(--c-raised);
+  box-shadow: var(--c-shadow);
+  --suggest-row-font: var(--c-small);
+  --suggest-row-line: 1;
+  --suggest-row-pad: 0px;
+  --suggest-row-h: var(--c-row);
+}
+
+:root[data-design="compact"] .suggest-head {
+  display: none;
+}
+
+:root[data-design="compact"] .suggest-list {
+  max-height: calc(5 * var(--c-row) + 8px);
+  padding: 4px;
+}
+
+:root[data-design="compact"] .suggest-row {
+  padding: 0 8px 0 4px;
+  border: none;
+  border-radius: var(--radius);
+  font-weight: 400;
+}
+
+:root[data-design="compact"] .suggest-row.deletable {
+  padding-right: 28px;
+}
+
+:root[data-design="compact"] .suggest-row.on {
+  background: var(--c-sel);
+}
+
+:root[data-design="compact"] :is(.suggest-mark, .suggest-typed) {
+  color: var(--c-dim);
+  opacity: 1;
+}
+
+:root[data-design="compact"] .suggest-mark {
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .suggest-rest {
+  color: var(--text);
+  font-weight: 400;
+}
+
+:root[data-design="compact"] .suggest-row.on .suggest-rest {
+  font-weight: 600;
+}
+
+:root[data-design="compact"] .suggest-del {
+  right: 4px;
+}
+
+:root[data-design="compact"] .suggest-when {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+  opacity: 1;
+}
+
+:root[data-design="compact"] .suggest-foot {
+  height: var(--c-ctl);
+  padding: 0 12px;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+/* --------------------------------------------------------------- bölmeler */
+
+:root[data-design="compact"] .terminal-area[data-view="panes"] > .pane[data-visible="true"] {
+  outline: none;
+}
+
+:root[data-design="compact"] .terminal-area[data-view="panes"] .pane-head {
+  height: var(--c-ctl);
+  padding: 0 4px 0 8px;
+  background: var(--c-side);
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .terminal-area[data-view="panes"] > .pane[data-focused="true"] .pane-head {
+  background: color-mix(in srgb, var(--accent) 16%, var(--c-side));
+}
+
+:root[data-design="compact"] .pane-title {
+  font-size: 1rem;
+}
+
+/* Çalışan sekme ağaçtaki gibi yeşil. */
+:root[data-design="compact"] .pane-head > .tab-dot.busy {
+  background: var(--ok);
+}
+
+/* ------------------------------------------------------------- dar pencere */
+
+/* macOS'ta pencere düğmeleri solda: yer daha erken daralıyor, önce sürüm gidiyor
+   (Ayarlar › Hakkında'da da yazıyor). */
+@container app (max-width: 94em) {
+  :root[data-design="compact"][data-platform="macos"] .titlebar {
+    --c-find: 15.71rem;
+    --c-brand: 8.9rem;
+  }
+
+  :root[data-design="compact"][data-platform="macos"] .titlebar .version {
+    display: none;
+  }
+}
+
+@container app (max-width: 84.3em) {
+  :root[data-design="compact"] .titlebar {
+    --c-find: 15.71rem;
+  }
+
+  :root[data-design="compact"][data-platform="macos"] .titlebar {
+    --c-brand: 3.3rem;
+  }
+
+  /* Adın yalnızca simgesi kalıyor; öteki sistemlerde 72em'de. */
+  :root[data-design="compact"][data-platform="macos"] .titlebar .brand {
+    gap: 0;
+    font-size: 0;
+  }
+
+  :root[data-design="compact"][data-platform="macos"] .titlebar .brand .mark {
+    font-size: 1rem;
+  }
+}
+
+@container app (max-width: 72em) {
+  :root[data-design="compact"] .titlebar {
+    grid-template-columns: auto auto auto minmax(0, 1fr) auto auto auto;
+  }
+
+  /* Adın yalnızca simgesi kalıyor. */
+  :root[data-design="compact"] .titlebar .brand {
+    gap: 0;
+    font-size: 0;
+  }
+
+  :root[data-design="compact"] .titlebar .brand .mark {
+    font-size: 1rem;
+  }
+
+  :root[data-design="compact"] .titlebar .version {
+    display: none;
+  }
+
+  :root[data-design="compact"] .title-crumb {
+    margin-right: 4px;
+  }
+
+  :root[data-design="compact"] :is(.crumb, .title-crumb .rename-input) {
+    max-width: 100%;
+  }
+
+  :root[data-design="compact"] .crumb > b {
+    max-width: none;
+  }
+
+  :root[data-design="compact"] .titlebar-search {
+    position: static;
+    justify-content: center;
+    width: 28px;
+    height: 26px;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+  }
+
+  :root[data-design="compact"] .titlebar-search > span {
+    display: none;
+  }
+
+  :root[data-design="compact"] .win-controls {
+    margin-left: 2px;
+  }
+
+  :root[data-design="compact"] .win-btn {
+    width: 38px;
+    min-width: 38px;
+  }
+}
+
+/* Dar satırda klasörün yalnız son adı ve sunucunun yalnız portu yazıyor. */
+@container main ((max-width: 48em) or (max-width: 670px)) {
+  :root[data-design="compact"] .statusbar :is(.ctx-chip.node, .run-host, .ctx-text:has(+ .ctx-last)) {
+    display: none;
+  }
+
+  :root[data-design="compact"] .ctx-last::before {
+    content: "…";
+  }
+}
+
+/* Yan panel açıkken satır panel kadar daha dar. */
+@container main ((max-width: 75em) or (max-width: 1050px)) {
+  :root[data-design="compact"] .side-panel ~ .statusbar :is(.ctx-chip.node, .run-host, .ctx-text:has(+ .ctx-last)) {
+    display: none;
+  }
+
+  :root[data-design="compact"] .side-panel ~ .statusbar .ctx-last::before {
+    content: "…";
+  }
+}
+/* -------------------------------------------------------------- yan panel */
+
+/*
+ * Panel kendi sütununda: terminalin üstüne binmiyor, daraltıyor. O yüzden
+ * terminalin üstündeki düğmelerin panel payı (`--side-panel-w`, `SidePanel`
+ * satır içi yazıyor) sıfır.
+ */
+:root[data-design="compact"] .main {
+  --side-panel-w: 0px !important;
+}
+
+:root[data-design="compact"] .side-panel {
+  grid-area: panel;
+  max-width: 50cqw;
+  border-left: 1px solid var(--border);
+  background: var(--c-side);
+  box-shadow: none;
+  animation: none;
+}
+
+:root[data-design="compact"] .panel-head {
+  flex: none;
+  gap: 2px;
+  height: var(--c-bar);
+  padding: 0 6px 0 12px;
+  border: none;
+}
+
+:root[data-design="compact"] .panel-head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-design="compact"] .panel-head h2 > span {
+  margin-left: 6px;
+  color: var(--c-dim);
+  font-weight: 400;
+}
+
+:root[data-design="compact"] .panel-controls {
+  gap: 6px;
+  padding: 0 12px 8px;
+  border: none;
+}
+
+:root[data-design="compact"] .panel-controls.column > input {
+  flex: none;
+}
+
+:root[data-design="compact"] .panel-controls .row {
+  justify-content: space-between;
+}
+
+:root[data-design="compact"] .side-panel :is(input:not([type]), input[type="text"], select) {
+  height: var(--c-ctl);
+  padding: 0 8px;
+}
+
+:root[data-design="compact"] .panel-controls select {
+  height: var(--c-row);
+  padding: 0 calc(0.5rem + 15px) 0 7px;
+}
+
+:root[data-design="compact"] .diff-no {
+  color: var(--c-dim);
+  opacity: 1;
+}
+
+:root[data-design="compact"] .panel-controls .seg {
+  flex: none;
+  margin-left: -2px;
+}
+
+:root[data-design="compact"] .panel-list {
+  padding: 0 6px 6px;
+  overflow-y: auto;
+}
+
+:root[data-design="compact"] .panel-list > .hint,
+:root[data-design="compact"] .side-panel .pop-empty {
+  padding: 8px 6px;
+  color: var(--c-dim);
+  font-size: 1rem;
+  text-align: left;
+}
+
+:root[data-design="compact"] .panel-day {
+  display: flex;
+  align-items: center;
+  height: var(--c-row);
+  padding: 0 4px;
+  color: var(--c-dim);
+  font-weight: 600;
+}
+
+:root[data-design="compact"] .panel-list .nav-row > .nav-name {
+  flex: 1 1 0;
+}
+
+:root[data-design="compact"] .nav-name.mono {
+  font-family: var(--mono-font);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .nav-end .err {
+  color: var(--err);
+}
+
+/* Seçilen kaydın ayrıntısı ve düğmeleri. */
+:root[data-design="compact"] .panel-detail {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 12px 8px;
+  border-top: 1px solid var(--border);
+}
+
+:root[data-design="compact"] .panel-detail > p {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--c-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-design="compact"] .panel-detail > .dim {
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .panel-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+:root[data-design="compact"] .panel-acts > .spacer {
+  flex: 1;
+}
+
+:root[data-design="compact"] .panel-acts > .icon-btn {
+  min-width: 28px;
+  height: 26px;
+}
+
+:root[data-design="compact"] .icon-btn.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--err) 14%, transparent);
+  color: var(--err);
+}
+
+/* -------------------------------------------------------------------- Git */
+
+:root[data-design="compact"] .git-commit,
+:root[data-design="compact"] .git-commit.compact {
+  gap: 6px;
+  padding: 0 12px 8px;
+  border: none;
+}
+
+:root[data-design="compact"] .git-commit-msg {
+  min-height: calc(2 * var(--c-line-h) + 12px);
+  padding: 5px 8px;
+  line-height: var(--c-line-h);
+}
+
+:root[data-design="compact"] .git-commit-row {
+  gap: 6px;
+}
+
+:root[data-design="compact"] .git-commit-branch,
+:root[data-design="compact"] .git-commit-status {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .git-commit-buttons > button {
+  height: var(--c-ctl);
+  padding: 0 10px;
+}
+
+/* Simgeye gerek yok, yer dal adının. Push sürerken dönen işaret kalıyor. */
+:root[data-design="compact"] :is(.git-stash-btn, .git-push:not([aria-busy="true"])) > svg {
+  display: none;
+}
+
+/* Düğmenin içindeki sayı kutusuz: "Commit 4". */
+:root[data-design="compact"] :is(.git-commit-buttons, .stash-section-head) .pill-count {
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+:root[data-design="compact"] .git-commit-hint {
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .git-commit-error {
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .git-commit-error pre {
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .git-item + .git-item {
+  border: none;
+}
+
+:root[data-design="compact"] .git-item.open {
+  border-radius: 0;
+  background: none;
+}
+
+:root[data-design="compact"] .git-head {
+  height: var(--c-row);
+  border-radius: var(--radius);
+}
+
+:root[data-design="compact"] .git-head:hover {
+  background: var(--hover);
+}
+
+:root[data-design="compact"] .git-item.open > .git-head {
+  background: var(--c-fill);
+}
+
+:root[data-design="compact"] .git-check {
+  margin: 0 0 0 4px;
+}
+
+:root[data-design="compact"] .git-row {
+  gap: 6px;
+  height: 100%;
+  min-height: 0;
+  padding: 0 6px;
+  font-family: var(--ui-font);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+:root[data-design="compact"] .git-row:hover:not(:disabled) {
+  background: transparent;
+}
+
+:root[data-design="compact"] .git-caret {
+  justify-content: center;
+  width: 14px;
+  color: var(--c-dim);
+}
+
+/* Önce ad; klasör soluk ve arkasında. */
+:root[data-design="compact"] .git-dir {
+  order: 1;
+  flex: 1 1 0;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+  direction: ltr;
+}
+
+:root[data-design="compact"] .git-stat {
+  order: 2;
+  margin-left: auto;
+  font-size: var(--c-small);
+}
+
+/*
+ * Satırın dört düğmesi üzerine gelince, klavyeyle girince ya da sağ tıkta.
+ * Görünmezken adın yerini yemiyor.
+ */
+:root[data-design="compact"] .git-actions {
+  gap: 0;
+  width: 0;
+  padding: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition: none;
+}
+
+:root[data-design="compact"] .git-item:is(:hover, :focus-within) > .git-head .git-actions {
+  width: auto;
+}
+
+:root[data-design="compact"] .git-head:is(:hover, :has(:focus-visible)) .git-actions {
+  width: auto;
+  padding-right: 2px;
+  opacity: 1;
+}
+
+:root[data-design="compact"] .git-item:is(:hover, :focus-within) > .git-head:not(:hover):not(:has(:focus-visible)) .git-actions {
+  width: 0;
+  opacity: 0;
+}
+
+:root[data-design="compact"] .git-actions .icon-btn {
+  min-width: 22px;
+  height: 22px;
+  padding: 0;
+}
+
+:root[data-design="compact"] .git-table-head {
+  height: var(--c-trow);
+  min-height: 0;
+  margin: 0;
+  border: none;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .git-table-col {
+  padding-left: 8px;
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+:root[data-design="compact"] .git-table-count {
+  padding-right: 6px;
+}
+
+:root[data-design="compact"] .git-diff {
+  --diff-no-w: 38px;
+  margin: 2px 0 6px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: var(--c-small);
+  line-height: var(--c-small-h);
+}
+
+:root[data-design="compact"] .diff-no {
+  color: var(--c-dim);
+  opacity: 1;
+}
+
+:root[data-design="compact"] .diff-line:is(.add, .del) .diff-no {
+  color: var(--text);
+}
+
+:root[data-design="compact"] .diff-line.same {
+  color: var(--text);
+}
+
+:root[data-design="compact"] .diff-gap {
+  border: none;
+  background: var(--hover);
+}
+
+:root[data-design="compact"] .diff-gap-actions {
+  border: none;
+  background: transparent;
+}
+
+:root[data-design="compact"] .diff-gap-count {
+  padding: 1px 6px;
+  font-size: var(--c-small);
+}
+
+/* Push öncesi bakış ve stash seçenekleri: panelin içinde açılan kutular. */
+:root[data-design="compact"] :is(.push-review, .stash-settings-pop) {
+  border-color: var(--c-line);
+  background: var(--c-raised);
+  box-shadow: var(--c-shadow);
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .push-review {
+  top: calc(100% - 4px);
+  left: 12px;
+  right: 12px;
+}
+
+/* Commit satırı iki sıralı: konu, altında kısa kod, yazan ve zaman. */
+:root[data-design="compact"] .push-review .git-item > .git-head:has(.outgoing-text) {
+  height: auto;
+}
+
+:root[data-design="compact"] .push-review .git-row:has(.outgoing-text) {
+  padding-block: 3px;
+}
+
+:root[data-design="compact"] .outgoing-meta {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .push-review-head {
+  padding: 6px 10px;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .push-review-foot {
+  padding: 8px;
+}
+
+:root[data-design="compact"] .push-review-foot > button {
+  height: var(--c-ctl);
+}
+
+:root[data-design="compact"] .stash-section {
+  margin: 0;
+  padding: 0 0 4px;
+  border: none;
+}
+
+:root[data-design="compact"] .stash-section-head {
+  height: var(--c-row);
+  padding-right: 2px;
+  color: var(--c-dim);
+  font-weight: 600;
+}
+
+:root[data-design="compact"] .stash-section-head > .pill-count {
+  order: 1;
+  margin-right: auto;
+  font-size: var(--c-small);
+}
+
+/* Kaydı olmayan depoda sayaç yok; simge yine satırın sonunda. */
+:root[data-design="compact"] .stash-section-head > .stash-settings {
+  order: 2;
+  margin-left: auto;
+}
+
+:root[data-design="compact"] .stash-toggle {
+  gap: 6px;
+  height: 100%;
+  min-height: 0;
+  padding: 0 4px;
+  color: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+:root[data-design="compact"] .stash-toggle:hover:not(:disabled) {
+  background: transparent;
+}
+
+:root[data-design="compact"] .stash-body .git-row {
+  padding-left: 4px;
+}
+
+/* Bir stash'in ya da gönderilecek commit'in dosyaları: satırın çerçevesi
+   yok, yüksekliği kendisi taşıyor. */
+:root[data-design="compact"] .stash-file > .git-row {
+  height: var(--c-row);
+}
+
+:root[data-design="compact"] .stash-meta {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .stash-wip {
+  padding: 0;
+  background: none;
+  color: var(--c-dim);
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .stash-files {
+  margin: 0 0 4px 10px;
+  padding-left: 4px;
+  border-left-width: 1px;
+}
+
+:root[data-design="compact"] .stash-file + .stash-file {
+  border: none;
+}
+
+:root[data-design="compact"] .stash-empty {
+  justify-items: start;
+  text-align: left;
+}
+
+/* --------------------------------------------------------------- favoriler */
+
+:root[data-design="compact"] .fav-folder {
+  height: var(--c-row);
+  min-height: 0;
+  padding: 0 4px;
+  color: var(--c-dim);
+  font-size: 1rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+:root[data-design="compact"] .fav-folder-caret {
+  justify-content: center;
+  width: 14px;
+}
+
+:root[data-design="compact"] .fav-folder-count {
+  margin: 0;
+  font-size: var(--c-small);
+  opacity: 1;
+}
+
+:root[data-design="compact"] .fav-section .fav-item.nav-row {
+  padding: 0 6px 0 24px;
+  border: none;
+}
+
+:root[data-design="compact"] .fav-item.nav-row[data-drop="before"] {
+  box-shadow: none;
+}
+
+:root[data-design="compact"] .fav-alias {
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  font-size: var(--c-small);
+  font-weight: 400;
+}
+
+:root[data-design="compact"] .fav-form {
+  padding: 0 12px 8px;
+  border: none;
+  background: none;
+}
+
+:root[data-design="compact"] .fav-form-notice {
+  font-size: 1rem;
+}
+
+/* Dar pencerede panel terminalin üstünde; payı yine `SidePanel` yazıyor. */
+@container app (max-width: 72em) {
+  :root[data-design="compact"] .side-panel {
+    grid-row: 1 / -1;
+    grid-column: 1;
+    justify-self: end;
+    max-width: calc(100% - 60px);
+    border-color: var(--c-line);
+    box-shadow: var(--c-shadow);
+  }
+}
+/* --------------------------------------------------------------- dosyalar */
+
+/*
+ * Ağaç kenar çubuğunun yerinde, açılan dosya terminalin üstünde: iki sarmal
+ * akıştan çıkıyor, çocukları `.main`e yerleşiyor. Terminalin ölçüsü
+ * değişmiyor, komut ve durum satırı görünür kalıyor.
+ */
+:root[data-design="compact"] :is(.files-layer.in-column, .in-column > .files-overlay) {
+  display: contents;
+}
+
+:root[data-design="compact"] .file-panel {
+  background: var(--c-side);
+  box-shadow: none;
+  animation: none;
+}
+
+:root[data-design="compact"] .in-column .file-panel {
+  position: absolute;
+  z-index: 22;
+  top: 0;
+  right: 100%;
+  bottom: 0;
+  min-width: 0;
+  max-width: none;
+}
+
+:root[data-design="compact"] .file-viewer-pane {
+  animation: none;
+}
+
+:root[data-design="compact"] .in-column .file-viewer-pane {
+  position: relative;
+  z-index: 22;
+  grid-area: terminal;
+}
+
+/* Altta kalan sekme ağacına klavyeyle girilmiyor. */
+:root[data-design="compact"] .app:has(.in-column) .column-slot > .sidebar {
+  visibility: hidden;
+}
+
+:root[data-design="compact"] .file-panel-head {
+  gap: 2px;
+  height: var(--c-bar);
+  padding: 0 6px 0 5px;
+  border: none;
+}
+
+:root[data-design="compact"] .file-panel-title {
+  flex: 1;
+  padding-left: 4px;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 1rem;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+:root[data-design="compact"] .file-panel-spacer {
+  display: none;
+}
+
+:root[data-design="compact"] .file-search-box {
+  padding: 0 8px 6px;
+}
+
+:root[data-design="compact"] .search-field {
+  height: var(--c-ctl);
+  border-color: var(--c-line);
+}
+
+:root[data-design="compact"] .search-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+:root[data-design="compact"] .search-field > input {
+  height: 100%;
+}
+
+:root[data-design="compact"] .search-toggle:is(.on, .on:hover) {
+  background: var(--c-fill);
+  box-shadow: none;
+}
+
+:root[data-design="compact"] .file-tree {
+  padding: 0 4px 6px;
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .tree-root {
+  height: calc(var(--c-row) - 2px);
+  padding: 0 8px;
+  color: var(--c-dim);
+  font-family: var(--mono-font);
+  font-size: var(--c-small);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+:root[data-design="compact"] .tree-row {
+  gap: 6px;
+  height: var(--c-row);
+  min-height: 0;
+  padding-right: 6px;
+  border-radius: var(--radius);
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .tree-row.dir {
+  font-weight: 400;
+}
+
+:root[data-design="compact"] .tree-row:not(.dir) {
+  color: var(--text);
+}
+
+:root[data-design="compact"] .tree-row:is(.on, .on:hover) {
+  background: var(--c-sel);
+  font-weight: 600;
+}
+
+:root[data-design="compact"] .tree-info {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+  opacity: 1;
+}
+
+/* Arama sonuçları: dosya başına tek satır, klasör soluk ve arkasında. */
+:root[data-design="compact"] .file-results {
+  padding: 0 4px 6px;
+}
+
+:root[data-design="compact"] .file-result {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  height: var(--c-row);
+  padding: 0 6px;
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .file-result-name {
+  flex: 0 1 auto;
+}
+
+:root[data-design="compact"] .file-result-dir {
+  flex: 1 1 0;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] :is(.file-result, .hit-line).on {
+  background: var(--c-sel);
+}
+
+:root[data-design="compact"] .hits {
+  gap: 0;
+}
+
+:root[data-design="compact"] .hit-file + .hit-file {
+  margin-top: 0;
+}
+
+:root[data-design="compact"] .hit-head {
+  height: var(--c-row);
+  padding: 0 6px;
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .hit-dir {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .hit-count {
+  padding: 0;
+  background: none;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .hit-line {
+  height: calc(var(--c-small-h) + 4px);
+  padding: 0 6px 0 10px;
+}
+
+:root[data-design="compact"] .hit-no {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+  opacity: 1;
+}
+
+:root[data-design="compact"] .hit-text {
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .search-status {
+  padding: 3px 6px;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+/* Açık dosya */
+:root[data-design="compact"] .viewer {
+  position: relative;
+}
+
+:root[data-design="compact"] .viewer-head {
+  gap: 6px;
+  height: var(--c-bar);
+  min-height: 0;
+  padding: 0 6px 0 12px;
+  background: var(--c-side);
+}
+
+:root[data-design="compact"] .viewer-head.editing {
+  box-shadow: none;
+}
+
+:root[data-design="compact"] .viewer-name {
+  font-family: var(--ui-font);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+:root[data-design="compact"] .viewer-dir {
+  color: var(--c-dim);
+  font-family: var(--mono-font);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .viewer-dirty {
+  width: 7px;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--warn);
+  color: transparent;
+}
+
+:root[data-design="compact"] .viewer-size {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .viewer-tool {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius);
+}
+
+:root[data-design="compact"] .viewer-tool:is(.on, .on:hover) {
+  background: var(--c-fill);
+  box-shadow: none;
+  color: var(--text);
+}
+
+:root[data-design="compact"] .viewer-close {
+  margin-left: 0;
+}
+
+:root[data-design="compact"] .viewer-issue {
+  min-height: var(--c-trow);
+  padding: 3px 12px;
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] :is(.viewer-no, .viewer-gutter) {
+  border-right: none;
+  color: var(--c-dim);
+  opacity: 1;
+}
+
+:root[data-design="compact"] .viewer-cut {
+  padding: 6px 12px;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+/* Dosyada ara: terminaldeki arama kutusu gibi sağ üstte. */
+:root[data-design="compact"] .viewer-find {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--c-bar) + 6px);
+  right: 14px;
+  width: min(26.5rem, calc(100% - 28px));
+  padding: 4px;
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-lg);
+  background: var(--c-raised);
+  box-shadow: var(--c-shadow);
+}
+
+:root[data-design="compact"] .viewer-find .search-field {
+  flex: 1;
+}
+
+:root[data-design="compact"] .viewer-find .count {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+/* ---------------------------------------------------------------- paletler */
+
+:root[data-design="compact"] .overlay {
+  padding-top: 48px;
+  background: rgb(0 0 0 / 0.38);
+}
+
+:root[data-design="compact"][data-tone="light"] .overlay {
+  background: rgb(31 35 40 / 0.22);
+}
+
+:root[data-design="compact"] :is(.palette, .palette.file-palette) {
+  width: min(45.71rem, calc(100% - 32px));
+  border-color: var(--c-line);
+  border-radius: var(--radius-lg);
+  background: var(--c-raised);
+  box-shadow: var(--c-shadow);
+}
+
+:root[data-design="compact"] .palette > input,
+:root[data-design="compact"] .palette > input:focus {
+  flex: none;
+  height: calc(var(--c-bar) + 2px);
+  padding: 0 12px;
+  border-bottom-color: var(--border);
+  font-size: 1rem;
+  outline: none;
+}
+
+:root[data-design="compact"] .palette-search {
+  flex: none;
+  height: calc(var(--c-bar) + 2px);
+  padding: 0 8px 0 12px;
+}
+
+:root[data-design="compact"] .palette .palette-search :is(input, input:focus) {
+  height: 100%;
+  padding: 0;
+  font-size: 1rem;
+  outline: none;
+}
+
+:root[data-design="compact"] .palette-tabs {
+  flex: none;
+  height: calc(var(--c-bar) - 2px);
+  padding: 0 12px 0 8px;
+  border: none;
+}
+
+:root[data-design="compact"] .palette-tab {
+  height: var(--c-row);
+  margin: 0;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius);
+  color: var(--c-dim);
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .palette-tab.on {
+  background: var(--c-fill);
+  color: var(--text);
+}
+
+:root[data-design="compact"] .palette-tab .keycap {
+  color: var(--c-sel-dim);
+  opacity: 1;
+}
+
+:root[data-design="compact"] .palette-root {
+  margin: 0;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .palette-status {
+  padding: 4px 6px 0;
+}
+
+:root[data-design="compact"] .palette-section {
+  height: calc(var(--c-row) - 2px);
+  padding: 0 8px;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+:root[data-design="compact"] .palette-section::after {
+  display: none;
+}
+
+:root[data-design="compact"] :is(.palette-row, .pop-row) {
+  gap: 8px;
+  height: var(--c-row);
+  min-height: 0;
+  padding: 0 8px;
+  border-radius: var(--radius);
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] :is(.palette-row, .pop-row, .pop-group, .file-palette .hit-line).on {
+  background: var(--c-sel);
+  box-shadow: none;
+}
+
+:root[data-design="compact"] .palette-row .txt.mono {
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .palette-row .kbd {
+  color: var(--c-dim);
+  font-family: var(--ui-font);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .palette-row .star {
+  width: 14px;
+  text-align: center;
+}
+
+:root[data-design="compact"] .file-row .file-dir {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .file-meta {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .open-dot {
+  padding: 0;
+  background: none;
+}
+
+:root[data-design="compact"] .palette-foot {
+  flex: none;
+  gap: 12px;
+  height: var(--c-trow);
+  padding: 0 12px;
+  overflow: hidden;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+  white-space: nowrap;
+}
+
+:root[data-design="compact"] .keycap {
+  height: 16px;
+  border-color: var(--c-line);
+  border-bottom-width: 1px;
+  border-radius: 3px;
+  background: none;
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .keycap-word {
+  font-size: 11px;
+  letter-spacing: 0;
+}
+
+:root[data-design="compact"] .palette-empty {
+  align-items: flex-start;
+  padding: 12px;
+  color: var(--c-dim);
+  text-align: left;
+}
+
+:root[data-design="compact"] .palette-empty > svg {
+  display: none;
+}
+
+:root[data-design="compact"] :is(.palette-tip, .palette-actions) {
+  justify-content: flex-start;
+}
+
+:root[data-design="compact"] .palette-chip {
+  height: var(--c-ctl);
+  padding: 0 10px;
+}
+
+/* Klasör, dal ve Node seçicileri. */
+:root[data-design="compact"] .pop-panel {
+  border-color: var(--c-line);
+  border-radius: var(--radius-lg);
+  background: var(--c-raised);
+  box-shadow: var(--c-shadow);
+}
+
+:root[data-design="compact"] :is(.pop-search, .pop-search:focus) {
+  height: var(--c-bar);
+  padding: 0 12px;
+  border-color: transparent;
+  border-bottom-color: var(--border);
+  font-size: 1rem;
+  outline: none;
+}
+
+:root[data-design="compact"] .pop-tag {
+  padding: 0;
+  background: none;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+  letter-spacing: 0;
+  text-transform: none;
+  opacity: 1;
+}
+
+:root[data-design="compact"] .pop-tag.remote {
+  background: none;
+}
+
+:root[data-design="compact"] .pop-group {
+  height: var(--c-row);
+  min-height: 0;
+  margin-top: 0;
+  padding: 0 8px;
+  border-radius: var(--radius);
+  color: var(--c-dim);
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .pop-group-name {
+  letter-spacing: 0;
+}
+
+:root[data-design="compact"] .pop-group .pill-count {
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: var(--c-small);
+  font-weight: 400;
+}
+
+:root[data-design="compact"] .pop-row.nested {
+  padding-left: 26px;
+}
+
+:root[data-design="compact"] .pop-more {
+  padding: 4px 8px;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .pop-empty {
+  padding: 8px;
+  color: var(--c-dim);
+  font-size: 1rem;
+}
+/* ------------------------------------------------------------- tam sayfalar */
+
+/*
+ * Portlar, Tüm sessionlar ve İşler aynı iskelette: bir başlık satırı, solda
+ * liste, sağda seçilenin ayrıntısı. Sayfa kenar çubuğunu da örtüyor; altındaki
+ * terminalin ölçüsü değişmiyor.
+ */
+:root[data-design="compact"] .page {
+  grid-area: 2 / 1 / -1 / -1;
+}
+
+:root[data-design="compact"] .page-bar {
+  gap: 6px;
+  height: var(--c-bar);
+  min-height: 0;
+  padding: 0 8px 0 6px;
+  border-color: var(--border);
+  background: var(--c-side);
+}
+
+:root[data-design="compact"] .page-bar h1 {
+  margin: 0 10px 0 2px;
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .page-bar .seg button {
+  gap: 6px;
+  min-height: 0;
+  padding: 0 8px;
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .page-bar .primary {
+  height: var(--c-row);
+  min-height: 0;
+}
+
+:root[data-design="compact"] .board-search > svg {
+  left: 7px;
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .board-search > input,
+:root[data-design="compact"] .page-bar .board-search > input {
+  height: var(--c-row);
+  min-height: 0;
+  padding: 0 8px 0 25px;
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .page-bar .board-search {
+  flex: 0 1 17.14rem;
+  min-width: 8rem;
+}
+
+:root[data-design="compact"] .page .icon-btn {
+  width: auto;
+  min-width: 24px;
+  height: 24px;
+}
+
+:root[data-design="compact"] .ports-count {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+/* ------------------------------------------------------------------ ayrıntı */
+
+:root[data-design="compact"] .ports-detail {
+  /* Dört düğme en küçük yazıda da tek satırda. */
+  --detail-w: max(28.3rem, 345px);
+  width: var(--detail-w);
+  gap: 12px;
+  padding: 10px 14px 14px;
+  border-color: var(--border);
+  background: var(--c-side);
+}
+
+/* İçinde yazı okunan ayrıntılar pencereyle genişliyor. */
+:root[data-design="compact"] :is(.board-detail, .jobs-detail) {
+  width: clamp(var(--detail-w), 35%, 46rem);
+}
+
+:root[data-design="compact"] .ports-detail.over {
+  width: min(var(--detail-w), 100%);
+  box-shadow: var(--c-shadow);
+}
+
+:root[data-design="compact"] .ports-back {
+  height: var(--c-row);
+  min-height: 0;
+  margin: -2px 0 -4px -6px;
+  padding: 0 8px 0 4px;
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .ports-detail > header {
+  gap: 0 10px;
+  align-items: baseline;
+}
+
+:root[data-design="compact"] .ports-detail h2 {
+  font-size: calc(1rem + 2px);
+  line-height: calc(1rem + 8px);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+:root[data-design="compact"] .ports-detail h3 {
+  font-size: 1rem;
+  line-height: var(--c-line-h);
+}
+
+:root[data-design="compact"] .ports-detail > header > p {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+  line-height: var(--c-small-h);
+}
+
+:root[data-design="compact"] .ports-detail > header .ports-where {
+  gap: 5px;
+  font-size: inherit;
+}
+
+:root[data-design="compact"] .ports-detail > header .ports-dim {
+  font-size: inherit;
+}
+
+/* Durum: kutusuz, noktalı. */
+:root[data-design="compact"] .ports-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  background: none;
+  color: var(--c-dim);
+  font-size: 1rem;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+:root[data-design="compact"] .ports-chip:is(.on, .warn, .wait)::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+:root[data-design="compact"] .ports-chip.on {
+  background: none;
+  color: var(--ok);
+}
+
+:root[data-design="compact"] .ports-chip.warn {
+  background: none;
+  color: var(--warn);
+}
+
+:root[data-design="compact"] .ports-chip.warn::before {
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+
+:root[data-design="compact"] .ports-chip.wait {
+  background: none;
+  color: var(--accent);
+}
+
+:root[data-design="compact"] .ports-chip.err {
+  color: var(--err);
+}
+
+:root[data-design="compact"] .ports-buttons {
+  gap: 6px;
+}
+
+/* Yazısı olan düğmede simge yok: dördü de ayrıntının tek satırına sığıyor. */
+:root[data-design="compact"] .ports-detail .ports-buttons > button:not(.icon-btn) > svg {
+  display: none;
+}
+
+:root[data-design="compact"] .ports-buttons button {
+  min-height: var(--c-ctl);
+}
+
+:root[data-design="compact"] .ports-buttons .icon-btn {
+  width: var(--c-ctl);
+  height: var(--c-ctl);
+}
+
+/* Ad solda, değer sağda; bütün ayrıntılarda aynı iki sütun. */
+:root[data-design="compact"] .ports-facts {
+  grid-template-columns: 7.43rem minmax(0, 1fr);
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .ports-facts dt {
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .ports-facts dd {
+  min-height: var(--c-row);
+}
+
+:root[data-design="compact"] .ports-facts .mono {
+  padding: 2px 0;
+  font-size: var(--c-small);
+  line-height: var(--c-small-h);
+}
+
+:root[data-design="compact"] .ports-facts dd > .icon-btn {
+  height: var(--c-row);
+}
+
+:root[data-design="compact"] .ports-others > button {
+  min-height: 0;
+}
+
+/* ------------------------------------------------------------------ Portlar */
+
+:root[data-design="compact"] .ports-list {
+  padding: 0 0 8px;
+  scroll-padding: calc(var(--c-trow) + 2px) 0 24px;
+}
+
+:root[data-design="compact"] .ports-table {
+  margin-bottom: 10px;
+}
+
+:root[data-design="compact"] .ports-table :is(th, td) {
+  height: var(--c-trow);
+  box-sizing: border-box;
+}
+
+:root[data-design="compact"] .ports-table thead th {
+  height: var(--c-trow);
+  padding-top: 0;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .ports-table .ports-lead {
+  width: 9.6rem;
+  padding-right: 8px;
+}
+
+:root[data-design="compact"] .ports-table .ports-state {
+  width: 8.4rem;
+}
+
+:root[data-design="compact"] .ports-table .ports-last {
+  width: 6.4rem;
+  color: var(--c-dim);
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .ports-table thead .ports-last {
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .ports-table .ports-tools {
+  width: 134px;
+}
+
+/* Bölümün oku adından önce, öteki listelerdeki gibi. */
+:root[data-design="compact"] .ports-table .ports-toggle {
+  gap: 5px;
+  height: var(--c-row);
+  min-height: 0;
+  margin-left: 0;
+  padding: 0;
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .ports-table .ports-toggle:hover:not(:disabled) {
+  background: none;
+}
+
+:root[data-design="compact"] .ports-toggle > svg {
+  order: -1;
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .ports-row.sel {
+  background: var(--c-sel);
+}
+
+:root[data-design="compact"] .ports-table .ports-row .ports-name {
+  font-weight: 500;
+}
+
+:root[data-design="compact"] .ports-row:has(.ports-name:focus-visible) {
+  outline-offset: -1px;
+}
+
+:root[data-design="compact"] :is(.ports-dim, .ports-where, .ports-flag, .ports-wait, .ports-live, .ports-when) {
+  color: var(--c-dim);
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .ports-dim.mono {
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .ports-live {
+  color: var(--ok);
+}
+
+:root[data-design="compact"] .ports-live .ports-dot {
+  width: 8px;
+  height: 8px;
+}
+
+:root[data-design="compact"] .ports-flag.warn {
+  color: var(--warn);
+}
+
+:root[data-design="compact"] .ports-flag.err {
+  color: var(--err);
+}
+
+:root[data-design="compact"] .ports-where .ports-dot,
+:root[data-design="compact"] .jobs-head > .ports-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+:root[data-design="compact"] .ports-badge {
+  min-height: 0;
+  padding: 0;
+  background: none;
+  color: var(--c-dim);
+  font-size: calc(1rem - 1px);
+  font-weight: 400;
+}
+
+:root[data-design="compact"] .ports-badge.on {
+  background: none;
+  color: var(--ok);
+}
+
+:root[data-design="compact"] .ports-more {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+/* Yazı düğmesi: satırda çerçeve yok. */
+:root[data-design="compact"] .ports-start {
+  gap: 5px;
+  height: var(--c-row);
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .ports-start:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
+}
+
+:root[data-design="compact"] .ports-start svg {
+  color: inherit;
+}
+
+/* Araçlar satırın üstündeyken; "Diğer işlemler" hep duruyor. */
+:root[data-design="compact"] .ports-row:not(:hover, .sel, :focus-within) .ports-tools > .icon-btn:not(.always) {
+  visibility: hidden;
+}
+
+:root[data-design="compact"] .ports-table .ports-empty {
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] p.ports-empty,
+:root[data-design="compact"] .jobs-list p.ports-empty {
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .ports-address {
+  border-color: var(--border);
+  border-radius: var(--radius);
+  font-size: calc(1rem - 1px);
+}
+
+:root[data-design="compact"] .ports-address > div {
+  gap: 6px;
+  min-height: var(--c-trow);
+  padding: 0 4px 0 10px;
+}
+
+:root[data-design="compact"] .ports-address > .ports-lan {
+  padding-right: 10px;
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .ports-lan:not(.on) > span {
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .ports-lan > em {
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .ports-head {
+  height: var(--c-row);
+}
+
+:root[data-design="compact"] .ports-head > button {
+  gap: 4px;
+  height: var(--c-row);
+  min-height: 0;
+  margin-right: 0;
+  padding: 0;
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .ports-head > button:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
+}
+
+:root[data-design="compact"] .ports-output {
+  margin-top: 2px;
+  padding: 6px 10px;
+  border-color: var(--border);
+  border-radius: var(--radius);
+  font-size: var(--c-small);
+  line-height: var(--c-small-h);
+}
+
+:root[data-design="compact"] .ports-output > div {
+  min-height: var(--c-small-h);
+}
+
+:root[data-design="compact"] .ports-commands {
+  padding: 0;
+}
+
+:root[data-design="compact"] .ports-commands > li {
+  min-height: var(--c-row);
+  border: none;
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .ports-commands > li > :first-child {
+  width: 6.43rem;
+  font-weight: 400;
+}
+
+/* ----------------------------------------------------------- Tüm sessionlar */
+
+:root[data-design="compact"] .board-pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Sütunlar: dal, durum, son kullanım, satırın düğmeleri. */
+:root[data-design="compact"] .board-list {
+  --cols: 14.15rem 8.6rem 6.3rem 100px;
+  --cols-w: calc(29.05rem + 148px);
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  container: list / inline-size;
+}
+
+/* Sütun adları ilk satırın sağında: ayrı bir satır harcamıyor. */
+:root[data-design="compact"] .board-cols {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 12px;
+  display: grid;
+  grid-template-columns: var(--cols);
+  column-gap: 12px;
+  align-items: center;
+  height: var(--c-trow);
+  color: var(--c-dim);
+  font-size: var(--c-small);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+:root[data-design="compact"] .board-cols > :nth-child(3) {
+  text-align: right;
+}
+
+:root[data-design="compact"] .board-recent {
+  max-height: none;
+  padding: 0 0 4px;
+  border: none;
+}
+
+:root[data-design="compact"] .board-recent-list {
+  overflow: visible;
+}
+
+:root[data-design="compact"] .board-tree {
+  flex: 1 0 auto;
+  padding: 0 0 20px;
+  overflow: visible;
+}
+
+:root[data-design="compact"] .board-kids {
+  --board-indent: 17px;
+}
+
+/* Her başlık bir çizgiyle ayrılıyor; içindekiler çizgisiz. */
+:root[data-design="compact"] .board-list .board-head {
+  min-height: var(--c-trow);
+  margin: 0;
+  padding: 0 0 0 calc(12px + var(--board-indent, 0px));
+  border-radius: 0;
+}
+
+:root[data-design="compact"] .board-list .board-head:hover {
+  background: var(--hover);
+}
+
+:root[data-design="compact"] .board-list .board-head[data-picked] {
+  background: var(--c-sel);
+}
+
+:root[data-design="compact"] .board-list .board-group {
+  min-height: var(--c-row);
+  padding-left: calc(29px + var(--board-indent, 0px) + var(--depth, 0) * 17px);
+}
+
+:root[data-design="compact"] .board-list .board-toggle {
+  align-self: stretch;
+  height: auto;
+  min-height: 0;
+  padding: 0 calc(var(--cols-w) + 24px) 0 0;
+  border-radius: 0;
+  color: var(--text);
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .board-list .board-toggle svg {
+  color: var(--ink, var(--c-dim));
+}
+
+:root[data-design="compact"] .board-list .board-toggle > svg:first-child {
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .board-list .board-label,
+:root[data-design="compact"] .board-list .board-group .board-label {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+:root[data-design="compact"] .board-list :is(.board-count, .board-place, .board-path, .board-tool) {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .board-list .board-star {
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .board-toggle > .board-dot {
+  margin: 0 2px;
+}
+
+:root[data-design="compact"] .board-toggle > .board-dot:not(.busy, .waiting) {
+  display: none;
+}
+
+:root[data-design="compact"] .board-path {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--mono-font);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-design="compact"] .board-list .board-head > .rename-input {
+  margin: 0 12px 0 17px;
+}
+
+:root[data-design="compact"] .board-sub .board-sub {
+  margin-left: 0;
+}
+
+:root[data-design="compact"] .board-list .board-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--cols);
+  column-gap: 12px;
+  height: var(--c-row);
+  margin: 0;
+  padding: 0 12px 0 calc(29px + var(--board-indent, 0px));
+  border-radius: 0;
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .board-nested .board-row {
+  padding-left: calc(46px + var(--board-indent, 0px) + var(--depth, 0) * 17px);
+}
+
+:root[data-design="compact"] .board-list .board-row[aria-pressed="true"] {
+  background: var(--c-sel);
+}
+
+:root[data-design="compact"] .board-list .board-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  box-shadow: none;
+}
+
+:root[data-design="compact"] .board-who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+:root[data-design="compact"] .board-who > .board-name {
+  flex: 0 1 auto;
+}
+
+:root[data-design="compact"] .board-who > :is(.board-tool, .board-place) {
+  flex: 0 0 auto;
+}
+
+:root[data-design="compact"] .board-dot {
+  width: 8px;
+  height: 8px;
+  margin: 0 3px 0 2px;
+}
+
+:root[data-design="compact"] .board-dot.waiting {
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+
+:root[data-design="compact"] :is(.board-branch, .board-state) {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--c-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-design="compact"] .board-state.busy {
+  color: var(--ok);
+}
+
+:root[data-design="compact"] .board-state.waiting {
+  color: var(--warn);
+}
+
+:root[data-design="compact"] .page .board-list .board-row .board-time {
+  display: block;
+  color: var(--c-dim);
+  font-size: 1rem;
+  text-align: right;
+}
+
+:root[data-design="compact"] .board-list .board-row .board-actions {
+  width: auto;
+  justify-self: end;
+}
+
+:root[data-design="compact"] .board-list .board-row:not(:hover, :focus-within) .board-actions {
+  visibility: hidden;
+}
+
+:root[data-design="compact"] .board:not([data-multi]) .board-list .board-row[aria-pressed="true"] .board-actions {
+  visibility: visible;
+}
+
+:root[data-design="compact"] .board-actions .icon-btn {
+  min-width: 24px;
+  height: 22px;
+  padding: 0;
+}
+
+:root[data-design="compact"] .board-list .board-recent-folder {
+  padding: 2px 12px 0 48px;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+  line-height: var(--c-row);
+}
+
+:root[data-design="compact"] .board-list .board-links {
+  align-items: center;
+  height: var(--c-row);
+  padding: 0 12px 0 calc(48px + var(--board-indent, 0px));
+}
+
+:root[data-design="compact"] .board-nested .board-links {
+  padding-left: calc(65px + var(--board-indent, 0px) + var(--depth, 0) * 17px);
+}
+
+:root[data-design="compact"] .board-list .agents-link {
+  min-height: 0;
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .board-list .agents-hint {
+  padding: 3px 12px 5px calc(48px + var(--board-indent, 0px));
+  color: var(--c-dim);
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .board-sub > .agents-hint {
+  padding-left: calc(65px + var(--board-indent, 0px) + var(--depth, 0) * 17px);
+}
+
+:root[data-design="compact"] .board-tree > .agents-hint {
+  padding: 10px 12px;
+}
+
+:root[data-design="compact"] .board-tree [data-into]::after {
+  inset: 0;
+  border-radius: 0;
+}
+
+:root[data-design="compact"] .board-tree .board-folder[data-into]::after {
+  height: var(--c-trow);
+}
+
+:root[data-design="compact"] .board-foot {
+  align-items: center;
+  min-height: var(--c-row);
+  padding: 0 12px;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+/* Dar listede dal sütunu kalkıyor, satırın düğmeleri zamanın yerine geliyor. */
+@container list (max-width: 65em) {
+  :root[data-design="compact"] .board-cols,
+  :root[data-design="compact"] .board-list .board-row,
+  :root[data-design="compact"] .board-list .board-toggle {
+    --cols: 8.6rem max(100px, 6.3rem);
+    --cols-w: calc(8.6rem + max(100px, 6.3rem) + 12px);
+  }
+
+  :root[data-design="compact"] .board-cols > :first-child,
+  :root[data-design="compact"] .board-branch {
+    display: none;
+  }
+
+  :root[data-design="compact"] .page .board-list .board-row :is(.board-time, .board-actions) {
+    grid-area: 1 / 3;
+  }
+
+  :root[data-design="compact"] .page .board-list .board-row:is(:hover, :focus-within) .board-time,
+  :root[data-design="compact"] .page.board:not([data-multi]) .board-list .board-row[aria-pressed="true"] .board-time {
+    visibility: hidden;
+  }
+}
+
+/* Sohbet ayrıntının kalan boyunda kayıyor: başlığı ve düğmeleri yerinde. */
+:root[data-design="compact"] .board-detail > .session-messages,
+:root[data-design="compact"] .jobs-detail > .session-messages {
+  flex: 1 0 9rem;
+  height: 0;
+  margin: -8px -14px -14px;
+  padding: 0 14px 14px;
+  border: none;
+  overflow-y: auto;
+}
+
+:root[data-design="compact"] .board-detail .session-none {
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .board-detail .session-none > :is(svg, button) {
+  display: none;
+}
+
+:root[data-design="compact"] .turn {
+  gap: 2px 6px;
+  margin-top: 10px;
+  line-height: 1.5;
+}
+
+:root[data-design="compact"] .turn.agent {
+  grid-template-columns: 16px minmax(0, 1fr);
+  max-width: none;
+}
+
+:root[data-design="compact"] .turn.agent > * {
+  grid-column: 1 / -1;
+}
+
+:root[data-design="compact"] .turn.agent > header {
+  grid-area: 1 / 2;
+}
+
+:root[data-design="compact"] .turn.agent > .turn-mark {
+  grid-area: 1 / 1;
+  width: 16px;
+  height: 16px;
+  background: none;
+}
+
+:root[data-design="compact"] .turn.user {
+  margin-left: 10%;
+}
+
+:root[data-design="compact"] .turn h4 {
+  margin: 0;
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .turn time {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .turn-bubble {
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: var(--c-sel);
+}
+
+/* -------------------------------------------------------------------- İşler */
+
+:root[data-design="compact"] .jobs-strip {
+  min-height: var(--c-trow);
+  padding: 2px 12px;
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--warn) 12%, var(--surface));
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .jobs-strip button {
+  height: var(--c-row);
+  min-height: 0;
+}
+
+/* Sütunlar: sıra, ad, durum, süre. */
+:root[data-design="compact"] .jobs-list {
+  --c-state: 12.6rem;
+  --c-time: 5.4rem;
+  padding-bottom: 8px;
+}
+
+:root[data-design="compact"] .jobs-list > section + section {
+  margin-top: 10px;
+}
+
+:root[data-design="compact"] .jobs-list .jobs-line {
+  height: var(--c-trow);
+  min-height: 0;
+  padding: 0 12px;
+}
+
+:root[data-design="compact"] .jobs-list .jobs-line[aria-pressed="true"] {
+  background: var(--c-sel);
+}
+
+:root[data-design="compact"] .jobs-list .jobs-line:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  box-shadow: none;
+}
+
+:root[data-design="compact"] .jobs-list .jobs-head {
+  gap: 8px;
+  border-color: var(--border);
+}
+
+:root[data-design="compact"] .jobs-head > .ports-count {
+  flex: none;
+}
+
+/* Yol sayının sağında ve küçük; kalan yer onun. */
+:root[data-design="compact"] .jobs-head > .ports-dim {
+  order: 1;
+  font-family: var(--mono-font);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .jobs-col {
+  order: 2;
+  flex: none;
+  width: var(--c-state);
+  margin-left: 4px;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .jobs-col + .jobs-col {
+  width: var(--c-time);
+  text-align: right;
+}
+
+:root[data-design="compact"] .jobs-list .jobs-row {
+  grid-template-columns: 20px minmax(0, 1fr) var(--c-state) var(--c-time);
+  gap: 12px;
+}
+
+:root[data-design="compact"] .jobs-row > svg {
+  justify-self: end;
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .jobs-name {
+  font-weight: 500;
+}
+
+:root[data-design="compact"] .jobs-row.over .jobs-name {
+  color: var(--c-dim);
+  font-weight: 400;
+}
+
+/* Sıra numarası: halkasız, bağlantı çizgisi yok; sıra zaten yukarıdan aşağı. */
+:root[data-design="compact"] .jobs-list .jobs-n {
+  justify-self: end;
+  width: auto;
+  height: auto;
+  border: none;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .jobs-row + .jobs-row > .jobs-n::before {
+  content: none;
+}
+
+:root[data-design="compact"] :is(.jobs-state, .jobs-time) {
+  color: var(--c-dim);
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .jobs-state.ok {
+  color: var(--ok);
+}
+
+:root[data-design="compact"] .jobs-state.warn {
+  color: var(--warn);
+}
+
+:root[data-design="compact"] .jobs-state.err {
+  color: var(--err);
+}
+
+:root[data-design="compact"] .jobs-state > .ports-dot {
+  width: 8px;
+  height: 8px;
+  margin: 0 2px;
+}
+
+:root[data-design="compact"] .jobs-state.warn > .ports-dot {
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+
+:root[data-design="compact"] .jobs-detail {
+  gap: 12px;
+}
+
+:root[data-design="compact"] .jobs-detail.alone {
+  width: auto;
+}
+
+:root[data-design="compact"] .jobs-detail section {
+  gap: 2px;
+}
+
+:root[data-design="compact"] .jobs-hint {
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .jobs-box {
+  gap: 8px;
+  padding: 10px;
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--border));
+  border-radius: var(--radius);
+}
+
+:root[data-design="compact"] .jobs-box > [role="group"] {
+  gap: 6px;
+}
+
+:root[data-design="compact"] .jobs-box > [role="group"] > p {
+  font-weight: 600;
+}
+
+:root[data-design="compact"] .jobs-answer > :is(textarea, button) {
+  min-height: var(--c-ctl);
+}
+
+:root[data-design="compact"] .jobs-answer > textarea {
+  padding: 3px 8px;
+}
+
+:root[data-design="compact"] .jobs-form {
+  gap: 10px;
+}
+
+:root[data-design="compact"] .jobs-two {
+  gap: 10px;
+}
+
+:root[data-design="compact"] .jobs-field {
+  gap: 3px;
+}
+
+:root[data-design="compact"] .jobs-field > label {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .jobs-form :is(select, input[type="text"]) {
+  height: var(--c-ctl);
+  min-height: 0;
+  padding: 0 8px;
+}
+
+:root[data-design="compact"] .jobs-form select {
+  padding-right: 24px;
+}
+
+:root[data-design="compact"] .jobs-form textarea {
+  padding: 5px 8px;
+}
+
+:root[data-design="compact"] .jobs-form summary {
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .jobs-steps {
+  gap: 10px;
+}
+
+@container app (max-width: 72em) {
+  :root[data-design="compact"] .page-bar .board-search {
+    flex-basis: 11.5rem;
+  }
+
+  :root[data-design="compact"] .jobs-list {
+    --c-state: 10rem;
+    --c-time: 4.4rem;
+  }
+}
+/* ----------------------------------------------------------------- ayarlar */
+
+/*
+ * Ayarlar pencere değil tam sayfa. Bütün bölümlerin satırı aynı dört sütunda:
+ * ad, geri al, açıklama düğmesi, denetim. Açıklama satırın altında açılıyor;
+ * bir satırın hangi denetime ait olduğu sütunlardan belli, ayırıcı çizgi yok.
+ */
+:root[data-design="compact"] .set-page {
+  --set-label: 23.57rem;
+  --set-ctl: 26.57rem;
+  --set-cols: var(--set-label) 24px 24px minmax(0, var(--set-ctl));
+}
+
+:root[data-design="compact"] .set-saved {
+  overflow: hidden;
+  margin-right: 6px;
+  font-size: var(--c-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-design="compact"] .set-page .page-bar > .outline {
+  height: var(--c-row);
+  min-height: 0;
+}
+
+:root[data-design="compact"] .set-page .settings-search {
+  position: relative;
+  flex: 0 1 17.14rem;
+  min-width: 8rem;
+  margin: 0;
+}
+
+:root[data-design="compact"] .set-page .settings-search-ico {
+  position: absolute;
+  left: 7px;
+  display: grid;
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .set-page .settings-search input {
+  height: var(--c-row);
+  padding: 0 26px 0 25px;
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .set-page .settings-search .icon-btn {
+  position: absolute;
+  right: 1px;
+  width: 22px;
+  min-width: 0;
+  height: 22px;
+}
+
+:root[data-design="compact"] .set-page .settings-body {
+  flex: 1;
+  grid-template-columns: 13.14rem minmax(0, 1fr);
+  height: auto;
+}
+
+:root[data-design="compact"] .set-page .settings-nav {
+  gap: 0;
+  padding: 6px 4px;
+  border-color: var(--border);
+  background: var(--c-side);
+}
+
+:root[data-design="compact"] .set-page .settings-nav button {
+  flex: none;
+  gap: 8px;
+  height: var(--c-row);
+  min-height: 0;
+  padding: 0 8px;
+  color: var(--text);
+  font-weight: 400;
+}
+
+:root[data-design="compact"] .set-page .settings-nav button.gap {
+  margin-top: 9px;
+}
+
+:root[data-design="compact"] .set-page .settings-nav button.on {
+  background: var(--c-sel);
+  font-weight: 600;
+}
+
+:root[data-design="compact"] .set-page .settings-nav .nav-ico {
+  display: grid;
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .set-page .settings-nav button.on .nav-ico {
+  color: var(--accent);
+}
+
+:root[data-design="compact"] .set-page .modal-body {
+  padding: 4px 16px 16px;
+}
+
+/* ------------------------------------------------------------ başlık, satır */
+
+:root[data-design="compact"] .set-page .section {
+  display: block;
+  margin: 12px 0 0;
+}
+
+:root[data-design="compact"] .set-page .modal-body > .section:first-child {
+  margin-top: 6px;
+}
+
+:root[data-design="compact"] .set-page .section > h3,
+:root[data-design="compact"] .set-preview > h3 {
+  height: calc(var(--c-row) - 2px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+  font-weight: 600;
+  line-height: calc(var(--c-row) - 2px);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+:root[data-design="compact"] .set-page :is(.field, .set-row) {
+  display: grid;
+  grid-template-columns: var(--set-cols);
+  align-items: center;
+  gap: 0 6px;
+  width: fit-content;
+  min-width: min(100%, 30rem);
+  max-width: 100%;
+  min-height: calc(var(--c-ctl) + 4px);
+  padding: 2px 0;
+  border-radius: var(--radius);
+}
+
+/* Parçaların sırası işaretlemede başka; satırı hepsi için 1, sütunu adıyla. */
+:root[data-design="compact"] .set-page :is(.check-row, .info) {
+  display: contents;
+}
+
+:root[data-design="compact"] .set-page :is(.field, .check-row) > * {
+  grid-row: 1;
+  grid-column: 4;
+}
+
+:root[data-design="compact"] .set-page :is(.field, .check-row) > label {
+  grid-column: 1;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+:root[data-design="compact"] .set-page .undo {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+:root[data-design="compact"] .set-page .info > .info-btn {
+  grid-row: 1;
+  grid-column: 3;
+}
+
+:root[data-design="compact"] .set-page :is(.info-btn, .undo-btn) {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius);
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .set-page .info-btn.on {
+  background: var(--c-fill);
+  color: var(--text);
+}
+
+:root[data-design="compact"] .set-page .info > .info-pop {
+  position: static;
+  grid-row: 2;
+  grid-column: 1 / -1;
+  width: auto;
+  max-width: 48.6rem;
+  padding: 0 0 6px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+  line-height: calc(var(--c-small) + 5px);
+}
+
+:root[data-design="compact"] .set-page .field > :is(.hintline, .font-custom) {
+  grid-row: auto;
+  margin-top: 4px;
+}
+
+:root[data-design="compact"] .set-page .hintline {
+  padding: 0;
+  border: 0;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+  line-height: calc(var(--c-small) + 5px);
+}
+
+:root[data-design="compact"] .set-page .hintline.warn {
+  color: var(--err);
+}
+
+:root[data-design="compact"] .set-page .check-row.sub > label {
+  padding-left: 18px;
+}
+
+:root[data-design="compact"] .set-page .check-row:has(> input:disabled) > label {
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .set-page .field.top > label {
+  align-self: start;
+  padding-top: 3px;
+}
+
+:root[data-design="compact"] .set-page .field.top > .undo,
+:root[data-design="compact"] .set-page .field.top > .info > .info-btn {
+  align-self: start;
+}
+
+:root[data-design="compact"] .set-page :is(.field, .set-row).found {
+  animation: setting-found 1.4s ease-out;
+}
+
+/* --------------------------------------------------------------- denetimler */
+
+:root[data-design="compact"] .set-page .modal-body :is(select, input:not([type="checkbox"])) {
+  height: var(--c-ctl);
+  padding: 0 8px;
+}
+
+:root[data-design="compact"] .set-page .modal-body select {
+  width: 21.7rem;
+  max-width: 100%;
+  padding-right: 24px;
+}
+
+:root[data-design="compact"] .set-page .modal-body input[type="number"] {
+  width: 6.57rem;
+  max-width: none;
+}
+
+:root[data-design="compact"] .set-page .modal-body :is(button.outline, button.primary, button.danger) {
+  height: var(--c-ctl);
+  min-height: 0;
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .set-page .modal-body .seg {
+  width: fit-content;
+}
+
+:root[data-design="compact"] .set-ctl,
+:root[data-design="compact"] .set-page .prompt-color-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+:root[data-design="compact"] .set-ctl > .dim,
+:root[data-design="compact"] .set-page .check-row > .dim {
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .set-page .check-row > .dim {
+  margin-left: 34px;
+}
+
+:root[data-design="compact"] .set-page .color-field {
+  align-items: flex-start;
+}
+
+/* Anahtar: `.switch` ile aynı çizim, altında gerçek onay kutusu. */
+:root[data-design="compact"] .set-page .check-row > input[type="checkbox"] {
+  position: relative;
+  display: block;
+  width: 28px;
+  height: 16px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c-dim) 82%, var(--surface));
+}
+
+:root[data-design="compact"] .set-page .check-row > input[type="checkbox"]:checked {
+  background: var(--accent-solid);
+}
+
+:root[data-design="compact"] .set-page .check-row > input[type="checkbox"]::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  clip-path: none;
+  transition: transform 160ms ease;
+}
+
+:root[data-design="compact"] .set-page .check-row > input[type="checkbox"]:checked::before {
+  transform: translateX(12px);
+}
+
+:root[data-design="compact"] .set-page .modal-body .range-stepper {
+  display: inline-flex;
+  gap: 0;
+  height: var(--c-ctl);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+:root[data-design="compact"] .set-page .modal-body .range-stepper .range-step {
+  width: 24px;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  background: none;
+  color: var(--c-dim);
+  font-size: calc(1rem + 1px);
+}
+
+:root[data-design="compact"] .set-page .range-stepper > output {
+  min-width: 3.72rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-design="compact"] .set-keys {
+  display: inline-flex;
+  gap: 4px;
+}
+
+:root[data-design="compact"] .set-keys > kbd {
+  padding: 0 5px;
+  border: 1px solid var(--c-line);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--c-dim);
+  font: inherit;
+  font-size: var(--c-small);
+  line-height: var(--c-small-h);
+}
+
+/* ------------------------------------------------------- görünüm: tema, örnek */
+
+:root[data-design="compact"] .set-page .theme-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: none;
+  padding: 4px 0;
+}
+
+:root[data-design="compact"] .set-page .theme-card {
+  gap: 0;
+  width: max(calc((var(--set-ctl) - 17px) / 3), 116px);
+  padding: 0;
+  border-color: var(--c-line);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+:root[data-design="compact"] .set-page .theme-card.on {
+  border-color: var(--accent-solid);
+  box-shadow: 0 0 0 1px var(--accent-solid);
+}
+
+:root[data-design="compact"] .set-page .theme-swatch {
+  height: 30px;
+  border: 0;
+  border-radius: 0;
+}
+
+:root[data-design="compact"] .set-page .theme-sample {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  padding: 0 8px;
+}
+
+:root[data-design="compact"] .set-page .theme-sample::before {
+  content: "Aa";
+  font: 600 12px/1 var(--mono-font);
+}
+
+:root[data-design="compact"] .set-page .theme-line {
+  display: none;
+}
+
+:root[data-design="compact"] .set-page .theme-dots {
+  gap: 4px;
+}
+
+:root[data-design="compact"] .set-page .theme-dots i {
+  width: 7px;
+  height: 7px;
+}
+
+:root[data-design="compact"] .set-page .theme-name {
+  padding: 0 8px;
+  border-top: 1px solid var(--border);
+  overflow: hidden;
+  font-size: var(--c-small);
+  font-weight: 400;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-design="compact"] .set-page .theme-card.on .theme-name {
+  font-weight: 600;
+}
+
+/* Sağdaki örnek kaydırırken yerinde kalıyor; sığmayan genişlikte yok. */
+:root[data-design="compact"] .set-page .modal-body:has(> .set-preview) {
+  display: grid;
+  grid-template-columns: calc(var(--set-label) + var(--set-ctl) + 66px) minmax(0, 32.86rem);
+  align-content: start;
+  column-gap: 20px;
+}
+
+:root[data-design="compact"] .set-page .modal-body:has(> .set-preview) > .section {
+  grid-column: 1;
+}
+
+:root[data-design="compact"] .set-preview {
+  position: sticky;
+  top: 2px;
+  grid-row: 1 / span 9;
+  grid-column: 2;
+  align-self: start;
+  min-width: 0;
+}
+
+:root[data-design="compact"] .set-sample {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  white-space: pre;
+}
+
+:root[data-design="compact"] .set-sample-out {
+  margin: 8px 10px;
+  padding-left: 10px;
+  border-left: 2px solid color-mix(in srgb, var(--err) 70%, transparent);
+  overflow: hidden;
+}
+
+:root[data-design="compact"] .set-sample-line {
+  display: flex;
+  align-items: center;
+  padding: 5px 14px;
+  border-top: 1px solid var(--border);
+}
+
+:root[data-design="compact"] .set-sample-line > i {
+  width: 2px;
+  height: 1.2em;
+}
+
+:root[data-design="compact"] .set-sample-line > i[data-cursor="block"] {
+  width: 0.6em;
+}
+
+:root[data-design="compact"] .set-sample-line > i[data-cursor="underline"] {
+  align-self: flex-end;
+  width: 0.6em;
+  height: 2px;
+  margin-bottom: 0.25em;
+}
+
+:root[data-design="compact"] .set-sample-line > i.blink {
+  animation: set-blink 1.1s steps(1) infinite;
+}
+
+@keyframes set-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* ------------------------------------------------ profiller, gruplar, kısayol */
+
+:root[data-design="compact"] .set-page .profile-grid {
+  grid-template-columns: 15.71rem minmax(0, 1fr);
+  gap: 12px 20px;
+  min-height: 0;
+  padding-top: 6px;
+}
+
+:root[data-design="compact"] .set-page .profile-list {
+  max-height: none;
+  padding: 4px;
+  border-color: var(--border);
+}
+
+:root[data-design="compact"] .set-page .profile-list .row {
+  gap: 8px;
+  height: var(--c-row);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius);
+}
+
+:root[data-design="compact"] .set-page .profile-list .row.on {
+  background: var(--c-sel);
+}
+
+:root[data-design="compact"] .set-page .profile-list .kbd {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-dim);
+  font: inherit;
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .set-page .profile-list .kbd.err-text {
+  color: var(--err);
+}
+
+:root[data-design="compact"] .set-page .settings-form {
+  --set-label: 13rem;
+  --set-ctl: 30rem;
+  display: block;
+  /* Satır sütunları burada yeniden hesaplanıyor: değişken tanımlandığı yerde çözülüyor. */
+  --set-cols: var(--set-label) 24px 24px minmax(0, var(--set-ctl));
+}
+
+:root[data-design="compact"] .set-page .settings-form .field {
+  width: auto;
+}
+
+:root[data-design="compact"] .set-page .settings-form select {
+  width: 100%;
+}
+
+:root[data-design="compact"] .set-page p.dim {
+  max-width: 48.6rem;
+  margin: 4px 0;
+  color: var(--c-dim);
+  font-size: var(--c-small) !important;
+  line-height: calc(var(--c-small) + 5px);
+}
+
+:root[data-design="compact"] .set-page .env-editor {
+  align-items: flex-start;
+}
+
+:root[data-design="compact"] .set-page .env-editor .pair {
+  grid-template-columns: 16.86rem minmax(0, 21.43rem) 24px;
+  gap: 6px;
+  width: 100%;
+}
+
+/* Açıklama ve sıfırlama tek satırda; başlık gezinmede zaten seçili. */
+:root[data-design="compact"] .set-page .section:has(> .keys-reset) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+}
+
+:root[data-design="compact"] .set-page .section:has(> .keys-reset) > h3 {
+  display: none;
+}
+
+:root[data-design="compact"] .set-page .section > .keys-reset {
+  margin: 0;
+}
+
+:root[data-design="compact"] .keys-cols {
+  columns: 2;
+  column-gap: 32px;
+  max-width: calc(80rem + 32px);
+}
+
+:root[data-design="compact"] .set-page .keys-cols > .section {
+  margin: 0 0 12px;
+  break-inside: avoid;
+}
+
+:root[data-design="compact"] .set-page .keys-cols .field {
+  grid-template-columns: 17.86rem 9.71rem 24px minmax(0, 1fr);
+  width: auto;
+  min-height: var(--c-trow);
+}
+
+:root[data-design="compact"] .set-page .keys-cols .field > .key-capture {
+  grid-column: 2;
+  width: 100%;
+  max-width: none;
+  height: var(--c-row);
+  text-align: center;
+}
+
+:root[data-design="compact"] .set-page .keys-cols .field > .undo {
+  grid-column: 3;
+}
+
+:root[data-design="compact"] .set-page .keys-cols .field > .hintline {
+  grid-row: 1;
+  grid-column: 4;
+  margin: 0;
+}
+
+/* ------------------------------------------------- MCP, yedekleme, hakkında */
+
+:root[data-design="compact"] .set-page :is(.mcp-status, .mcp-actions) {
+  flex-wrap: nowrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+:root[data-design="compact"] .set-page .mcp-status > .mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-design="compact"] .set-page .modal-body > .backup-mode {
+  margin: 8px 0 0;
+}
+
+:root[data-design="compact"] .set-page .modal-body > .backup-actions {
+  justify-content: flex-start;
+  margin: 12px 0 0;
+}
+
+:root[data-design="compact"] .set-page .summary-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  min-height: var(--c-ctl);
+  margin: 0;
+}
+
+:root[data-design="compact"] .set-page .summary-grid .cell {
+  display: flex;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+:root[data-design="compact"] .set-page .summary-grid .cell .n {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+:root[data-design="compact"] .set-page .summary-grid .cell .k {
+  color: var(--c-dim);
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .set-page .notes {
+  max-width: 58rem;
+  max-height: none;
+  border-color: var(--border);
+}
+
+:root[data-design="compact"] .set-page .notes .note {
+  padding: 4px 8px;
+  border-color: var(--border);
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+:root[data-design="compact"] .set-page .notes .tag {
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .set-page .section.about-hero {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--c-bar);
+}
+
+:root[data-design="compact"] .set-page .about-hero > .about-icon {
+  display: block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+:root[data-design="compact"] .set-page .about-hero > h3 {
+  flex: none;
+  height: auto;
+  color: var(--text);
+  font-size: 1rem;
+  white-space: nowrap;
+}
+
+:root[data-design="compact"] .set-page .release-notes {
+  max-height: 16rem;
+  border-color: var(--border);
+}
+
+/* -------------------------------------------------------------- arama sonucu */
+
+:root[data-design="compact"] .set-page .settings-results {
+  gap: 0;
+  max-width: 50rem;
+}
+
+:root[data-design="compact"] .set-page .settings-results-count {
+  padding: 0;
+  font-size: var(--c-small);
+  line-height: var(--c-bar);
+}
+
+:root[data-design="compact"] .set-page .settings-result {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  height: var(--c-row);
+  padding: 0 8px;
+}
+
+:root[data-design="compact"] .set-page .settings-result.on {
+  background: var(--c-sel);
+}
+
+:root[data-design="compact"] .set-page .settings-result-label {
+  flex: 1 1 auto;
+  overflow: hidden;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-design="compact"] .set-page .settings-result-where {
+  flex: 0 1 auto;
+  overflow: hidden;
+  color: var(--c-dim);
+  font-size: var(--c-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-design="compact"] .set-page .settings-result-where > span {
+  color: inherit;
+  font-size: inherit;
+}
+
+:root[data-design="compact"] .settings-result mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, #e3b341 38%, transparent);
+  color: inherit;
+}
+
+/* ------------------------------------------------------------------ genişlik */
+
+@container app (max-width: 101.4em) {
+  :root[data-design="compact"] .set-page .modal-body:has(> .set-preview) {
+    display: block;
+  }
+
+  :root[data-design="compact"] .set-preview {
+    display: none;
+  }
+}
+
+@container app (max-width: 84.3em) {
+  :root[data-design="compact"] .keys-cols {
+    columns: auto;
+    max-width: 48rem;
+  }
+}
+
+@container app (max-width: 72em) {
+  :root[data-design="compact"] .set-page {
+    --set-cols: minmax(10.71rem, 16rem) 24px 24px minmax(0, 1fr);
+  }
+
+  :root[data-design="compact"] .set-page .settings-form {
+    --set-cols: 13rem 24px 24px minmax(0, 1fr);
+  }
+
+  :root[data-design="compact"] .set-saved {
+    display: none;
+  }
+
+  :root[data-design="compact"] .set-page .settings-body {
+    grid-template-columns: 10.57rem minmax(0, 1fr);
+  }
+
+  :root[data-design="compact"] .set-page :is(.field, .set-row) {
+    width: auto;
+  }
+
+  :root[data-design="compact"] .set-page :is(.set-ctl, .mcp-status, .mcp-actions) {
+    flex-wrap: wrap;
+  }
+
+  :root[data-design="compact"] .set-page .profile-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :root[data-design="compact"] .set-page .env-editor .pair {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 24px;
+  }
+
+  :root[data-design="compact"] .set-page .keys-cols .field {
+    grid-template-columns: minmax(10.71rem, 16rem) 9.71rem 24px minmax(0, 1fr);
+  }
+}
+
+/* ========================================================================
+ * Küçük parçalar: menü, onay, bildirim, boş durumlar, fark penceresi
+ * ======================================================================== */
+
+/* ------------------------------------------------------------ yüzen kutular */
+
+/* Menü satırının ölçüsü temel kuralda; burada yalnızca renk, köşe, yazı ağırlığı. */
+:root[data-design="compact"] :is(.ctx-menu, .dw-menu, .find-bar, .toast, .modal) {
+  border-color: var(--c-line);
+  border-radius: var(--radius-lg);
+  background: var(--c-raised);
+  box-shadow: var(--c-shadow);
+}
+
+:root[data-design="compact"] :is(.ctx-item, .dw-menu-item) {
+  border-radius: 3px;
+  font-weight: 400;
+}
+
+:root[data-design="compact"] .ctx-item:is(:hover, .open):not(:disabled):not(.ctx-info, .danger) {
+  background: var(--c-fill);
+}
+
+:root[data-design="compact"] .ctx-item.danger:not(:disabled) {
+  color: var(--err);
+}
+
+:root[data-design="compact"] .ctx-hint {
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .ctx-mark {
+  color: var(--accent);
+}
+
+:root[data-design="compact"] .ctx-header {
+  color: var(--c-dim);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ------------------------------------------------------- pencereler ve onay */
+
+:root[data-design="compact"] .modal-head {
+  height: calc(var(--c-bar) + 2px);
+  padding: 0 8px 0 14px;
+  border-bottom: none;
+}
+
+:root[data-design="compact"] .modal-head h2 {
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] :is(.modal-body, .modal.confirm .modal-body) {
+  padding: 0 14px 12px;
+}
+
+:root[data-design="compact"] .modal-foot {
+  gap: 6px;
+  padding: 8px 14px;
+}
+
+:root[data-design="compact"] .modal-foot button {
+  min-height: var(--c-ctl);
+}
+
+:root[data-design="compact"] .modal:is(.confirm, .stash-dialog) {
+  width: min(30rem, calc(100vw - 32px));
+}
+
+:root[data-design="compact"] :is(.confirm-message, .confirm-detail) {
+  line-height: var(--c-line-h);
+}
+
+:root[data-design="compact"] .confirm-detail {
+  margin-top: 8px;
+  color: var(--c-dim);
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .confirm-code {
+  margin-top: 8px;
+  border-radius: var(--radius);
+  background: var(--sunken);
+  font-size: var(--c-small);
+}
+
+/* ------------------------------------------------------------------- stash */
+
+:root[data-design="compact"] .stash-field {
+  gap: 3px;
+  margin-bottom: 6px;
+}
+
+:root[data-design="compact"] .stash-field label {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .stash-field input {
+  height: var(--c-ctl);
+}
+
+:root[data-design="compact"] .stash-files-head {
+  height: var(--c-trow);
+  margin: 0;
+  padding: 0;
+  flex-wrap: nowrap;
+  border: none;
+  font-size: 1rem;
+}
+
+:root[data-design="compact"] .stash-files-head > .dim {
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .stash-paths {
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .stash-pick-list {
+  max-height: calc(12 * var(--c-row));
+  margin: 0 -4px;
+  padding: 0;
+}
+
+:root[data-design="compact"] .stash-pick {
+  height: var(--c-row);
+  padding: 0 4px;
+  border-radius: var(--radius);
+  font-family: var(--ui-font);
+  font-size: 1rem;
+}
+
+/* --------------------------------------------------------------- bildirimler */
+
+/* Komut satırının üstünde, sağda: yazılan komutu ve imleci örtmüyor. */
+:root[data-design="compact"] .toast {
+  right: 12px;
+  bottom: calc(var(--c-bar) + var(--c-row) + 10px);
+  left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(32.86rem, calc(100vw - 24px));
+  min-height: calc(var(--c-bar) - 2px);
+  padding: 4px 10px;
+  transform: none;
+}
+
+:root[data-design="compact"] .toast:has(> button) {
+  padding-right: 6px;
+}
+
+:root[data-design="compact"] .toast > svg {
+  flex: none;
+}
+
+:root[data-design="compact"] .toast.ok > svg {
+  color: var(--ok);
+}
+
+:root[data-design="compact"] .toast.err > svg {
+  color: var(--err);
+}
+
+:root[data-design="compact"] .toast.info > svg {
+  color: var(--accent);
+}
+
+/* ------------------------------------------------------------- boş durumlar */
+
+:root[data-design="compact"] .hint {
+  padding: 12px;
+  color: var(--c-dim);
+  font-size: 1rem;
+  line-height: var(--c-line-h);
+  text-align: left;
+}
+
+:root[data-design="compact"] .empty-state {
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 12px 16px;
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .empty-state > p {
+  margin: 0;
+}
+
+:root[data-design="compact"] .empty-state > p:first-child {
+  color: var(--text);
+  font-weight: 600;
+}
+
+:root[data-design="compact"] .empty-state kbd {
+  border: none;
+  background: none;
+  padding: 0;
+  font-family: var(--ui-font);
+  font-size: 1rem;
+}
+
+/* İlk açılış: grup listesinin altında, proje eklenene kadar. */
+:root[data-design="compact"] .first-steps {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 10px -4px 0;
+  padding: 12px;
+  border-top: 1px solid var(--border);
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .first-steps > strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+:root[data-design="compact"] .first-steps > p {
+  margin: 0;
+  line-height: var(--c-line-h);
+}
+
+:root[data-design="compact"] .first-steps > .link {
+  min-height: 0;
+  padding: 0;
+  border-radius: 2px;
+  color: var(--accent);
+  font-weight: 400;
+}
+
+:root[data-design="compact"] .first-steps > .link:hover {
+  background: none;
+  text-decoration: underline;
+}
+
+/* ---------------------------------------------------------- terminalin üstü */
+
+:root[data-design="compact"] .find-bar {
+  gap: 2px;
+  padding: 4px;
+}
+
+:root[data-design="compact"] .find-bar input {
+  height: var(--c-ctl);
+}
+
+:root[data-design="compact"] .find-bar .count {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .scroll-bottom {
+  right: 12px;
+  bottom: 8px;
+  border-color: var(--c-line);
+  border-radius: var(--radius);
+  background: var(--c-raised);
+}
+
+:root[data-design="compact"] .restore-divider {
+  color: var(--c-dim);
+  font-family: var(--ui-font);
+  font-size: var(--c-small);
+  opacity: 1;
+}
+
+:root[data-design="compact"] :is(.restore-divider::before, .restore-divider::after) {
+  border-top-color: var(--c-line);
+  opacity: 1;
+}
+
+/* Kabuk kapanınca komut satırı da yok: şerit onun yerinde. */
+:root[data-design="compact"] .term-exited {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 4px 10px;
+  max-width: none;
+  min-height: var(--c-bar);
+  padding: 4px 8px 4px 16px;
+  border: none;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--term-bg);
+  box-shadow: none;
+  transform: none;
+}
+
+:root[data-design="compact"] .term-exited > .dim:first-child {
+  color: var(--text);
+}
+
+:root[data-design="compact"] .term-exited-actions {
+  gap: 6px;
+  margin-left: auto;
+}
+
+:root[data-design="compact"] .term-exited-actions button {
+  flex: none;
+}
+
+/* ------------------------------------------------------------- renk seçici */
+
+:root[data-design="compact"] .color-picker {
+  gap: 8px;
+  padding: 4px;
+}
+
+:root[data-design="compact"] .color-swatches {
+  gap: 6px;
+}
+
+:root[data-design="compact"] .swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+}
+
+:root[data-design="compact"] :is(.color-area, .color-preview, .color-well > span) {
+  border-radius: 3px;
+}
+
+/* --------------------------------------------------------- fark penceresi */
+
+/* Renkler bütün tasarımlarda aynı; yalnız satır numaraları okunur tonda. */
+:root[data-design="compact"] .dw {
+  --dw-line-no: var(--c-dim);
+}
+
+:root[data-design="compact"] .dw-gutter-row:is(.ins, .del, .mod):not(.caret) .dw-num {
+  color: color-mix(in srgb, var(--text) 50%, var(--c-dim));
+}
+
+:root[data-design="compact"] .dw-toolbar {
+  gap: 2px;
+  height: var(--c-bar);
+  margin: 0;
+  padding: 0 6px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--c-side);
+}
+
+:root[data-design="compact"] .dw-tool {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius);
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .dw-tool:is(:hover:not(:disabled), .on:not(.accent)) {
+  background: var(--c-fill);
+  color: var(--text);
+}
+
+:root[data-design="compact"] .dw-sep {
+  height: 16px;
+}
+
+:root[data-design="compact"] .dw-files {
+  height: var(--c-row);
+  border-radius: var(--radius);
+  color: var(--text);
+}
+
+:root[data-design="compact"] .dw-status {
+  color: var(--c-dim);
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] .dw-viewer {
+  gap: 2px;
+  border: none;
+  overflow: visible;
+}
+
+:root[data-design="compact"] .dw-viewer button,
+:root[data-design="compact"] .dw-viewer button + button {
+  width: 28px;
+  height: var(--c-row);
+  border: none;
+  border-radius: var(--radius);
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .dw-viewer button.on {
+  background: var(--c-fill);
+  color: var(--text);
+}
+
+:root[data-design="compact"] .dw-titles {
+  margin-top: 0;
+  background: var(--c-side);
+}
+
+:root[data-design="compact"] .dw-title {
+  height: var(--c-ctl);
+  padding: 0 10px;
+  font-size: var(--c-small);
+}
+
+:root[data-design="compact"] :is(.dw-path, .dw-file-dir) {
+  color: var(--c-dim);
+}
+
+:root[data-design="compact"] .dw-editing {
+  padding: 0 6px;
+  border-radius: 3px;
+  font-size: inherit;
+}
+
+:root[data-design="compact"] .dw-banner {
+  min-height: var(--c-trow);
+  padding: 2px 12px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+
+:root[data-design="compact"] .dw-banner.warn {
+  background: color-mix(in srgb, var(--warn) 12%, var(--surface));
+}
+
+:root[data-design="compact"] .dw-message {
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 12px;
+  color: var(--c-dim);
+  text-align: left;
+}

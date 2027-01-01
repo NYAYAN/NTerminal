@@ -28,7 +28,7 @@ import {
   toolCounts,
   type GroupSection,
 } from "../lib/agentSessions";
-import { baseName, formatAgo } from "../lib/format";
+import { baseName, formatAgo, formatShortAgo } from "../lib/format";
 import { tp, useT } from "../lib/i18n";
 import { deleteGroupMessage, groupLabel } from "../lib/labels";
 import { pickFolder } from "../lib/pickFolder";
@@ -62,6 +62,7 @@ import {
   useMinuteTick,
 } from "./sessionShared";
 import { groupDropAt } from "./useBoardDrag";
+import { useCompact } from "./useCompact";
 
 /** Uzun listede bir seferde çizilen satır; Codex kayıtlarını hiç silmiyor. */
 const LIST_STEP = 100;
@@ -116,6 +117,7 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
   const { changeMeta, open, openInApp, refresh, remove, start } = useAgents.getState();
   const folders = useStore((s) => folderSignature(s.groups));
   const themeId = useStore((s) => s.settings.appearance.theme);
+  const compact = useCompact();
   const boardOpen = useStore((s) => s.ui.column === "sessions");
   const groupName = useStore((s) => {
     const group = s.groups.find((g) => g.id === groupId);
@@ -451,6 +453,11 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
   };
 
   const height = meta.open ? meta.height : null;
+  /** Sıkı'da + yeni session; öbür tasarımlarda (ve araç yokken) yeni grup. */
+  const starts = compact ? tool : null;
+  const plusLabel = starts
+    ? t("agents.newSession", { tool: AGENT_TOOLS[starts].name })
+    : t("agents.newGroup");
 
   return (
     <section
@@ -486,21 +493,24 @@ function GroupSessions({ groupId, showGroup }: { groupId: string; showGroup: boo
         >
           <SessionsIcon size={13} />
         </button>
+        {/* Sıkı'da klasör ⋯ menüsünde; + yeni session açıyor, çünkü sık yapılan o. */}
+        {!compact && (
+          <button
+            type="button"
+            className="icon-btn"
+            title={folderLabel}
+            aria-label={folderLabel}
+            onClick={() => void chooseFolder()}
+          >
+            <FolderIcon size={13} />
+          </button>
+        )}
         <button
           type="button"
           className="icon-btn"
-          title={folderLabel}
-          aria-label={folderLabel}
-          onClick={() => void chooseFolder()}
-        >
-          <FolderIcon size={13} />
-        </button>
-        <button
-          type="button"
-          className="icon-btn"
-          title={t("agents.newGroup")}
-          aria-label={t("agents.newGroup")}
-          onClick={() => addGroup()}
+          title={plusLabel}
+          aria-label={plusLabel}
+          onClick={() => (starts ? start(starts, groupId) : addGroup())}
         >
           <PlusIcon size={13} />
         </button>
@@ -687,9 +697,18 @@ function SessionRow({
   onDragStart: () => void;
 }) {
   const t = useT();
+  const compact = useCompact();
   const label = name ?? session.title ?? t("agents.untitled");
   const tool = AGENT_TOOLS[session.tool].name;
-  const state = running ? t("agents.openHere") : openElsewhere(t, session);
+  // Sıkı'da nokta sekmelerdeki işaretle aynı dilde: çalışan ●, sizi bekleyen ◆.
+  const activity = compact ? session.activity : null;
+  const state =
+    [
+      activity && t(activity === "busy" ? "board.busy" : "board.waiting"),
+      running ? t("agents.openHere") : openElsewhere(t, session),
+    ]
+      .filter(Boolean)
+      .join(" · ") || null;
 
   return (
     <div
@@ -723,7 +742,7 @@ function SessionRow({
       }}
     >
       <span
-        className={`agent-dot${running ? " here" : session.open ? " there" : ""}`}
+        className={`agent-dot${running ? " here" : session.open ? " there" : ""}${activity ? ` ${activity}` : ""}`}
         title={state ?? undefined}
       />
       {editing ? (
@@ -740,7 +759,9 @@ function SessionRow({
           <JobMark session={session} />
           {place && <span className="agent-row-place">{place}</span>}
           <span className="agent-row-end">
-            <span className="agent-row-time">{formatAgo(at)}</span>
+            <span className="agent-row-time">
+              {compact ? formatShortAgo(at) : formatAgo(at)}
+            </span>
             <span className="agent-row-actions">
               {onOpenApp && (
                 <button

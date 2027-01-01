@@ -10,9 +10,11 @@ import { useAgents } from "../store/useAgents";
 import { sessions, useStore } from "../store/useStore";
 import { TerminalBlocks } from "./TerminalBlocks";
 import type { TerminalSession } from "../terminal/TerminalSession";
+import { CloseMark } from "./CloseMark";
 import { ContextMenu, useContextMenu, type MenuEntry } from "./ContextMenu";
-import { ArrowIcon, ClaudeIcon } from "./Icons";
+import { ArrowIcon, ClaudeIcon, LockIcon } from "./Icons";
 import { TerminalFind } from "./TerminalFind";
+import { useCompact } from "./useCompact";
 
 /**
  * Tek bir sekmenin terminal barındırıcısı.
@@ -120,6 +122,7 @@ export function TerminalArea() {
   const viewMode = normalizeViewMode(useStore((s) => s.settings.appearance.viewMode));
 
   const t = useT();
+  const compact = useCompact();
   const [mounted, setMounted] = useState<string[]>([]);
   const menu = useContextMenu();
 
@@ -365,7 +368,7 @@ export function TerminalArea() {
                 {exited[tabId] && <span className="tab-dot dead" title={t("pane.exited")} />}
                 {isLocked(tab) ? (
                   <span className="pane-lock" title={t("pane.locked")}>
-                    🔒
+                    {compact ? <LockIcon size={12} /> : "🔒"}
                   </span>
                 ) : (
                   <button
@@ -376,7 +379,7 @@ export function TerminalArea() {
                       if (canCloseTab(tab)) void useStore.getState().closeTab(tabId);
                     }}
                   >
-                    ✕
+                    <CloseMark text="✕" />
                   </button>
                 )}
               </div>

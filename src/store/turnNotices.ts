@@ -7,7 +7,7 @@ import { groupLabel, tabLabel } from "../lib/labels";
 import type { Group, JobNotice, TabState, TurnEnded } from "../types";
 import { useAgents } from "./useAgents";
 import { jobTab, showJob, useJobs } from "./useJobs";
-import { useStore } from "./useStore";
+import { looking, markFinished, useStore } from "./useStore";
 
 /**
  * "Claude işini bitirdi" ve sıradaki işlerin bildirimleri; tıklayınca sekmeye ya
@@ -24,21 +24,6 @@ import { useStore } from "./useStore";
 
 /** İşin bildirim hedefi; sekmenin kimliğiyle karışmasın. */
 const JOB = "job:";
-
-/** Terminalin ekranını örten bir şey açık mı. */
-function covered(): boolean {
-  const { ui } = useStore.getState();
-  return ui.page !== null || ui.settingsOpen || (ui.treeOpen && ui.viewerPath !== null);
-}
-
-/**
- * Kullanıcı bu sekmeyi görüyor mu. Odak şart: pencere başka bir programın
- * arkasında da "görünür" sayılıyor.
- */
-function looking(tabId: string): boolean {
-  if (document.hidden || !document.hasFocus() || covered()) return false;
-  return useStore.getState().activeTab()?.tab.id === tabId;
-}
 
 /** İşler sayfasında ya da işin sekmesinde. */
 function lookingAtJob(id: string): boolean {
@@ -64,6 +49,8 @@ function silenced({ tab, group }: { tab?: TabState; group?: Group }): boolean {
 
 async function announce({ tabId, sessionId }: TurnEnded) {
   if (looking(tabId)) return;
+  // Bildirimi kapalı sekmede de: ağaçtaki işaret bildirim değil.
+  if (find(tabId)) markFinished(tabId, "ok");
   // Claude session'ın adını turun içinde veriyor; eldeki liste ondan eski.
   await useAgents.getState().refresh();
   const at = find(tabId);
@@ -111,9 +98,17 @@ function show(target: string) {
   else store.setActiveTab(target);
 }
 
+/** Bakılan sekmenin "bitti" işareti kalkıyor. */
+function seen() {
+  const { finished, activeTab } = useStore.getState();
+  const id = activeTab()?.tab.id;
+  if (id && finished[id] && looking(id)) markFinished(id, null);
+}
+
 export function startTurnNotices(): () => void {
   let disposed = false;
-  const stops: (() => void)[] = [];
+  window.addEventListener("focus", seen);
+  const stops = [useStore.subscribe(seen), () => window.removeEventListener("focus", seen)];
   const keep = (stop: () => void) => (disposed ? stop() : void stops.push(stop));
   void onTurnEnded((turn) => void announce(turn)).then(keep).catch(() => {});
   void onJobNotice((notice) => void announceJob(notice)).then(keep).catch(() => {});

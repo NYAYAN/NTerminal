@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { useT } from "../lib/i18n";
 import { useStore } from "../store/useStore";
+import { CloseMark } from "./CloseMark";
 
 interface Props {
   value: Record<string, string>;
@@ -82,7 +83,7 @@ export function EnvEditor({ value, onChange }: Props) {
                 });
             }}
           >
-            ×
+            <CloseMark />
           </button>
         </div>
       ))}

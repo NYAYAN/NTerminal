@@ -3,6 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { useT } from "../lib/i18n";
 import { getTheme } from "../lib/themes";
 import { useStore } from "../store/useStore";
+import { CloseMark } from "./CloseMark";
+import { ArrowIcon, MatchCaseIcon, WholeWordIcon } from "./Icons";
+import { useCompact } from "./useCompact";
 
 /**
  * Terminal içi arama çubuğu (Ctrl+Shift+F).
@@ -12,6 +15,7 @@ import { useStore } from "../store/useStore";
  * kaydırma tamponundaki satır sayısı yüzünden yavaşlar.
  */
 export function TerminalFind() {
+  const compact = useCompact();
   const t = useT();
   const setUi = useStore((s) => s.setUi);
   const activeGroupId = useStore((s) => s.activeGroupId);
@@ -127,23 +131,23 @@ export function TerminalFind() {
         title={t("find.caseSensitive")}
         onClick={() => setCaseSensitive((v) => !v)}
       >
-        Aa
+        {compact ? <MatchCaseIcon size={13} /> : "Aa"}
       </button>
       <button
         className={wholeWord ? "icon-btn on" : "icon-btn"}
         title={t("find.wholeWord")}
         onClick={() => setWholeWord((v) => !v)}
       >
-        ab
+        {compact ? <WholeWordIcon size={13} /> : "ab"}
       </button>
       <button className="icon-btn" title={t("find.prev")} onClick={() => step(-1)}>
-        ↑
+        {compact ? <ArrowIcon dir="up" size={13} /> : "↑"}
       </button>
       <button className="icon-btn" title={t("find.next")} onClick={() => step(1)}>
-        ↓
+        {compact ? <ArrowIcon dir="down" size={13} /> : "↓"}
       </button>
       <button className="icon-btn" title={t("find.close")} onClick={close}>
-        ×
+        <CloseMark />
       </button>
     </div>
   );

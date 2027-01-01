@@ -746,6 +746,16 @@ export const MESSAGES = {
   "app.bootFailed": ["N-Terminal başlatılamadı", "N-Terminal could not start"],
   "app.savingState": ["Durum kaydediliyor…", "Saving state…"],
 
+  // Hiç proje eklenmemişken kenar çubuğunda (`FirstSteps`).
+  "first.title": ["Projelerinizi ekleyin", "Add your projects"],
+  "first.what": [
+    "Her klasör bir grup olur; sekmeleri o klasörde açılır.",
+    "Each folder becomes a group; its tabs open in that folder.",
+  ],
+  "first.addFolder": ["Klasör ekle…", "Add a folder…"],
+  "first.restore": ["Bir yedekten geri yükle", "Restore from a backup"],
+  "first.look": ["Tema ve yazı tipini seç", "Choose theme and font"],
+
   // ---------------------------------------------------------- terminal alanı
   "term.noTabs": ["Bu grupta sekme yok.", "No tabs in this group."],
   "term.openHint": [
@@ -833,6 +843,9 @@ export const MESSAGES = {
   "tab.running": ["Komut çalışıyor", "Command running"],
   "tab.claudeRunningTitle": ["Claude Code çalışıyor", "Claude Code is running"],
   "tab.exited": ["Kabuk kapandı", "Shell exited"],
+  // Sıkı'nın ağacındaki işaretler: siz bakmıyorken biten iş.
+  "tab.finished": ["Bitti", "Finished"],
+  "tab.failed": ["Hata verdi", "Failed"],
   "tab.noIntegration": ["Kabuk entegrasyonu yok", "No shell integration"],
   "tab.notStarted": ["Henüz açılmadı", "Not started yet"],
   "tab.lockedTitle": [
@@ -1561,6 +1574,10 @@ export const MESSAGES = {
   "board.groupTitle": ["Klasöre göre grupla", "Group by folder"],
   "board.busy": ["Çalışıyor", "Working"],
   "board.waiting": ["Sizi bekliyor", "Waiting for you"],
+  "board.filterLabel": ["Duruma göre süz", "Filter by status"],
+  "board.colState": ["Durum", "Status"],
+  "board.noneBusy": ["Çalışan session yok.", "No session is working."],
+  "board.noneWaiting": ["Sizi bekleyen session yok.", "No session is waiting for you."],
   "board.addFavorite": ["Favorilere ekle", "Add to favorites"],
   "board.removeFavorite": ["Favorilerden çıkar", "Remove from favorites"],
   "board.hideFolder": ["Klasörü gizle", "Hide folder"],
@@ -1674,6 +1691,9 @@ export const MESSAGES = {
   "history.exitCode": ["Çıkış {code}", "Exit {code}"],
   "history.unknown": ["Bilinmiyor", "Unknown"],
   "history.source": ["Kaynak: {source}", "Source: {source}"],
+  "history.selected": ["{n} kayıt seçili", "{n} selected"],
+  "history.copyAll": ["Listedekilerin hepsini kopyala", "Copy everything listed"],
+  "history.options": ["Geçmiş seçenekleri", "History options"],
   "history.selectedPrefix": ["{n} seçili / ", "{n} selected / "],
   "history.records.one": ["{value} kayıt", "{value} record"],
   "history.records.other": ["{value} kayıt", "{value} records"],
@@ -1716,6 +1736,10 @@ export const MESSAGES = {
   "fav.emptyLine2": [
     "Geçmiş listesinde bir komutun yanındaki \u2606 işaretine basarak",
     "Press the \u2606 next to a command in the history list,",
+  ],
+  "fav.emptyCompact": [
+    "Geçmişte bir komutu seçip yıldıza ya da yukarıdaki + düğmesine basın.",
+    "Select a command in the history and press the star, or press + above.",
   ],
   "fav.emptyLine3": ["ya da aşağıdaki {button} ile ekleyebilirsiniz.", "or use {button} below."],
   "fav.noSearchMatch": ["Bu aramaya uyan favori yok.", "No favorite matches this search."],
@@ -2037,6 +2061,11 @@ export const MESSAGES = {
   ],
   "settings.backup": ["Yedekleme", "Backup"],
   "settings.about": ["Hakkında", "About"],
+  "settings.preview": ["Önizleme", "Preview"],
+  // Önizlemedeki örnek çıktı: yalnızca klasör ve dosya adları çevriliyor.
+  "preview.folder": ["magaza-web", "web-shop"],
+  "preview.passed": ["src/sepet/toplam.test.ts", "src/cart/total.test.ts"],
+  "preview.failed": ["src/odeme/kart.test.ts", "src/payment/card.test.ts"],
   "settings.savedInstantly": [
     "Değişiklikler anında kaydedilir.",
     "Changes are saved instantly.",
@@ -2133,15 +2162,17 @@ export const MESSAGES = {
   "settings.design": ["Tasarım", "Design"],
   "settings.designLabel": ["Arayüz tasarımı", "Interface design"],
   "settings.designHint": [
-    "Renk temasından bağımsız: Premium katmanlı yüzeyler, yumuşak gölgeler ve yüzen menülerde cam etkisi getirir; Kokpit aynı görünüşle solda grupların ikon rayını, etkin grubun sekme kartlarını ve sabit bir yan paneli kullanır; Klasik uygulamanın düz ve yoğun ilk düzeni. Terminal çıktısı hepsinde aynı.",
-    "Independent of the color theme: Premium brings layered surfaces, soft shadows and a glass effect on floating menus; Cockpit keeps that look with an icon rail of groups, cards for the active group's tabs and a docked side panel; Classic is the app's flat, dense original layout. Terminal output is identical in all of them.",
+    "Renk temasından bağımsız: Premium katmanlı yüzeyler, yumuşak gölgeler ve yüzen menülerde cam etkisi getirir; Kokpit aynı görünüşle solda grupların ikon rayını, etkin grubun sekme kartlarını ve sabit bir yan paneli kullanır; Klasik uygulamanın düz ve yoğun ilk düzeni; Sıkı bütün grupları ve sekmeleri solda tek ağaçta toplar, sekme şeridini kaldırıp yeri terminale bırakır. Terminal çıktısı hepsinde aynı.",
+    "Independent of the color theme: Premium brings layered surfaces, soft shadows and a glass effect on floating menus; Cockpit keeps that look with an icon rail of groups, cards for the active group's tabs and a docked side panel; Classic is the app's flat, dense original layout; Compact puts every group and tab in one tree on the left and drops the tab strip to give the space to the terminal. Terminal output is identical in all of them.",
   ],
   "design.premium": ["Premium", "Premium"],
   "design.premiumDesc": ["Katmanlı, yumuşak, cam etkili", "Layered, soft, glass-like"],
   "design.kokpit": ["Kokpit", "Cockpit"],
   "design.kokpitDesc": ["İkon rayı, sekme kartları, sabit panel", "Icon rail, tab cards, docked panel"],
   "design.classic": ["Klasik", "Classic"],
-  "design.classicDesc": ["Düz yüzeyler, sıkı düzen", "Flat surfaces, dense layout"],
+  "design.classicDesc": ["Düz yüzeyler, yoğun düzen", "Flat surfaces, dense layout"],
+  "design.compact": ["Sıkı", "Compact"],
+  "design.compactDesc": ["Tek ağaç, tek durum satırı", "One tree, one status line"],
   "settings.colorTheme": ["Renk teması", "Color theme"],
   // Başlık "Terminal" diyor çünkü artık iki yazı tipi ayarı var ve ikisi de
   // aynı bölümde. Ayrımı başlıkta yapmak, iki alanın etiketini kısa
@@ -2389,6 +2420,11 @@ export const MESSAGES = {
   "settings.commandBlocksHint": [
     "Her komut ve çıktısı görsel olarak ayrı bir birim olur: solda çıkış durumunu gösteren bir şerit (yeşil başarılı, kırmızı hatalı, mavi çalışıyor), sağda süre, üzerine gelince komutu ya da çıktıyı kopyalama düğmeleri. Sınırlar kabuk entegrasyonundan geliyor; entegrasyonu olmayan profillerde hiçbir şey çizilmez.",
     "Each command and its output becomes a visual unit: a stripe on the left showing the outcome (green succeeded, red failed, blue running), the duration on the right, and buttons to copy the command or its output on hover. The boundaries come from shell integration; nothing is drawn in profiles without it.",
+  ],
+  /** Sıkı tasarımda şeridin renkleri farklı; gerisi aynı cümle. */
+  "settings.commandBlocksHintCompact": [
+    "Her komut ve çıktısı görsel olarak ayrı bir birim olur: solda çıkış durumunu gösteren bir şerit (gri başarılı, kırmızı hatalı, yeşil çalışıyor), sağda süre, üzerine gelince komutu ya da çıktıyı kopyalama düğmeleri. Sınırlar kabuk entegrasyonundan geliyor; entegrasyonu olmayan profillerde hiçbir şey çizilmez.",
+    "Each command and its output becomes a visual unit: a stripe on the left showing the outcome (gray succeeded, red failed, green running), the duration on the right, and buttons to copy the command or its output on hover. The boundaries come from shell integration; nothing is drawn in profiles without it.",
   ],
   "settings.appInput": [
     "Komut satırını uygulama çizsin (terminalin dışında)",
@@ -2782,6 +2818,8 @@ export const MESSAGES = {
   "unit.hourMin": ["{h} sa {m} dk", "{h} h {m} m"],
   "unit.dayHour": ["{d} g {h} sa", "{d} d {h} h"],
   "unit.yesterday": ["dün {time}", "yesterday {time}"],
+  "unit.dayToday": ["Bugün", "Today"],
+  "unit.dayYesterday": ["Dün", "Yesterday"],
   "unit.shortNow": ["şimdi", "now"],
   "unit.shortMin": ["{n} dk", "{n} min"],
   "unit.shortHour": ["{n} sa", "{n} h"],

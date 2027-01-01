@@ -11,6 +11,7 @@ import {
 
 import { useT } from "../lib/i18n";
 import { InfoIcon } from "./Icons";
+import { useCompact } from "./useCompact";
 
 /**
  * Ayar açıklaması — satırın sağındaki "i" düğmesinin arkasında.
@@ -75,6 +76,7 @@ export function SettingHint({ children }: { children: ReactNode }) {
   const { openId, setOpenId } = useContext(HintContext);
   const open = openId === id;
   const box = useRef<HTMLSpanElement>(null);
+  const compact = useCompact();
 
   /**
    * Başka bir yere tıklamak katmanı kapatıyor.
@@ -83,15 +85,18 @@ export function SettingHint({ children }: { children: ReactNode }) {
    * pencere dışına tıklandığında ikisinin de olması doğru — katman kapanır,
    * pencere kapanır. Katmanın KENDİ içine tıklamak kapatmıyor, yoksa
    * açıklamadaki metni seçip kopyalamak mümkün olmazdı.
+   *
+   * Sıkı'da açıklama bir katman değil, satırın altında: basınca kapansa
+   * alttakiler yukarı kayar ve tık nişan alınan anahtara düşmezdi.
    */
   useEffect(() => {
-    if (!open) return;
+    if (!open || compact) return;
     const onDown = (event: MouseEvent) => {
       if (!box.current?.contains(event.target as Node)) setOpenId(null);
     };
     document.addEventListener("mousedown", onDown, true);
     return () => document.removeEventListener("mousedown", onDown, true);
-  }, [open, setOpenId]);
+  }, [open, compact, setOpenId]);
 
   return (
     <span className="info" ref={box}>

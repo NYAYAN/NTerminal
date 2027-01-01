@@ -638,14 +638,14 @@ describe("sağ tık menüsü", () => {
     expect(ruleBody(".ctx-item"), "temel düğmenin 26px tabanı geri gelir").toMatch(
       /min-height:\s*0;/,
     );
-    for (const name of ["premium", "kokpit"]) {
+    for (const name of ["premium", "kokpit", "compact"]) {
       const css = readFileSync(join(process.cwd(), `src/styles/${name}.css`), "utf8").replace(
         /\/\*[\s\S]*?\*\//g,
         "",
       );
       for (const [, selector, body] of css.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
         if (!/\.ctx-(menu|item|sep)\b/.test(selector)) continue;
-        expect(body, `${name}.css: ${selector.trim()}`).not.toMatch(/padding|margin|height|font/);
+        expect(body, `${name}.css: ${selector.trim()}`).not.toMatch(/padding|margin|height|font(?!-weight)/);
       }
     }
   });

@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { useT } from "../lib/i18n";
+import { CloseMark } from "./CloseMark";
 import { ColorPanel } from "./ColorPanel";
 
 /**
@@ -98,7 +99,7 @@ export function GroupColorPicker({
         {customOpen && <ColorPanel value={color ?? "#58a6ff"} onChange={onChange} />}
       </div>
       <button className="icon-btn color-close" title={t("group.colorClose")} onClick={onClose}>
-        ×
+        <CloseMark />
       </button>
     </div>
   );

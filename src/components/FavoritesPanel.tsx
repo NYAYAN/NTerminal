@@ -11,7 +11,17 @@ import { useStore } from "../store/useStore";
 import type { Favorite } from "../types";
 import { api } from "../lib/ipc";
 import { ContextMenu, useContextMenu, type MenuEntry } from "./ContextMenu";
-import { ChevronIcon, CollapseAllIcon, ExpandAllIcon } from "./Icons";
+import {
+  ChevronIcon,
+  CollapseAllIcon,
+  ExpandAllIcon,
+  PencilIcon,
+  PlayIcon,
+  PlusIcon,
+  TrashIcon,
+} from "./Icons";
+import { PanelHead } from "./PanelHead";
+import { useCompact } from "./useCompact";
 
 interface DraftForm {
   id: string | null;
@@ -96,6 +106,7 @@ export function FavoritesPanel() {
   const copyKey = useStore((s) => s.settings.keybindings.copy);
   const store = useStore.getState;
 
+  const compact = useCompact();
   const [query, setQuery] = useState("");
   const [onlyThisGroup, setOnlyThisGroup] = useState(false);
   const [form, setForm] = useState<DraftForm | null>(null);
@@ -136,7 +147,8 @@ export function FavoritesPanel() {
     if (!favorite) return;
     const withdraw = provideRowCopy(() => copyFavorite(favorite));
     const onMouse = (event: MouseEvent) => {
-      if (!(event.target as Element).closest(".fav-item")) setSelected(null);
+      // Sıkı'da seçilenin düğmeleri panelin dibinde: orası da satırın parçası.
+      if (!(event.target as Element).closest(".fav-item, .panel-detail")) setSelected(null);
     };
     const onKey = (event: KeyboardEvent) => {
       const modifier = ["Meta", "Control", "Shift", "Alt"].includes(event.key);
@@ -368,8 +380,43 @@ export function FavoritesPanel() {
     },
   ];
 
+  const newFavorite = () => {
+    // Etkin sekmenin klasörünü hazır getiriyoruz: favorilerin çoğu
+    // belirli bir klasöre bağlı oluyor.
+    const cwd = store().activeSession()?.cwd ?? "";
+    openForm({ ...EMPTY, cwd });
+  };
+
+  /** Tek grup varken düğmenin yapacağı bir iş yok; gürültü olmasın. */
+  const collapseAll = tumBolumler.length > 1 && (
+    <button
+      className="icon-btn"
+      title={t(hepsiKapali ? "group.expandAll" : "group.collapseAll")}
+      onClick={toggleAll}
+    >
+      {hepsiKapali ? <ExpandAllIcon size={14} /> : <CollapseAllIcon size={14} />}
+    </button>
+  );
+
+  const chosen = compact ? favorites.find((f) => f.id === selected) : undefined;
+  const chosenGroup = chosen && groups.find((g) => g.id === chosen.groupId);
+
   return (
     <>
+      {compact && (
+        <PanelHead title={t("app.favorites")} count={favorites.length}>
+          <button
+            type="button"
+            className="icon-btn"
+            title={t("fav.newButton")}
+            aria-label={t("fav.newButton")}
+            onClick={newFavorite}
+          >
+            <PlusIcon size={14} />
+          </button>
+          {collapseAll}
+        </PanelHead>
+      )}
       <div className="panel-controls">
         <input
           placeholder={t("fav.searchPlaceholder")}
@@ -385,16 +432,7 @@ export function FavoritesPanel() {
           />
           <span className="dim">{t("fav.thisGroup")}</span>
         </label>
-        {/* Tek grup varken düğmenin yapacağı bir iş yok; gürültü olmasın. */}
-        {tumBolumler.length > 1 && (
-          <button
-            className="icon-btn"
-            title={t(hepsiKapali ? "group.expandAll" : "group.collapseAll")}
-            onClick={toggleAll}
-          >
-            {hepsiKapali ? <ExpandAllIcon size={14} /> : <CollapseAllIcon size={14} />}
-          </button>
-        )}
+        {!compact && collapseAll}
       </div>
 
       {form && (
@@ -509,7 +547,13 @@ export function FavoritesPanel() {
       <div className="panel-list">
         {visible.length === 0 && (
           <div className="hint">
-            {favorites.length === 0 ? (
+            {favorites.length === 0 && compact ? (
+              <>
+                {t("fav.emptyLine1")}
+                <br />
+                {t("fav.emptyCompact")}
+              </>
+            ) : favorites.length === 0 ? (
               <>
                 {t("fav.emptyLine1")}
                 <br />
@@ -576,9 +620,9 @@ export function FavoritesPanel() {
           return (
             <div
               key={favorite.id}
-              className={`fav-item${selected === favorite.id ? " sel" : ""}${
-                dragId === favorite.id ? " dragging" : ""
-              }`}
+              className={`fav-item${compact ? " nav-row" : ""}${
+                selected === favorite.id ? (compact ? " on" : " sel") : ""
+              }${dragId === favorite.id ? " dragging" : ""}`}
               data-drop={
                 dropAt?.beforeId === favorite.id && dropAt.folder === section.folder
                   ? "before"
@@ -622,44 +666,81 @@ export function FavoritesPanel() {
                 menu.open(e, entriesFor(favorite, index));
               }}
             >
-              <span className="fav-star">★</span>
-              <div className="fav-body">
-                <div className="fav-title">
-                  {favorite.label || favorite.command}
+              {compact ? (
+                <>
+                  <span className="nav-text">
+                    <span className={favorite.label ? "nav-name" : "nav-name mono"}>
+                      {favorite.label || favorite.command}
+                    </span>
+                    {favorite.label && <span className="nav-note mono">{favorite.command}</span>}
+                  </span>
                   {favorite.alias && (
-                    <span className="fav-alias mono" title={t("fav.aliasTitle", { alias: favorite.alias })}>
-                      {favorite.alias}
+                    <span className="nav-end">
+                      <span
+                        className="fav-alias mono"
+                        title={t("fav.aliasTitle", { alias: favorite.alias })}
+                      >
+                        {favorite.alias}
+                      </span>
                     </span>
                   )}
-                </div>
-                {favorite.label && <div className="fav-cmd mono">{favorite.command}</div>}
-                <div className="fav-meta">
-                  {group && <span className="fav-tag" style={{ color: group.color ?? undefined }}>{groupLabel(group)}</span>}
-                  {favorite.cwd && <span className="path">{shortenPath(favorite.cwd, 2)}</span>}
-                  {favorite.note && <span>{favorite.note}</span>}
-                  {favorite.usedCount > 0 && (
-                    <span
-                      title={
-                        favorite.lastUsedAt
-                          ? t("fav.lastUsed", { when: formatWhen(favorite.lastUsedAt) })
-                          : undefined
-                      }
+                  <span className="nav-acts">
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      title={t("common.run")}
+                      aria-label={t("common.run")}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        launch(favorite);
+                      }}
                     >
-                      {favorite.usedCount}×
-                    </span>
-                  )}
-                </div>
-              </div>
-              <button
-                className="icon-btn"
-                title={t("common.run")}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  launch(favorite);
-                }}
-              >
-                ▶
-              </button>
+                      <PlayIcon size={12} />
+                    </button>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="fav-star">★</span>
+                  <div className="fav-body">
+                    <div className="fav-title">
+                      {favorite.label || favorite.command}
+                      {favorite.alias && (
+                        <span className="fav-alias mono" title={t("fav.aliasTitle", { alias: favorite.alias })}>
+                          {favorite.alias}
+                        </span>
+                      )}
+                    </div>
+                    {favorite.label && <div className="fav-cmd mono">{favorite.command}</div>}
+                    <div className="fav-meta">
+                      {group && <span className="fav-tag" style={{ color: group.color ?? undefined }}>{groupLabel(group)}</span>}
+                      {favorite.cwd && <span className="path">{shortenPath(favorite.cwd, 2)}</span>}
+                      {favorite.note && <span>{favorite.note}</span>}
+                      {favorite.usedCount > 0 && (
+                        <span
+                          title={
+                            favorite.lastUsedAt
+                              ? t("fav.lastUsed", { when: formatWhen(favorite.lastUsedAt) })
+                              : undefined
+                          }
+                        >
+                          {favorite.usedCount}×
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    className="icon-btn"
+                    title={t("common.run")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      launch(favorite);
+                    }}
+                  >
+                    ▶
+                  </button>
+                </>
+              )}
             </div>
           );
             })}
@@ -667,21 +748,65 @@ export function FavoritesPanel() {
         ))}
       </div>
 
-      <div className="panel-foot">
-        <span>{tp("fav.count", favorites.length)}</span>
-        <span style={{ flex: 1 }} />
-        <button
-          className="outline"
-          onClick={() => {
-            // Etkin sekmenin klasörünü hazır getiriyoruz: favorilerin çoğu
-            // belirli bir klasöre bağlı oluyor.
-            const cwd = store().activeSession()?.cwd ?? "";
-            openForm({ ...EMPTY, cwd });
-          }}
-        >
-          {t("fav.newButton")}
-        </button>
-      </div>
+      {chosen && (
+        <div className="panel-detail">
+          <p className="mono" title={chosen.command}>
+            {chosen.command}
+          </p>
+          <p className="dim">
+            {[
+              chosenGroup && groupLabel(chosenGroup),
+              chosen.cwd && shortenPath(chosen.cwd, 2),
+              chosen.usedCount > 0 && `${chosen.usedCount}×`,
+              chosen.lastUsedAt && t("fav.lastUsed", { when: formatWhen(chosen.lastUsedAt) }),
+              chosen.note,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          <div className="panel-acts">
+            <button
+              className="outline"
+              title={t("history.insertTitle")}
+              onClick={() => void store().runFavorite(chosen.id, false)}
+            >
+              {t("history.btnInsert")}
+            </button>
+            <button className="primary" onClick={() => launch(chosen)}>
+              {t("common.run")}
+            </button>
+            <span className="spacer" />
+            <button
+              type="button"
+              className="icon-btn"
+              title={t("common.edit")}
+              aria-label={t("common.edit")}
+              onClick={() => openForm(toDraft(chosen))}
+            >
+              <PencilIcon size={14} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn danger"
+              title={t("menu.removeFavorite")}
+              aria-label={t("menu.removeFavorite")}
+              onClick={() => void store().removeFavorite(chosen.id)}
+            >
+              <TrashIcon size={14} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!compact && (
+        <div className="panel-foot">
+          <span>{tp("fav.count", favorites.length)}</span>
+          <span style={{ flex: 1 }} />
+          <button className="outline" onClick={newFavorite}>
+            {t("fav.newButton")}
+          </button>
+        </div>
+      )}
 
       {menu.state && <ContextMenu state={menu.state} onClose={menu.close} />}
     </>

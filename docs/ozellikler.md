@@ -36,7 +36,8 @@ listeyi kısaltmak için. Süzgeç açıkken **etkin grup favori olmasa da liste
 kalır**; aksi hâlde çalıştığınız yeri gözden kaybediyorsunuz. Başlığın
 solundaki panel düğmesi kenar çubuğunu tümden gizler — terminale bütün
 genişliği bırakmak için; gizliyken aynı düğme sekme çubuğunun başında durur ve
-geri getirir. Durum ayarda tutuluyor, yani uygulama onu hatırlıyor.
+geri getirir (Sıkı tasarımda yerinde grupların baş harfleriyle ince bir şerit
+kalır). Durum ayarda tutuluyor, yani uygulama onu hatırlıyor.
 
 **Gruplanmamış sekmeler.** Bir sekmenin gruba ait olması zorunlu değil. Kenar
 çubuğunun **boş yerine sağ tık** → *Yeni sekme*; sekme
@@ -531,7 +532,7 @@ güncellenir (bir yorum ya da dize açmak alttaki satırları da etkiler).
 bulunulan dizindeki dosyalarda bulanık arama açıyor. Enter dosyayı dosya
 panelindeki görüntüleyicide açar, `Shift+Enter` yolu komut satırının sonuna ekler
 (`code ` yazıp `Ctrl+P`). Satırda dosya **adı önde**, klasörü hemen yanında ve
-soluk (Klasik tasarımda sağa hizalı): klasör zinciri çoğu satırda aynı, yani
+soluk (Klasik ve Sıkı tasarımda sağa hizalı): klasör zinciri çoğu satırda aynı, yani
 ayırt etmeyen kısmı önce okutmak gözü boşuna yoruyordu. Eşleşen harfler vurgulu;
 harfleri dağınık eşleşen dosyalar "Yakın eşleşmeler" başlığının altında. Kalıp da
 yazılabilir: `*.tsx` yalnız tsx dosyalarını, `*.{ts,tsx}` ikisini,
@@ -566,8 +567,8 @@ ilk 2000 satır gösterilir, 2 MB'tan büyük ve ikili dosyalara bakılmaz, en f
 depoda bir arama ilk seferde ~40 ms, sonrakiler ~3 ms; 20.000 dosyalık git'siz
 bir klasörde ilk tarama ~1 sn.
 
-**Tasarım: Premium, Kokpit ya da Klasik.** *Ayarlar › Görünüm › Tasarım* üç
-kartla seçiliyor ve renk temasından **bağımsız**: tema rengi, tasarım biçimi belirler.
+**Tasarım: Premium, Kokpit, Klasik ya da Sıkı.** *Ayarlar › Görünüm › Arayüz
+tasarımı*nda seçiliyor ve renk temasından **bağımsız**: tema rengi, tasarım biçimi belirler.
 **Premium** katmanlı yüzeyler, ince hat kenarlıklar, yumuşak gölgeler,
 hap biçimli sekmeler, yüzen bir komut kutusu ve menü/palet gibi kısa ömürlü
 yüzeylerde cam etkisi getirir. Premium'da Ayarlar penceresi de yeniden
@@ -592,9 +593,20 @@ kapanır (açık bıraktığınız gruplar başka gruba geçince de açık kalı
 tıklamak ona geçer, sağ tık sekme menüsünü açar, sekmeler sürüklenerek
 sıralanır ya da başka grubun altına taşınır.
 **Klasik** uygulamanın düz ve yoğun ilk düzeni.
-Terminalin ızgarası üçünde de aynı ölçülerde çizilir; geçiş anında uygulanır,
-yeniden başlatma gerekmez. Gerekçe `src/lib/design.ts`, `src/styles/premium.css`
-ve `src/styles/kokpit.css` başlarında.
+**Sıkı** terminale en çok yer bırakan düzen. Bütün gruplar ve sekmeler solda tek ağaçta,
+sekme başına tek satır: başında durumu (● çalışıyor, ◆ sizi bekliyor, ✓ bitti ve
+bakılmadı, × hata verdi, ○ daha açılmadı), yanında son komutu, sonunda portu. Sekme
+şeridi yok: bulunduğunuz "grup › sekme" ve bütün ekranların düğmeleri başlık çubuğunda;
+klasör, dal, değişiklik sayısı, Node sürümü ve çalışan sunucunun adresi en altta tek
+satırda. Ayarlar ve *Tüm sessionlar* da Portlar gibi tam sayfa açılır, arkadaki
+terminalin ölçüsü değişmez. Geçmiş ve favorilerde kayıtlar tek satırdır; klasörü, süresi
+ve düğmeleri seçilen kayıt için panelin dibinde. Ayarlar'da Oturum ve Geçmiş bölümleri
+Genel'in içindedir, tasarım orada kart yerine açılır listeyle seçilir ve Görünüm'de renk
+ile yazının canlı önizlemesi vardır. Aynı pencerede (1440×900) terminal Kokpit'teki
+138×28 yerine 145×32 karakter, listede aynı anda 9 yerine 32 sekme görünür.
+Terminalin ızgarası dördünde de aynı ölçülerde çizilir; geçiş anında uygulanır,
+yeniden başlatma gerekmez. Gerekçe `src/lib/design.ts` ile `src/styles/` altındaki
+`premium.css`, `kokpit.css` ve `compact.css` başlarında.
 
 **Arayüz yazı tipi.** *Ayarlar › Görünüm* altında terminalin yazı tipinden
 **ayrı** bir aile ve boyut var: menüler, paneller, sekme adları ve ayarlar
@@ -602,8 +614,9 @@ pencerelerinin tamamı onunla ölçekleniyor. İkisini tek ayara bağlamak, yaz�
 büyütmek isteyen kişiyi terminalini daraltmaya zorlardı — terminalin boyutu
 satıra kaç sütun sığdığını da belirliyor.
 
-**Görünüm: sekme ya da bölme.** Sekme çubuğundaki iki düğme (ya da
-`Ctrl+Shift+E`) terminal alanını iki kip arasında değiştirir. **Sekmeler** kipinde
+**Görünüm: sekme ya da bölme.** Sekme çubuğundaki iki düğme (Sıkı tasarımda
+*Gruplar* başlığındaki tek düğme ya da `Ctrl+Shift+E`) terminal alanını iki kip
+arasında değiştirir. **Sekmeler** kipinde
 aynı anda tek terminal görünür. **Bölmeler** kipinde etkin grubun bütün sekmeleri
 döşenir: her bölmenin üstünde kabuk kodu ve sekme adıyla ince bir başlık, odaklı
 bölmenin çevresinde vurgu rengi, tıkladığınız bölme etkin sekme olur. Izgara
@@ -925,8 +938,8 @@ sekmelerin altındaki bölümle ortaktır. Panel sağ kenarından boyutlanır.
 
 ### Portlar ve projeler
 
-Raydaki en üst araç simgesi (Premium ve Klasik tasarımda sütun başlığında, komut paletinde
-**Portlar ve projeler**) bilgisayarda dinlenen TCP portlarını ve gruplardaki projeleri
+Raydaki en üst araç simgesi (Premium ve Klasik tasarımda sütun başlığında, Sıkı'da başlık
+çubuğunda, komut paletinde **Portlar ve projeler**) bilgisayarda dinlenen TCP portlarını ve gruplardaki projeleri
 tam sayfada gösterir. Sayfa terminalin üstünde açılır; çalışan komutlar arkada aynen
 sürer. Geri oku, `Esc`, `Ctrl+W` ya da bir sekmeye gitmek terminale döndürür. Sayfa
 açıkken iki saniyede bir tazelenir.
@@ -1003,8 +1016,8 @@ Açmadan önce bilin:
 
 ### İşler
 
-Raydaki **İşler** simgesi (Premium ve Klasik tasarımda sütun başlığında, komut paletinde
-**İşler** ve **Yeni iş**) Claude Code'a sırayla yaptırılacak işleri gösterir. İşleri
+Raydaki **İşler** simgesi (Premium ve Klasik tasarımda sütun başlığında, Sıkı'da başlık
+çubuğunda, komut paletinde **İşler** ve **Yeni iş**) Claude Code'a sırayla yaptırılacak işleri gösterir. İşleri
 yazarsınız, her projede biri bitince sonraki kendi başlar. Sizi bekleyen iş varsa simgede
 sayısı durur. İşler sekmede değil arkada çalışır; sekme yalnızca bakmak ya da izin vermek
 için açılır.
@@ -1480,7 +1493,8 @@ dışa aktarılır.
 Kenar çubuğu başlığının sağındaki üç düğme sırayla: yıldız favori grup süzgecini açıp
 kapatır (süzgeç etkinken yıldız dolu görünür), ortadaki düğme **Grupları Daralt** /
 **Grupları Aç**, artı yeni grup ekler. Sekme çubuğunun sağındaki iki düğme sekme /
-bölme görünümünü seçer.
+bölme görünümünü seçer. Sıkı'da görünüm düğmesi de bu başlıkta; artı etkin gruba
+yeni sekme açar, yanındaki ok hangi kabukla açılacağını seçtirir, yeni grup ağacın sonunda.
 
 Başlık çubuğunun sol köşesindeki klasör düğmesi bulunulan dizinin dosya ağacını
 terminalin üstünde açar ve ikinci tıkta kapatır.
@@ -1490,7 +1504,8 @@ solunda: Kokpit'te etkin grubun adının, Klasik ve Premium'da *Gruplar*
 başlığının, *Tüm sessionlar* açıkken geri okunun, sekmeler geniş raydayken rayın
 *Gruplar* başlığının yanında. Çubuk gizliyken sekme çubuğunun başına geçer —
 ekranda aynı nokta, fareyi oynatmadan geri açılır. Klasik ve Premium'da *Portlar
-ve projeler* açıkken aynı yer sayfanın başlığıdır.
+ve projeler* açıkken aynı yer sayfanın başlığıdır. Sıkı'da çubuk gizlenince ince
+bir şeride dönüşür, düğme onun tepesinde.
 
 **Durum çubuğu** yalnızca kimlik taşıyor: hangi grup, hangi profil, hangi
 klasör. Okumalar — komut çalışıyor mu, komut takibi tam mı, geçmişten tamamlama
@@ -1501,7 +1516,9 @@ aynı şeyi aynı yerde bulmak mümkün değildi ve çubuğun yarısı hiç değ
 rozetle doluydu ("komut takibi tam" bir kez okunacak bir şey, sürekli değil).
 Bugün ayrım işleve göre: kimlik görünür, okuma bir tık uzakta — ipuçlarıyla
 birlikte, çünkü "sınırlı" tek başına ne yapılacağını söylemiyor. Kimlik alanı
-da sığmazsa aynı menünün altına, ayrı bir bölüme düşüyor.
+da sığmazsa aynı menünün altına, ayrı bir bölüme düşüyor. Sıkı'da bağlam çubuğu,
+çalışan sunucunun adresi ve durum çubuğu tek satırdır: klasör bir kez yazar, grup
+ve sekme başlık çubuğundadır, kabuğun adı sekmenin ipucunda.
 
 `Ctrl+C` terminalde iki iş yapar: seçim varsa kopyalar, seçim yoksa kabuğa
 gider. Kopyalamadan sonra seçim temizlendiği için ikinci `Ctrl+C` çalışan

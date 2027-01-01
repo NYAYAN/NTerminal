@@ -5,6 +5,8 @@ import { useT } from "../lib/i18n";
 import { api } from "../lib/ipc";
 import { useStore } from "../store/useStore";
 import type { Favorite, HistoryEntry } from "../types";
+import { RunMark } from "./tabMarks";
+import { useCompact } from "./useCompact";
 
 /** Listede hem favoriler hem gecmis kayitlari var; kaynagi isaretliyoruz. */
 interface Row {
@@ -26,6 +28,7 @@ interface Row {
  */
 export function HistoryRecall() {
   const t = useT();
+  const compact = useCompact();
   const setUi = useStore((s) => s.setUi);
   const groups = useStore((s) => s.groups);
   const activeGroupId = useStore((s) => s.activeGroupId);
@@ -211,6 +214,8 @@ export function HistoryRecall() {
                 <span className="star" title={t("recall.favorite")}>
                   &#9733;
                 </span>
+              ) : compact ? (
+                <RunMark code={row.exitCode} />
               ) : (
                 <span
                   style={{

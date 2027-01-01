@@ -54,6 +54,7 @@ import { copyText } from "./portActions";
 import { Button } from "./PortParts";
 import { Messages } from "./SessionDetail";
 import { useMinuteTick } from "./sessionShared";
+import { useCompact } from "./useCompact";
 
 interface Shown {
   view: JobsView;
@@ -70,10 +71,11 @@ export function JobDetail({ view, project, row }: Shown) {
   const detail = useDetail(job);
   const [chat, setChat] = useState(false);
   const { label, tone } = jobLook(job, view.paused);
+  const chip = useCompact() && job.state === "failed" ? " err" : CHIP[tone];
   const header = (
     <header>
       <h2 title={job.title}>{job.title}</h2>
-      <span className={`ports-chip${CHIP[tone]}`}>{t(label, { n: after ?? 0 })}</span>
+      <span className={`ports-chip${chip}`}>{t(label, { n: after ?? 0 })}</span>
     </header>
   );
   if (chat && job.sessionId) {

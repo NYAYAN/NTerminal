@@ -31,6 +31,7 @@ import { RefreshIcon } from "./Icons";
 import { PortDetail } from "./PortDetail";
 import { PART_LABEL } from "./PortParts";
 import { PortTable } from "./PortTable";
+import { useCompact } from "./useCompact";
 
 const REFRESH_MS = 2000;
 
@@ -40,6 +41,8 @@ const WIDE = 58;
 const FILTER = 63;
 /** Ayrıntının genişliği (`.ports-detail`): küçük yazıda da düğmeleri tek satırda. */
 const detailWidth = (rem: number) => Math.max(30, 390 / rem);
+/** Sıkı'nın eşikleri. Satır hep tek satır; dar listede yer ve süre sütunu kalkıyor. */
+const COMPACT = { beside: 72, filter: 56, detail: 28.3, full: 65 };
 
 /**
  * Portlar ve projeler (İSTEK: "açık portlara bakmak istediğimde daracık alanda
@@ -70,9 +73,12 @@ export function PortsPage() {
   const width = (useWidth(page) ?? Infinity) / rem;
   usePortsRefresh();
 
-  const beside = width >= BESIDE;
-  const wide = (beside ? width - detailWidth(rem) : width) >= WIDE;
-  const filtered = width >= FILTER;
+  const compact = useCompact();
+  const beside = width >= (compact ? COMPACT.beside : BESIDE);
+  const list = beside ? width - (compact ? COMPACT.detail : detailWidth(rem)) : width;
+  const wide = compact || list >= WIDE;
+  const slim = compact && list < COMPACT.full;
+  const filtered = width >= (compact ? COMPACT.filter : FILTER);
 
   const view = useMemo(
     () =>
@@ -228,7 +234,8 @@ export function PortsPage() {
                   items={items[part]}
                   open={isOpen(part)}
                   wide={wide}
-                  counted={!filtered}
+                  slim={slim}
+                  counted={compact || !filtered}
                   selected={shown?.key ?? null}
                   onToggle={() =>
                     useAgents.getState().changeMeta((meta) => togglePart(meta, "portsClosed", part))

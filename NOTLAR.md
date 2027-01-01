@@ -3016,6 +3016,74 @@ sırasında açtığı worktree'nin kalması, uygulama ölünce süren iş (tam 
 yazılamayan ve daha yeni sürümden kalan `jobs.json`, dar pencere, açık ve koyu tema, üç
 tasarım, zil ve sessiz grup, güncelleme gibi kapatılıp açılınca işe bağlı sekme.
 
+### 1.48 Sıkı: dördüncü tasarım
+
+**İstek:** "yeni bir tasarım üzerinde çalışır, compact ve profesyonel olması önemli …
+Tüm ekranları düşünerek tasarlamalarını yap." Çizimler görüldükten sonra: "Bunu yeni
+tasarım olarak ekleyelim. Adını da sen belirle.", "Kişi isterse görünümde bu tasarımı
+seçebilir olsun".
+
+Ana ekran için üç yön çizildi: bugünküne yakın ray ve liste, tek ağaç, üst şerit. Tek
+ağaç seçildi: terminal büyüyor ve başka gruptaki sekmenin durumu da görünüyor. Adı
+**Sıkı** (İngilizce Compact, ayarda `compact`). Varsayılan Kokpit kaldı. Bu değeri
+tanımayan eski bir sürüm Kokpit'e düşüyor.
+
+**Kazancı.** ÖLÇÜLDÜ: 1440×900, arayüz ve terminal yazısı 14 px, Kokpit'e göre. Terminal
+gerçek pencerede, listeler sahte veriyle.
+
+| Kaydırmadan görünen | Kokpit | Sıkı |
+|---|---|---|
+| Terminal, sütun × satır | 138×28 | 145×32 |
+| Terminal, sunucu çalışırken | 138×26 | 145×32 |
+| Terminal, 760×460 pencerede | 53×10 | 60×14 |
+| Sekme, Sessions açık / kapalı | 5 / 9 | 18 / 32 |
+| Port / değişen dosya / dosya ağacı | 20 / 22 / 23 | 28 / 27 / 33 |
+| Geçmiş / favori | 14 / 10 | 28 / 28 |
+| Komut paleti / dosya paleti | 15 / 12 | 23 / 21 |
+| Tüm sessionlar | 35 | 32 |
+
+Yalnız Tüm sessionlar üç satır kaybediyor: satırı öteki listelerle aynı, 24 px.
+
+**Yerleşim.**
+
+- Sekme şeridi, bağlam çubuğu ve sunucu adresi şeridi yok. Yer başlık çubuğunda, gerisi
+  tek durum satırında. Komut satırı boşta da çalışırken de aynı yükseklikte: sunucu
+  başlayınca terminal küçülmüyor, kabuk ekranı yeniden çizmiyor.
+- Ayarlar ve Tüm sessionlar Portlar gibi tam sayfa, terminalin üstünde açılıyor. Oturum ve
+  Geçmiş bölümleri Genel'in içinde; o bölümleri açan yerler oraya gidiyor.
+- Geçmiş ve favoride satır yalnız komutu taşıyor. Klasör, süre, not ve düğmeler seçilenin
+  ayrıntısında, panelin dibinde.
+- Kenar çubuğu kapatılınca grupların baş harfleriyle 44 px'lik şerit kalıyor, işaretler
+  orada da duruyor.
+- Proje eklenmemişken ilk açılış kutusu: klasör ekle, yedekten geri yükle, tema.
+
+**Nasıl kuruldu.**
+
+- `useCompact()`i yalnız öğelerinin YERİ değişen bileşenler soruyor, renk ve ölçü
+  `compact.css`te. İki yerleşimin ortak parçaları ayrı dosyada (`railParts`, `statusParts`,
+  `tabLists`, `usePanels`, `useRailDrag`): davranışın ikinci kopyası yok.
+- Pencere eşikleri `@container app | main | list` ve em. `@media` kullanıcının yazı boyunu
+  ve kenar çubuğunun enini bilmiyor. `.statusbar` container DEĞİL: WebKit içindeki
+  `position: fixed` menüleri ona göre yerleştirir.
+- Yüzeyler ve yazı tonları `themes.ts` `compactColors`ta, yazının geldiği her zeminde 4,5
+  karşıtlıkla. CSS'te sabit yüzdeyle karıştırılınca Solarized Açık'ta soluk yazı 3,64'e,
+  One Half Dark'ta seçili satırdaki kırmızı 3,46'ya düşüyordu. Kökte satır içi stil olan
+  değişkeni CSS ezemiyor: `--text-dim` ve benzerleri `body`de yeniden tanımlanıyor.
+- İşaretler biçimle de ayrılıyor: ● çalışıyor, ◆ sizi bekliyor, ✓ bitti ve bakılmadı,
+  × hata verdi, ○ daha açılmadı. Başarıyla biten komutun şeridi gri.
+
+**Doğrulama.** Öteki üç tasarımda ekranlar eski kodla öğe öğe karşılaştırıldı (koyu ve açık
+tema, iki dil, üç pencere boyu, bölme görünümü): tasarım seçici (dördüncü kart, dördü yan
+yana sığsın diye daralan kartlar, Klasik'in açıklamasındaki bir sözcük) dışında fark yok.
+Sıkı beş temada, iki dilde, 11, 14 ve 20 px yazıyla, 760×460'a kadar çizilip taşma ve
+karşıtlık için ölçüldü. Gerçek pencerede (Windows 11, üretim hâli, ayrı veri klasörü):
+Ayarlar'dan geçiş (kabuk aynı süreç), sunucu başlatıp Portlar'dan durdurmak, commit, stash,
+dal seçici, fark, geçmiş, dosya arama ve görüntüleme, sekmeyi sürükleyip başka gruba
+taşımak, ad değiştirmek, bölme, en küçük pencere, kapatıp açınca aynen gelmesi. Komut
+bloğunun başındaki klasör adının altının kesildiği ancak orada görüldü: sahte veride o satır
+yok. Testler: `compact.test.tsx`, `compactPanels.test.tsx`, `settingsPage.test.tsx`, renkler
+`surfaceContrast.test.ts`.
+
 ### 1.49 Elle güncellemeden sonra görev çubuğunda boş simge
 
 **Bildirilen (0.4.35):** "son sürümü kurdum taskbarda iconu görünmüyor", ardından: "bu
@@ -3522,6 +3590,20 @@ Bkz. §1.47.
   dosyalar, işi böldürme, MCP'den iş önerme; ardından ayrı worktree'lerde paralel iş ve
   Codex. İzni sayfadan yanıtlamak mümkün (`PermissionRequest` kancası) ama "N-Terminal izin
   vermez" kuralını değiştirir, kullanıcıya sorulmalı.
+
+### 2.16 Sıkı'nın açık uçları
+
+Bkz. §1.48.
+
+- **macOS'ta denenmedi.** Yalnız başlık çubuğu (pencere düğmeleri solda) başsız tarayıcıda
+  ölçüldü; dar pencerede sürüm ve uygulama adı Windows'takinden erken gizleniyor.
+- **Gerçek Claude ile denenmedi.** "Çalışıyor" ve "Sizi bekliyor" işaretleri sahte veriyle.
+- **README görselleri.** `ayarlar.png` dört kartla yeniden çizildi; öteki beşi hâlâ 0.4.4
+  arayüzünden.
+- **Çizimden ayrılan yerler.** Dosya türü ve git durumu bugünkü simgelerle; çok geniş
+  ekranda session listesine klasör sütunu gelmiyor; Ayarlar'daki aramada sonucun bugünkü
+  değeri yazmıyor; Portlar'ın "Son çıktı" kutusu uzun satırı yana kaydırıyor.
+- **Varsayılan yapmak** ya da eski tasarımları kaldırmak kullanıcının kararı.
 
 ---
 

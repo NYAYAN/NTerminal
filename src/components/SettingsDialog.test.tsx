@@ -930,11 +930,17 @@ describe("görünüm bölümü", () => {
   it("tasarım kartlarla seçiliyor ve klasiğe dönülebiliyor", async () => {
     const { container } = await openAppearance();
     const cards = [...container.querySelectorAll(".design-card")] as HTMLElement[];
-    expect(cards.map((c) => c.dataset.design)).toEqual(["premium", "kokpit", "classic"]);
+    expect(cards.map((c) => c.dataset.design)).toEqual([
+      "premium",
+      "kokpit",
+      "classic",
+      "compact",
+    ]);
     expect(cards.map((c) => c.querySelector(".design-name")!.textContent)).toEqual([
       "Premium",
       "Kokpit",
       "Klasik",
+      "Sıkı",
     ]);
     // Varsayılan Kokpit seçili (bkz. `DEFAULT_DESIGN`).
     expect(cards[1].getAttribute("aria-checked")).toBe("true");

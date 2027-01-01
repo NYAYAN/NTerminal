@@ -1,6 +1,6 @@
 import type { ITheme } from "@xterm/xterm";
 
-import { ensureContrast, filledColors, harmonizeTheme, luminance } from "./contrast";
+import { ensureContrast, filledColors, harmonizeTheme, luminance, mixColors } from "./contrast";
 import type { MsgKey } from "./messages";
 
 export interface TerminalTheme {
@@ -375,9 +375,61 @@ export function applyThemeToDocument(theme: TerminalTheme) {
   for (const [key, color] of Object.entries(syntaxVariables(theme))) {
     root.style.setProperty(`--syn-${key}`, color);
   }
+  for (const [name, value] of Object.entries(compactColors(theme))) {
+    root.style.setProperty(name, value);
+  }
   root.dataset.theme = theme.id;
   // Açık temalarda arayüz metin/gölge tonlarının ters çevrilmesi gerekiyor.
   root.dataset.tone = isLightTheme(theme) ? "light" : "dark";
+}
+
+/**
+ * Sıkı tasarımın renkleri (`compact.css`): yüzeyler, seçili satır ve onların
+ * üstündeki yazılar.
+ *
+ * CSS'te sabit yüzdeyle karıştırılıyorlardı ve NTerminal temalarında okunuyorlardı;
+ * ÖLÇÜLDÜ: Solarized Açık'ta soluk yazı 3.64'e, One Half Dark'ta seçili satırdaki
+ * kırmızı 3.46'ya düşüyordu. Yazı hangi zemine geliyorsa (düz yüzey, üzerine gelinen
+ * satır, seçili satır, basılı düğme) orada 4.5 burada sağlanıyor.
+ */
+export function compactColors(theme: TerminalTheme): Record<string, string> {
+  const light = isLightTheme(theme);
+  const { surface, surfaceAlt, text, textDim } = theme.ui;
+  const accent = ensureContrast(theme.ui.accent, surfaceAlt, MIN_UI_TEXT_CONTRAST);
+  const hovered = 7; // `global.css`teki `--hover`
+  const pressed = 11;
+  const selected = light ? 13 : 19;
+
+  const side = light ? surfaceAlt : mixColors(surfaceAlt, surface, 55);
+  const raised = light ? surface : mixColors(text, surfaceAlt, 2.5);
+  const plain = [surface, side, raised, ...[side, raised].map((bg) => mixColors(text, bg, hovered))];
+  const filled = [side, raised].flatMap((bg) => [
+    mixColors(accent, bg, selected),
+    mixColors(text, bg, pressed),
+  ]);
+  const readableOn = (color: string, backgrounds: string[]) =>
+    backgrounds.reduce((c, bg) => ensureContrast(c, bg, MIN_UI_TEXT_CONTRAST), color);
+
+  const out: Record<string, string> = {
+    "--c-side": side,
+    "--c-raised": raised,
+    "--c-sel": `color-mix(in srgb, ${accent} ${selected}%, transparent)`,
+    "--c-fill": `color-mix(in srgb, ${text} ${pressed}%, transparent)`,
+  };
+  const tones = {
+    dim: light ? textDim : mixColors(text, textDim, 8),
+    ok: theme.xterm.green ?? "#3fb950",
+    // Açık temanın sarısı siyaha yakın (`#4d2d00`), renk olarak okunmuyor.
+    warn: light ? "#d29922" : (theme.xterm.yellow ?? "#d29922"),
+    err: theme.xterm.red ?? "#ff7b72",
+    accent,
+  };
+  for (const [name, color] of Object.entries(tones)) {
+    const base = readableOn(color, plain);
+    out[`--c-${name}`] = base;
+    out[`--c-sel-${name}`] = readableOn(base, filled);
+  }
+  return out;
 }
 
 /**

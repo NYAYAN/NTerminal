@@ -258,6 +258,27 @@ describe("liste", () => {
     ]);
   });
 
+  it("Sıkı'da hata veren iş sizi bekleyenlerden ayrı renkte ve çarpıyla", async () => {
+    const look = async (design: "compact" | "kokpit") => {
+      useStore.setState({
+        settings: { ...settings, appearance: { ...settings.appearance, design } },
+      });
+      await page([given("a", "question"), given("b", "failed")]);
+      const found = rows().map((el) => {
+        const state = el.querySelector(".jobs-state")!;
+        return [state.className.replace("jobs-state ", ""), state.querySelector("svg")?.outerHTML];
+      });
+      cleanup();
+      return found;
+    };
+    const [[asking, askMark], [failed, failMark]] = await look("kokpit");
+    expect([failed, failMark]).toEqual([asking, askMark]);
+    const compact = await look("compact");
+    expect(compact[0]).toEqual([asking, askMark]);
+    expect(compact[1][0]).toBe("err");
+    expect(compact[1][1]).not.toBe(askMark);
+  });
+
   it("eski bitenler tek satırda katlı; basınca açılıyor", async () => {
     await page([
       given("a", "done"),

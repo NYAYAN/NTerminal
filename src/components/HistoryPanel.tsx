@@ -1,14 +1,31 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 
-import { formatDuration, formatFullDate, formatWhen, shortenPath } from "../lib/format";
+import {
+  formatDay,
+  formatDuration,
+  formatFullDate,
+  formatTime,
+  formatWhen,
+  shortenPath,
+} from "../lib/format";
 import { localeTag, tp, useT } from "../lib/i18n";
 import { api } from "../lib/ipc";
 import type { MsgKey } from "../lib/messages";
 import { sessions, useStore, type HistoryScope } from "../store/useStore";
 import type { HistoryEntry, HistoryFilter } from "../types";
 import { ContextMenu, useContextMenu, type MenuEntry } from "./ContextMenu";
+import { MoreIcon, StarIcon, TrashIcon } from "./Icons";
+import { PanelHead } from "./PanelHead";
+import { RunMark } from "./tabMarks";
+import { useCompact } from "./useCompact";
 
 type Outcome = "all" | "ok" | "err";
+
+const OUTCOME_KEYS: Record<Outcome, MsgKey> = {
+  all: "history.outcomeAll",
+  ok: "history.outcomeOk",
+  err: "history.outcomeErr",
+};
 
 const SCOPE_KEYS: Record<HistoryScope, MsgKey> = {
   tab: "history.scopeTab",
@@ -34,6 +51,7 @@ export function HistoryPanel() {
   const group = groups.find((g) => g.id === activeGroupId);
   const tab = group?.tabs.find((t) => t.id === group.activeTabId) ?? group?.tabs[0];
 
+  const compact = useCompact();
   const [query, setQuery] = useState("");
   const [outcome, setOutcome] = useState<Outcome>("all");
   /**
@@ -250,6 +268,202 @@ export function HistoryPanel() {
     ];
   };
 
+  const tooltip = (entry: HistoryEntry) =>
+    [
+      entry.command,
+      "",
+      formatFullDate(entry.startedAt),
+      entry.cwd ?? "",
+      t("history.duration", { value: formatDuration(entry.durationMs) || t("history.unknown") }),
+      t("history.source", { source: entry.source }),
+    ].join("\n");
+
+  const toggleDedupe = (on: boolean) => {
+    setDedupe(on);
+    void useStore.getState().patchBehavior({ historyDedupe: on });
+  };
+
+  const emptyText = query.trim()
+    ? t("history.noSearchMatch")
+    : t(scope === "tab" ? "history.emptyTab" : "history.empty");
+
+  /*
+   * Sıkı: kayıt başına tek satır, günler başlıkta. Klasör, süre ve düğmeler
+   * yalnızca seçilen kayıt için, panelin dibinde; seyrek kullanılan üç iş ⋯
+   * menüsünde. Tıklar öbür görünüşteki gibi.
+   */
+  if (compact) {
+    const [one] = selectedEntries;
+    const single = selectedEntries.length === 1;
+    const days: { day: string; items: HistoryEntry[] }[] = [];
+    for (const entry of entries) {
+      const day = formatDay(entry.startedAt);
+      if (days.at(-1)?.day === day) days.at(-1)!.items.push(entry);
+      else days.push({ day, items: [entry] });
+    }
+    const options = (): MenuEntry[] => [
+      {
+        kind: "check",
+        label: t("history.hideDupes"),
+        checked: dedupe,
+        run: () => toggleDedupe(!dedupe),
+      },
+      { kind: "separator" },
+      {
+        kind: "item",
+        label: t("history.copyAll"),
+        disabled: entries.length === 0,
+        run: () => void copy(entries.map((e) => e.command)),
+      },
+      {
+        kind: "item",
+        label: t("history.clearScopeTitle"),
+        danger: true,
+        run: () => void clearScope(),
+      },
+    ];
+
+    return (
+      <>
+        <PanelHead title={t("app.history")} count={total}>
+          <button
+            type="button"
+            className="icon-btn"
+            title={t("history.options")}
+            aria-label={t("history.options")}
+            onClick={(e) => menu.open(e, options())}
+          >
+            <MoreIcon size={13} />
+          </button>
+        </PanelHead>
+        <div className="panel-controls column">
+          <input
+            placeholder={t("history.searchPlaceholder")}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.stopPropagation()}
+          />
+          <div className="row">
+            <div className="seg">
+              {(Object.keys(SCOPE_KEYS) as HistoryScope[]).map((key) => (
+                <button
+                  key={key}
+                  className={scope === key ? "on" : ""}
+                  onClick={() => {
+                    setUi({ historyScope: key });
+                    setSelected(new Set());
+                  }}
+                >
+                  {t(SCOPE_KEYS[key])}
+                </button>
+              ))}
+            </div>
+            <select value={outcome} onChange={(e) => setOutcome(e.target.value as Outcome)}>
+              {(Object.keys(OUTCOME_KEYS) as Outcome[]).map((key) => (
+                <option key={key} value={key}>
+                  {t(OUTCOME_KEYS[key])}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="panel-list">
+          {entries.length === 0 && <div className="hint">{emptyText}</div>}
+          {days.map(({ day, items }) => (
+            <Fragment key={day}>
+              <div className="panel-day">{day}</div>
+              {items.map((entry) => {
+                const failed = entry.exitCode !== null && entry.exitCode !== 0;
+                const isRunning = entry.exitCode === null && entry.durationMs === null;
+                return (
+                  <div
+                    key={entry.id}
+                    ref={single && one.id === entry.id ? keepInView : undefined}
+                    className={selected.has(entry.id) ? "nav-row on" : "nav-row"}
+                    title={tooltip(entry)}
+                    onClick={(e) => toggleSelect(entry.id, e.ctrlKey || e.metaKey || e.shiftKey)}
+                    onDoubleClick={() => insert(entry.command, false)}
+                    onContextMenu={(e) => menu.open(e, entriesFor(entry))}
+                  >
+                    <RunMark code={entry.exitCode} running={isRunning} />
+                    <span className="nav-name mono">{entry.command}</span>
+                    <span className="nav-end">
+                      {favoriteCommands.has(entry.command) && <StarIcon size={11} />}
+                      {failed && (
+                        <span className="err">{t("history.exitCode", { code: entry.exitCode! })}</span>
+                      )}
+                      <span>{formatTime(entry.startedAt)}</span>
+                    </span>
+                  </div>
+                );
+              })}
+            </Fragment>
+          ))}
+        </div>
+
+        {one && (
+          <div className="panel-detail">
+            <p className="dim" title={single ? tooltip(one) : undefined}>
+              {single
+                ? [
+                    one.cwd && shortenPath(one.cwd, 3),
+                    formatDuration(one.durationMs),
+                    one.exitCode !== null && t("history.exitCode", { code: one.exitCode }),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")
+                : t("history.selected", { n: selectedEntries.length })}
+            </p>
+            <div className="panel-acts">
+              {single && (
+                <button
+                  className="outline"
+                  title={t("history.insertTitle")}
+                  onClick={() => insert(one.command, false)}
+                >
+                  {t("history.btnInsert")}
+                </button>
+              )}
+              <button
+                className="primary"
+                title={t("history.runTitle")}
+                onClick={() => void runSelected()}
+              >
+                {t("history.btnRun")}
+              </button>
+              <button
+                className="outline"
+                title={t("history.copyTitle")}
+                onClick={() => void copy(selectedEntries.map((e) => e.command))}
+              >
+                {t("history.btnCopy")}
+              </button>
+              <span className="spacer" />
+              {single && (
+                <FavoriteToggle
+                  on={favoriteCommands.has(one.command)}
+                  run={() => void store().toggleFavorite(one.command)}
+                />
+              )}
+              <button
+                type="button"
+                className="icon-btn danger"
+                title={t("history.deleteTitle")}
+                aria-label={t("history.deleteTitle")}
+                onClick={() => void deleteSelected()}
+              >
+                <TrashIcon size={14} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {menu.state && <ContextMenu state={menu.state} onClose={menu.close} />}
+      </>
+    );
+  }
+
   return (
     <>
       <div className="panel-controls column">
@@ -291,10 +505,7 @@ export function HistoryPanel() {
             <input
               type="checkbox"
               checked={dedupe}
-              onChange={(e) => {
-                setDedupe(e.target.checked);
-                void useStore.getState().patchBehavior({ historyDedupe: e.target.checked });
-              }}
+              onChange={(e) => toggleDedupe(e.target.checked)}
             />
             <span className="dim">{t("history.hideDupes")}</span>
           </label>
@@ -303,11 +514,7 @@ export function HistoryPanel() {
 
       <div className="panel-list">
         {entries.length === 0 && (
-          <div className="hint">
-            {query.trim()
-              ? t("history.noSearchMatch")
-              : t(scope === "tab" ? "history.emptyTab" : "history.empty")}
-          </div>
+          <div className="hint">{emptyText}</div>
         )}
 
         {entries.map((entry) => {
@@ -324,16 +531,7 @@ export function HistoryPanel() {
             <div
               key={entry.id}
               className={isSelected ? "hitem sel" : "hitem"}
-              title={[
-                entry.command,
-                "",
-                formatFullDate(entry.startedAt),
-                entry.cwd ?? "",
-                t("history.duration", {
-                  value: formatDuration(entry.durationMs) || t("history.unknown"),
-                }),
-                t("history.source", { source: entry.source }),
-              ].join("\n")}
+              title={tooltip(entry)}
               onClick={(e) => toggleSelect(entry.id, e.ctrlKey || e.metaKey || e.shiftKey)}
               onDoubleClick={() => insert(entry.command, false)}
               onContextMenu={(e) => menu.open(e, entriesFor(entry))}
@@ -411,5 +609,27 @@ export function HistoryPanel() {
 
       {menu.state && <ContextMenu state={menu.state} onClose={menu.close} />}
     </>
+  );
+}
+
+/** Seçilen kayıt, panelin dibinde ayrıntısı açılınca altında kalmıyor. */
+function keepInView(row: HTMLElement | null) {
+  row?.scrollIntoView?.({ block: "nearest" });
+}
+
+function FavoriteToggle({ on, run }: { on: boolean; run: () => void }) {
+  const t = useT();
+  const label = t(on ? "menu.removeFavorite" : "menu.addFavorite");
+  return (
+    <button
+      type="button"
+      className="icon-btn"
+      title={label}
+      aria-label={label}
+      aria-pressed={on}
+      onClick={run}
+    >
+      <StarIcon filled={on} size={14} />
+    </button>
   );
 }

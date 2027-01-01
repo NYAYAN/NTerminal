@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 
 import { AGENT_TOOLS } from "../lib/agents";
 import { formatFullDate, formatWhen } from "../lib/format";
@@ -7,9 +14,11 @@ import { api } from "../lib/ipc";
 import { useStore } from "../store/useStore";
 import type { AgentMessage, AgentSession } from "../types";
 import { focusWorkArea } from "./focusWorkArea";
-import { ArrowIcon, SessionsIcon } from "./Icons";
+import { ArrowIcon, MoreIcon, SessionsIcon } from "./Icons";
 import { Markdown } from "./Markdown";
+import { Tool } from "./PortParts";
 import { RenameInput, ToolMark } from "./sessionShared";
+import { useCompact } from "./useCompact";
 
 export interface SessionAction {
   label: string;
@@ -63,6 +72,7 @@ export function SessionInfo({
   actions,
   renaming,
   onRename,
+  onMenu,
 }: {
   session: AgentSession;
   label: string;
@@ -74,8 +84,11 @@ export function SessionInfo({
   actions: SessionAction[];
   renaming: boolean;
   onRename: (name: string | null) => void;
+  /** Sıkı'da: satırın sağ tık menüsü buradan da açılıyor. */
+  onMenu: (event: MouseEvent) => void;
 }) {
   const t = useT();
+  const compact = useCompact();
   const { tool, cwd, branch, createdAt } = session;
   return (
     <>
@@ -93,20 +106,26 @@ export function SessionInfo({
         <p>{[AGENT_TOOLS[tool].name, place].join(" · ")}</p>
       </header>
       <div className="ports-buttons">
-        {actions.map((action, at) => (
-          <button
-            key={action.label}
-            type="button"
-            className={at === 0 ? "primary" : "outline"}
-            onClick={(e) => {
-              // Çift tık ikinci bir sekme istemesin.
-              if (e.detail < 2) action.run();
-            }}
-          >
-            {action.icon}
-            {action.label}
-          </button>
-        ))}
+        {actions.map(({ label: name, icon, run }, at) => {
+          // Çift tık ikinci bir sekme istemesin.
+          const once = (e: MouseEvent) => void (e.detail < 2 && run());
+          // Sıkı'da yalnızca asıl işin adı yazıyor; ötekiler satırdaki simgeleriyle.
+          if (compact && at > 0) return <Tool key={name} label={name} icon={icon} onClick={once} />;
+          return (
+            <button
+              key={name}
+              type="button"
+              className={at === 0 ? "primary" : "outline"}
+              onClick={once}
+            >
+              {icon}
+              {name}
+            </button>
+          );
+        })}
+        {compact && (
+          <Tool label={t("ports.more")} icon={<MoreIcon size={14} />} onClick={onMenu} />
+        )}
       </div>
       <dl className="ports-facts">
         <dt>{t("ports.colFolder")}</dt>

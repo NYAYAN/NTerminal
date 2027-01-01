@@ -8,6 +8,8 @@ import { GitChanges, allFilesCollapsed } from "./GitChanges";
 import { useActiveGit } from "./gitShared";
 import { HistoryPanel } from "./HistoryPanel";
 import { CollapseAllIcon, ExpandAllIcon, FolderIcon } from "./Icons";
+import { PanelHead } from "./PanelHead";
+import { useCompact } from "./useCompact";
 
 const MODE_KEYS: Record<SidePanelMode, MsgKey> = {
   history: "app.history",
@@ -27,6 +29,7 @@ const MODE_KEYS: Record<SidePanelMode, MsgKey> = {
  */
 export function SidePanel() {
   const t = useT();
+  const compact = useCompact();
   const mode = useStore((s) => s.ui.panelMode);
   const favoriteCount = useStore((s) => s.favorites.length);
   const storedWidth = useStore((s) => s.settings.appearance.panelWidth);
@@ -99,6 +102,45 @@ export function SidePanel() {
     };
   }, [storedWidth, width, patchAppearance]);
 
+  /* Toplu aç/kapa — YALNIZCA "Değişiklikler" kipinde ve dosya varken.
+   *
+   * Yeri kapatma çarpısının SOLU: liste kapalı geliyor; "hepsine bir
+   * bakayım" ve bakıp bittikten sonra "hepsini topla" panelin başlığına
+   * ait eylemler, satırlara değil. Boş listede çizilmiyor — yapacağı bir
+   * iş yokken duran düğme gürültü (favoriler panelinde de aynı kural).
+   *
+   * Simge yönü durumu söylüyor: hiçbiri açık değilse açan simge, yoksa
+   * daraltan. Böylece düğme bir açma/kapama anahtarı gibi okunuyor.
+   */
+  const gitTools = mode === "git" && changes.length > 0 && (
+    <>
+      {/* Klasör yollarını göster/gizle.
+       *
+       * Satırlarda varsayılan olarak yalnızca dosya adı duruyor
+       * (gerekçesi `ui.gitShowPaths`); bu düğme klasör zincirini soluk
+       * bir ön ek olarak geri getiriyor. Basılıyken `on` sınıfı var:
+       * açık olmak varsayılan değil, dolayısıyla vurgu bilgi taşıyor. */}
+      <button
+        className={showPaths ? "icon-btn on" : "icon-btn"}
+        title={t(showPaths ? "git.hidePaths" : "git.showPaths")}
+        aria-pressed={showPaths}
+        onClick={() => setUi({ gitShowPaths: !showPaths })}
+      >
+        <FolderIcon size={14} />
+      </button>
+      <button
+        className="icon-btn"
+        title={t(allCollapsed ? "git.expandAllFiles" : "git.collapseAllFiles")}
+        aria-pressed={allCollapsed}
+        onClick={() =>
+          setUi({ gitExpanded: allCollapsed ? changes.map((c) => c.path) : [] })
+        }
+      >
+        {allCollapsed ? <ExpandAllIcon size={14} /> : <CollapseAllIcon size={14} />}
+      </button>
+    </>
+  );
+
   return (
     <aside className="side-panel" ref={aside} style={{ width }}>
       <div
@@ -109,62 +151,34 @@ export function SidePanel() {
         }}
       />
 
-      <div className="panel-head">
-        <div className="panel-tabs">
-          {(Object.keys(MODE_KEYS) as SidePanelMode[]).map((key) => (
-            <button
-              key={key}
-              className={mode === key ? "on" : ""}
-              onClick={() => setUi({ panelMode: key })}
-            >
-              <span className="panel-tab-label">{t(MODE_KEYS[key])}</span>
-              {key === "favorites" && favoriteCount > 0 && (
-                <span className="pill-count">{favoriteCount}</span>
-              )}
-            </button>
-          ))}
+      {/* Sıkı'da kip sekmesi yok, Geçmiş ve Favoriler başlığını kendi çiziyor. */}
+      {compact && mode === "git" && (
+        <PanelHead title={t("app.changes")} count={changes.length}>
+          {gitTools}
+        </PanelHead>
+      )}
+      {!compact && (
+        <div className="panel-head">
+          <div className="panel-tabs">
+            {(Object.keys(MODE_KEYS) as SidePanelMode[]).map((key) => (
+              <button
+                key={key}
+                className={mode === key ? "on" : ""}
+                onClick={() => setUi({ panelMode: key })}
+              >
+                <span className="panel-tab-label">{t(MODE_KEYS[key])}</span>
+                {key === "favorites" && favoriteCount > 0 && (
+                  <span className="pill-count">{favoriteCount}</span>
+                )}
+              </button>
+            ))}
+          </div>
+          {gitTools}
+          <button className="icon-btn" title={t("panel.close")} onClick={() => setUi({ historyOpen: false })}>
+            ×
+          </button>
         </div>
-        {/* Toplu aç/kapa — YALNIZCA "Değişiklikler" kipinde ve dosya varken.
-         *
-         * Yeri kapatma çarpısının SOLU: liste kapalı geliyor; "hepsine bir
-         * bakayım" ve bakıp bittikten sonra "hepsini topla" panelin başlığına
-         * ait eylemler, satırlara değil. Boş listede çizilmiyor — yapacağı bir
-         * iş yokken duran düğme gürültü (favoriler panelinde de aynı kural).
-         *
-         * Simge yönü durumu söylüyor: hiçbiri açık değilse açan simge, yoksa
-         * daraltan. Böylece düğme bir açma/kapama anahtarı gibi okunuyor. */}
-        {mode === "git" && changes.length > 0 && (
-          <>
-            {/* Klasör yollarını göster/gizle.
-             *
-             * Satırlarda varsayılan olarak yalnızca dosya adı duruyor
-             * (gerekçesi `ui.gitShowPaths`); bu düğme klasör zincirini soluk
-             * bir ön ek olarak geri getiriyor. Basılıyken `on` sınıfı var:
-             * açık olmak varsayılan değil, dolayısıyla vurgu bilgi taşıyor. */}
-            <button
-              className={showPaths ? "icon-btn on" : "icon-btn"}
-              title={t(showPaths ? "git.hidePaths" : "git.showPaths")}
-              aria-pressed={showPaths}
-              onClick={() => setUi({ gitShowPaths: !showPaths })}
-            >
-              <FolderIcon size={14} />
-            </button>
-            <button
-              className="icon-btn"
-              title={t(allCollapsed ? "git.expandAllFiles" : "git.collapseAllFiles")}
-              aria-pressed={allCollapsed}
-              onClick={() =>
-                setUi({ gitExpanded: allCollapsed ? changes.map((c) => c.path) : [] })
-              }
-            >
-              {allCollapsed ? <ExpandAllIcon size={14} /> : <CollapseAllIcon size={14} />}
-            </button>
-          </>
-        )}
-        <button className="icon-btn" title={t("panel.close")} onClick={() => setUi({ historyOpen: false })}>
-          ×
-        </button>
-      </div>
+      )}
 
       {mode === "history" && <HistoryPanel />}
       {mode === "favorites" && <FavoritesPanel />}

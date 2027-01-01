@@ -5,6 +5,7 @@ import { tp, useT } from "../lib/i18n";
 import { modKey } from "../lib/platform";
 import { useStore } from "../store/useStore";
 import type { GitChange, GitCommitSummary, GitInfo } from "../types";
+import { CloseMark } from "./CloseMark";
 import { ArrowIcon, BranchIcon, SpinnerIcon, StashIcon } from "./Icons";
 import { PushReview } from "./PushReview";
 
@@ -207,7 +208,7 @@ export function GitCommitBox({
           title={t("common.close")}
           onClick={() => setError(null)}
         >
-          ×
+          <CloseMark />
         </button>
       </div>
       {/* Git'in kendi metni, olduğu gibi: satır sonları anlam taşıyor (kanca

@@ -23,7 +23,7 @@ import type { Group, TabState } from "../types";
 import { AgentSessions } from "./AgentSessions";
 import { ContextMenu, useContextMenu, type MenuEntry } from "./ContextMenu";
 import { GroupColorPicker } from "./GroupColorPicker";
-import { groupMenu } from "./groupMenu";
+import { groupMenu, treeMenu } from "./groupMenu";
 import { tabMenu } from "./tabMenu";
 import {
   BellIcon,
@@ -243,71 +243,46 @@ export function GroupSidebar() {
     });
 
   /**
-   * Kenar çubuğunun BOŞ yerine sağ tık.
-   *
-   * Boşluğun neye ait olduğu tasarıma göre değişiyor, yeni sekmenin yeri de:
-   *
-   *  - Kokpit'te sütun yalnızca ETKİN grubu gösteriyor; boşluk o grubun içi.
-   *    BİLDİRİLEN: "sağ tıkla yeni sekme diyip tıklarsam farklı bir grupta yeni
-   *    sekme açıyor." Sekme "Gruplanmamış"a gidiyor ve görünüm oraya atlıyordu.
-   *  - Öbür tasarımlarda bütün gruplar listede; boşluk hepsinin dışında ve
-   *    sekme GRUBA BAĞLI DEĞİL. Etkin gruba eklemek ilk hâliydi ve istenen bu
-   *    değildi: "her zaman bir grup seçili olduğu için sağ tıklayıp sekme ekle
-   *    dediğimde seçili gruba ekleniyor". Gruba eklemenin yolu grubun kendi "+"
-   *    düğmesi ve satır menüsü.
+   * Kenar çubuğunun BOŞ yerine sağ tık. Boşluğun neye ait olduğu tasarıma göre
+   * değişiyor: bütün grupların listesinde hepsinin dışı (`treeMenu`), Kokpit'te
+   * sütun yalnızca ETKİN grubu gösteriyor ve boşluk o grubun içi. BİLDİRİLEN:
+   * "sağ tıkla yeni sekme diyip tıklarsam farklı bir grupta yeni sekme açıyor."
    *
    * Gruplanmamış sekme Kokpit'te kendi adıyla ayrı bir satır: "Gruplanmamış"
    * grubu yokken onu kurmanın orada başka yolu yok.
    *
+   * Katlama ve favori süzgeci Kokpit'te YOK. BİLDİRİLEN: "kokpit görünümde
+   * grupları daralt, yalnızca favori gruplar sağ tıklayınca geliyor. Bunlara
+   * tıklayınca da bir şey yapmıyor." Sütun yalnızca etkin grubu gösteriyor
+   * (katlanmış grubu da açık çiziyor) ve süzgeç orada uygulanmıyor; başlıktaki
+   * aynı düğmeler de bu yüzden gizli (bkz. kokpit.css `.sidebar-head`).
+   * Ayarlar kalıcı: Kokpit'ten çıkınca bıraktığınız gibi dönüyorlar.
+   *
    * Grup ve sekme satırlarının kendi menüleri var; onlar `menu.open` içinde
    * olayı durdurduğu için buraya ulaşmıyor.
    */
-  const sidebarMenu = (): MenuEntry[] => [
-    {
-      kind: "item",
-      label: t("menu.newTab"),
-      hint: key("newTab"),
-      run: () => {
-        if (kokpit && activeGroup) store().addTab({ groupId: activeGroup.id });
-        else store().addLooseTab();
+  const sidebarMenu = (): MenuEntry[] => {
+    const hints = { newTabHint: key("newTab"), newGroupHint: key("newGroup") };
+    if (!kokpit) return treeMenu({ ...hints, allCollapsed });
+    return [
+      {
+        kind: "item",
+        label: t("menu.newTab"),
+        hint: hints.newTabHint,
+        run: () => {
+          if (activeGroup) store().addTab({ groupId: activeGroup.id });
+          else store().addLooseTab();
+        },
       },
-    },
-    ...(kokpit
-      ? [{ kind: "item" as const, label: t("menu.newLooseTab"), run: () => store().addLooseTab() }]
-      : []),
-    {
-      kind: "item",
-      label: t("menu.newGroup"),
-      hint: key("newGroup"),
-      run: () => store().addGroup(),
-    },
-    /*
-     * Katlama ve favori süzgeci Kokpit'te YOK. BİLDİRİLEN: "kokpit görünümde
-     * grupları daralt, yalnızca favori gruplar sağ tıklayınca geliyor.
-     * Bunlara tıklayınca da bir şey yapmıyor." Sütun yalnızca etkin grubu
-     * gösteriyor (katlanmış grubu da açık çiziyor) ve süzgeç orada
-     * uygulanmıyor; başlıktaki aynı düğmeler de bu yüzden gizli (bkz.
-     * kokpit.css `.sidebar-head`). Ayarlar kalıcı: Kokpit'ten çıkınca
-     * bıraktığınız gibi dönüyorlar.
-     */
-    ...(kokpit
-      ? []
-      : ([
-          { kind: "separator" },
-          {
-            kind: "item",
-            label: t(allCollapsed ? "group.expandAll" : "group.collapseAll"),
-            disabled: groups.length === 0,
-            run: () => store().toggleAllCollapsed(),
-          },
-          {
-            kind: "check",
-            label: t("group.favoritesOnly"),
-            checked: onlyFavorites,
-            run: () => void patchBehavior({ showOnlyFavoriteGroups: !onlyFavorites }),
-          },
-        ] satisfies MenuEntry[])),
-  ];
+      { kind: "item", label: t("menu.newLooseTab"), run: () => store().addLooseTab() },
+      {
+        kind: "item",
+        label: t("menu.newGroup"),
+        hint: hints.newGroupHint,
+        run: () => store().addGroup(),
+      },
+    ];
+  };
 
   // --------------------------------------------------------------------- render
 

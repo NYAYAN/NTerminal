@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLanguage } from "../lib/i18n";
 import { setPlatform } from "../lib/platform";
 import { useStore } from "../store/useStore";
+import type { Group, TabState } from "../types";
 import { SuggestionBar } from "./SuggestionBar";
 
 /**
@@ -52,6 +53,37 @@ describe("öneri çubuğu", () => {
     expect(rows(container)).toHaveLength(2);
     expect(cmd(rows(container)[0])).toBe("npm test");
     expect(cmd(rows(container)[1])).toBe("npm run dev");
+  });
+
+  it("yanındaki boşluk genişliğinden düşülüyor: dayandığı komut satırından taşmıyor", () => {
+    // Sıkı'da kutunun iki yanında boşluk var; düşülmeyince dar pencerede sağ
+    // kenarı ekranın dışına çıkıyordu (görüldü).
+    const { groups, activeGroupId } = useStore.getState();
+    useStore.setState({
+      groups: [{ id: "g", activeTabId: "t", tabs: [{ id: "t" } as TabState] } as Group],
+      activeGroupId: "g",
+    });
+    const line = document.createElement("div");
+    line.className = "command-input";
+    line.getBoundingClientRect = () => ({ left: 240, top: 400, width: 520 }) as DOMRect;
+    const style = document.createElement("style");
+    document.body.append(line, style);
+    const size = () => {
+      setSuggest(["npm test"]);
+      const { container, unmount } = render(<SuggestionBar />);
+      const { left, width } = container.querySelector<HTMLElement>(".suggest-bar")!.style;
+      unmount();
+      return [left, width];
+    };
+    try {
+      expect(size()).toEqual(["240px", "520px"]);
+      style.textContent = ".suggest-bar { margin: 0 8px; }";
+      expect(size()).toEqual(["240px", "504px"]);
+    } finally {
+      line.remove();
+      style.remove();
+      useStore.setState({ groups, activeGroupId });
+    }
   });
 
   it("yazılan kısım ile önerinin devamı ayrı gösteriliyor", () => {

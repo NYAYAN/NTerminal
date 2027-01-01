@@ -3,13 +3,17 @@ import { useEffect, useRef, useState } from "react";
 import { useT } from "../lib/i18n";
 import { imageMime, isSvgPath } from "../lib/images";
 import { useStore } from "../store/useStore";
+import { CloseMark } from "./CloseMark";
 import { ContentSearch, FileSearch } from "./FileSearch";
 import { FileTree, useActiveCwd } from "./FileTree";
 import { FileViewer } from "./FileViewer";
 import { ImageViewer } from "./ImageViewer";
 import { focusWorkArea } from "./focusWorkArea";
+import { dragWidth, SIDEBAR_WIDTH } from "./dragWidth";
 import { CollapseAllIcon, ExpandAllIcon, SearchIcon } from "./Icons";
 import { flagForKey, SearchToggles, toggleFlag } from "./SearchToggles";
+import { SidebarToggle } from "./SidebarToggle";
+import { useCompact } from "./useCompact";
 
 /** Ağaç sütununun inebileceği ve çıkabileceği genişlik (px). */
 const MIN_WIDTH = 200;
@@ -65,9 +69,20 @@ export function FilePanel() {
   const viewerPath = useStore((s) => s.ui.viewerPath);
   const reveal = useStore((s) => s.ui.viewerReveal);
   const setUi = useStore((s) => s.setUi);
-  const width = useStore((s) => s.settings.appearance.filesWidth);
+  const filesWidth = useStore((s) => s.settings.appearance.filesWidth);
+  const sidebarWidth = useStore((s) => s.settings.appearance.sidebarWidth);
+  const sidebarCollapsed = useStore((s) => s.settings.appearance.sidebarCollapsed);
   const patchAppearance = useStore((s) => s.patchAppearance);
   const cwd = useActiveCwd();
+
+  /*
+   * Sıkı: ağaç kenar çubuğunun YERİNDE duruyor ve onun genişliğini kullanıyor,
+   * dosya da terminalin üstünde. Kenar çubuğu kapalıyken öbür tasarımlardaki
+   * gibi, terminalin sol kenarında.
+   */
+  const compact = useCompact();
+  const inColumn = compact && !sidebarCollapsed;
+  const width = inColumn ? sidebarWidth : filesWidth;
 
   /**
    * SVG'de önizleme mi kaynak mı — kullanıcı düğmeyle seçtiyse.
@@ -207,7 +222,7 @@ export function FilePanel() {
 
   return (
     <div
-      className="files-layer"
+      className={inColumn ? "files-layer in-column" : "files-layer"}
       ref={layerRef}
       onKeyDown={(e) => {
         // Katman katman Esc: arama kutusu ve sonuçlar kendi Esc'lerini
@@ -222,6 +237,7 @@ export function FilePanel() {
       <div className={viewerPath ? "files-overlay with-viewer" : "files-overlay"}>
         <aside className="file-panel" style={{ width }}>
           <div className="file-panel-head">
+            {compact && <SidebarToggle />}
             <span className="file-panel-title">{t("app.files")}</span>
 
             {/* Büyüteç başlığın HEMEN yanında: aramayı açan şey burası ve
@@ -280,7 +296,7 @@ export function FilePanel() {
              * Açık dosyayla birlikte kapatıyor; dosyayı tek başına kapatan çarpı
              * görüntüleyicinin başlığında. */}
             <button className="icon-btn" title={t("app.filesCloseTitle")} onClick={paneliKapat}>
-              ×
+              <CloseMark size={13} />
             </button>
           </div>
 
@@ -397,6 +413,15 @@ export function FilePanel() {
           <div
             className="file-panel-resize"
             onMouseDown={(e) => {
+              if (inColumn) {
+                dragWidth(
+                  e,
+                  SIDEBAR_WIDTH,
+                  (next) => void patchAppearance({ sidebarWidth: next }),
+                  document.querySelector<HTMLElement>(".sidebar"),
+                );
+                return;
+              }
               drag.current = { startX: e.clientX, startWidth: width };
               e.preventDefault();
             }}

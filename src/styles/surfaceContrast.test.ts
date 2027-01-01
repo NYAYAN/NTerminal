@@ -9,6 +9,7 @@ import { SYNTAX_CLASSES } from "../lib/syntaxScopes";
 import {
   DIFF_LINE_COLORS,
   THEMES,
+  compactColors,
   diffSyntaxVariables,
   getTheme,
   isLightTheme,
@@ -606,5 +607,74 @@ describe("düğme renkleri", () => {
     expect(rule).toMatch(/box-shadow:/);
     expect(rule, "iç ayırıcı katman eksik").toMatch(/var\(--surface-alt\)/);
     expect(rule).toMatch(/var\(--accent\)/);
+  });
+});
+
+// -------------------------------------------------------------- sıkı tasarım
+
+/**
+ * Sıkı tasarımda soluk yazı ve durum renkleri dört ayrı yerde okunmak zorunda: düz
+ * yüzeyde, üzerine gelinen satırda, seçili satırın mavisinde ve basılı düğmenin
+ * dolgusunda. Renkler önce
+ * CSS'te sabit yüzdeyle karışıyordu; ÖLÇÜLDÜ: Solarized Açık'ta soluk yazı 3.64,
+ * One Half Dark'ta seçili satırdaki kırmızı 3.46.
+ */
+describe("sıkı tasarımın renkleri", () => {
+  const TONES = ["dim", "ok", "warn", "err", "accent"] as const;
+  const css = readFileSync(join(process.cwd(), "src/styles/compact.css"), "utf8").replace(
+    /\/\*[\s\S]*?\*\//g,
+    "",
+  );
+  /** `color-mix(in srgb, <renk> N%, transparent)` bir zeminin üstünde. */
+  const over = (fill: string, background: string) => {
+    const match = /color-mix\(in srgb, (#[0-9a-f]{6}) ([\d.]+)%, transparent\)/.exec(fill);
+    expect(match, fill).not.toBe(null);
+    return mix(match![1], background, Number.parseFloat(match![2]));
+  };
+
+  for (const meta of THEMES) {
+    const theme = getTheme(meta.id);
+    const colors = compactColors(theme);
+    const panels = [colors["--c-side"], colors["--c-raised"]];
+    const hover = Number.parseFloat(/--hover: color-mix\(in srgb, var\(--text\) ([\d.]+)%/.exec(CSS)![1]);
+    const plain = [theme.ui.surface, ...panels, ...panels.map((p) => mix(theme.ui.text, p, hover))];
+
+    it(`${meta.id}: yazı ve durum renkleri düz yüzeylerde ve üzerine gelinen satırda okunuyor`, () => {
+      for (const tone of TONES) {
+        for (const background of plain) {
+          const ratio = contrastRatio(colors[`--c-${tone}`], background);
+          expect(ratio, `${tone} ${colors[`--c-${tone}`]} / ${background}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    });
+
+    it(`${meta.id}: seçili satırda ve basılı düğmede okunuyor`, () => {
+      for (const tone of TONES) {
+        for (const fill of ["--c-sel", "--c-fill"]) {
+          for (const background of panels) {
+            const filled = over(colors[fill], background);
+            const ratio = contrastRatio(colors[`--c-sel-${tone}`], filled);
+            expect(ratio, `${tone} ${colors[`--c-sel-${tone}`]} / ${fill} ${filled}`).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+      }
+    });
+  }
+
+  it("bu değişkenlerin tek kaynağı tema: `compact.css` kökte yeniden yazmıyor", () => {
+    const names = Object.keys(compactColors(getTheme("nterminal-dark")));
+    const root = [...css.matchAll(/:root\[data-design="compact"\](?:\[data-tone="light"\])? \{([^}]*)\}/g)]
+      .map((m) => m[1])
+      .join("\n");
+    expect(root).toContain("--c-row:");
+    for (const name of names) expect(root, name).not.toContain(`${name}:`);
+  });
+
+  it("kullanılan her `--c-…` değişkeni bir yerde tanımlı", () => {
+    const defined = new Set(Object.keys(compactColors(getTheme("nterminal-dark"))));
+    for (const m of css.matchAll(/(--c-[a-z-]+):/g)) defined.add(m[1]);
+    const used = new Set([...css.matchAll(/var\((--c-[a-z-]+)/g)].map((m) => m[1]));
+    expect(used.size).toBeGreaterThan(20);
+    expect([...used].filter((name) => !defined.has(name))).toEqual([]);
   });
 });

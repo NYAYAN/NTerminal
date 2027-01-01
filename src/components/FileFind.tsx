@@ -4,7 +4,10 @@ import { isFindKey } from "../lib/fileFind";
 import { useT } from "../lib/i18n";
 import { isMac } from "../lib/platform";
 import { useStore } from "../store/useStore";
+import { CloseMark } from "./CloseMark";
+import { ArrowIcon } from "./Icons";
 import { flagForKey, SearchToggles, toggleFlag } from "./SearchToggles";
+import { useCompact } from "./useCompact";
 
 /**
  * Açık dosyada arama çubuğu — görüntüleyicinin başlığının altında bir şerit
@@ -46,6 +49,7 @@ export function FileFind({
   onClose: () => void;
 }) {
   const t = useT();
+  const compact = useCompact();
   const binding = useStore((s) => s.settings.keybindings.findInTerminal);
   const mac = isMac();
 
@@ -110,7 +114,7 @@ export function FileFind({
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => onStep(-1)}
       >
-        ↑
+        {compact ? <ArrowIcon dir="up" size={13} /> : "↑"}
       </button>
       <button
         type="button"
@@ -120,7 +124,7 @@ export function FileFind({
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => onStep(1)}
       >
-        ↓
+        {compact ? <ArrowIcon dir="down" size={13} /> : "↓"}
       </button>
       <button
         type="button"
@@ -129,7 +133,7 @@ export function FileFind({
         aria-label={t("find.close")}
         onClick={onClose}
       >
-        ×
+        <CloseMark />
       </button>
     </div>
   );

@@ -18,14 +18,20 @@ import type { MsgKey } from "./messages";
  *   durumuyla), sağda yan panel terminalin üstüne binmeden sabit bir sütun.
  *   İSTEK: "C'yi Görünümden seçebilir olarak kurabilir miyiz. Kişiler görünüm
  *   geçişi yapabilsin."
+ * - `compact` (Sıkı): kendi görünüşü ve kendi yerleşimi. Bütün gruplar ve
+ *   sekmeleri solda tek ağaçta, sekme şeridi yok, komutun altında tek durum
+ *   satırı; Tüm sessionlar ve Ayarlar tam sayfa. İSTEK: "compact ve
+ *   profesyonel olması önemli", ardından "Bunu yeni tasarım olarak ekleyelim"
+ *   ve "Kişi isterse görünümde bu tasarımı seçebilir olsun". Ölçüleri ve
+ *   gerekçesi `styles/compact.css` başında.
  *
- * Uygulama tamamen CSS'te: kök öğeye `data-design` yazılıyor ve
- * `styles/premium.css` yalnızca `:root[data-design="premium"]` altında
- * kurallar taşıyor. Klasik için ek kural YOK — klasik, `global.css`in
- * kendisi. Böylece tasarım değiştirmek yeniden çizim ya da yeniden
- * başlatma istemiyor ve klasik tasarımın bozulma riski sıfır.
+ * Görünüş CSS'te: kök öğeye `data-design` yazılıyor ve `styles/premium.css`
+ * yalnızca `:root[data-design="premium"]`, `styles/compact.css` yalnızca
+ * `:root[data-design="compact"]` altında kurallar taşıyor. Klasik için ek
+ * kural YOK — klasik, `global.css`in kendisi. Böylece tasarım değiştirmek
+ * yeniden başlatma istemiyor ve klasik tasarımın bozulma riski sıfır.
  */
-export type Design = "classic" | "premium" | "kokpit";
+export type Design = "classic" | "premium" | "kokpit" | "compact";
 
 export interface DesignInfo {
   id: Design;
@@ -37,6 +43,7 @@ export const DESIGNS: readonly DesignInfo[] = [
   { id: "premium", nameKey: "design.premium", descKey: "design.premiumDesc" },
   { id: "kokpit", nameKey: "design.kokpit", descKey: "design.kokpitDesc" },
   { id: "classic", nameKey: "design.classic", descKey: "design.classicDesc" },
+  { id: "compact", nameKey: "design.compact", descKey: "design.compactDesc" },
 ];
 
 /**
@@ -66,8 +73,8 @@ export function isDesign(value: unknown): value is Design {
  * geçerli, `kokpit.css` yalnızca yerleşimi değiştiriyor. Premium kurallarını
  * iki kez yazmak ya da her seçiciyi iki tasarıma genişletmek gerekmiyor.
  */
-export function designLook(design: Design): "classic" | "premium" {
-  return design === "classic" ? "classic" : "premium";
+export function designLook(design: Design): "classic" | "premium" | "compact" {
+  return design === "kokpit" ? "premium" : design;
 }
 
 export function designLayout(design: Design): "kokpit" | null {

@@ -207,3 +207,39 @@ describe("kokpit.css kapsamı", () => {
     expect(css).toMatch(/\.main\s*\{[^}]*--side-panel-w:\s*0px\s*!important/);
   });
 });
+
+/** `compact.css` de yalnızca kendi tasarımında işliyor. */
+describe("compact.css kapsamı", () => {
+  const COMPACT = ':root[data-design="compact"]';
+  const css = readFileSync(join(process.cwd(), "src/styles/compact.css"), "utf8").replace(
+    /\/\*[\s\S]*?\*\//g,
+    "",
+  );
+
+  it("her seçici Sıkı'nın köküyle başlıyor", () => {
+    const all = selectors(css);
+    expect(all.length).toBeGreaterThan(50);
+    const kacak = all.flatMap((group) =>
+      splitSelectorList(group).filter(
+        (s) => !s.startsWith(COMPACT) && !s.startsWith(`:where(${COMPACT})`),
+      ),
+    );
+    expect(kacak, "kapsam dışı seçiciler").toEqual([]);
+  });
+
+  it("global.css dosyayı içe aktarıyor", () => {
+    const global = readFileSync(join(process.cwd(), "src/styles/global.css"), "utf8");
+    expect(global).toContain('@import "./compact.css";');
+  });
+
+  it("terminal dolgusuna ve kaydırma çubuğu genişliğine dokunmuyor", () => {
+    expect(css).not.toMatch(/\.term-host \.xterm\s*\{/);
+    expect(css).not.toMatch(/\.xterm-viewport/);
+    expect(css).not.toMatch(/::-webkit-scrollbar\s*\{/);
+  });
+
+  /* `@media`nın em'i kullanıcının yazı boyunu bilmiyor (16 piksel ölçüyor). */
+  it("pencere eşiklerini kapsayıcıya soruyor", () => {
+    expect(css).not.toMatch(/@media[^{]*width/);
+  });
+});

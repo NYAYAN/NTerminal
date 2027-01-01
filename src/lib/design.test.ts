@@ -22,8 +22,8 @@ describe("tasarım", () => {
     expect(DEFAULT_DESIGN).toBe("kokpit");
   });
 
-  it("üç tasarım var ve varsayılan onlardan biri", () => {
-    expect(DESIGNS.map((d) => d.id)).toEqual(["premium", "kokpit", "classic"]);
+  it("dört tasarım var ve varsayılan onlardan biri", () => {
+    expect(DESIGNS.map((d) => d.id)).toEqual(["premium", "kokpit", "classic", "compact"]);
     expect(isDesign(DEFAULT_DESIGN)).toBe(true);
     expect(isDesign("kokpit")).toBe(true);
     expect(isDesign("glass")).toBe(false);
@@ -52,6 +52,13 @@ describe("tasarım", () => {
     expect(document.documentElement.dataset.layout).toBeUndefined();
     applyDesignToDocument("kokpit");
     applyDesignToDocument("premium");
+    expect(document.documentElement.dataset.layout).toBeUndefined();
+  });
+
+  it("Sıkı kendi görünüşünü yazıyor, Kokpit'in yerleşimi kalkıyor", () => {
+    applyDesignToDocument("kokpit");
+    applyDesignToDocument("compact");
+    expect(document.documentElement.dataset.design).toBe("compact");
     expect(document.documentElement.dataset.layout).toBeUndefined();
   });
 

@@ -6,6 +6,7 @@ import { useMcp } from "../store/useMcp";
 import type { McpRun } from "../types";
 import { NumberField } from "./NumberField";
 import { SettingHint } from "./SettingHint";
+import { SettingRow } from "./SettingRow";
 
 /** Ayarlar › MCP: sunucu, izinler ve istemciyi bağlama. */
 export function McpPanel() {
@@ -20,16 +21,18 @@ export function McpPanel() {
     <>
       <div className="section">
         <h3>{t("mcp.server")}</h3>
-        <div className="check-row" data-setting="mcp.enabled">
-          <input
-            id="mcpEnabled"
-            type="checkbox"
-            checked={config.enabled}
-            onChange={(e) => void change({ enabled: e.target.checked })}
-          />
-          <label htmlFor="mcpEnabled">{t("mcp.enabled")}</label>
-        </div>
-        <SettingHint>{t("mcp.enabledHint")}</SettingHint>
+        <SettingRow>
+          <div className="check-row" data-setting="mcp.enabled">
+            <input
+              id="mcpEnabled"
+              type="checkbox"
+              checked={config.enabled}
+              onChange={(e) => void change({ enabled: e.target.checked })}
+            />
+            <label htmlFor="mcpEnabled">{t("mcp.enabled")}</label>
+          </div>
+          <SettingHint>{t("mcp.enabledHint")}</SettingHint>
+        </SettingRow>
         <div className="field">
           <label>{t("mcp.status")}</label>
           <span className="mcp-status">
@@ -56,26 +59,30 @@ export function McpPanel() {
 
       <div className="section">
         <h3>{t("mcp.permissions")}</h3>
-        <div className="check-row" data-setting="mcp.read">
-          <input
-            id="mcpRead"
-            type="checkbox"
-            checked={config.read}
-            onChange={(e) => void change({ read: e.target.checked })}
-          />
-          <label htmlFor="mcpRead">{t("mcp.read")}</label>
-        </div>
-        <SettingHint>{t("mcp.readHint")}</SettingHint>
-        <div className="check-row" data-setting="mcp.write">
-          <input
-            id="mcpWrite"
-            type="checkbox"
-            checked={config.write}
-            onChange={(e) => void change({ write: e.target.checked })}
-          />
-          <label htmlFor="mcpWrite">{t("mcp.write")}</label>
-        </div>
-        <SettingHint>{t("mcp.writeHint")}</SettingHint>
+        <SettingRow>
+          <div className="check-row" data-setting="mcp.read">
+            <input
+              id="mcpRead"
+              type="checkbox"
+              checked={config.read}
+              onChange={(e) => void change({ read: e.target.checked })}
+            />
+            <label htmlFor="mcpRead">{t("mcp.read")}</label>
+          </div>
+          <SettingHint>{t("mcp.readHint")}</SettingHint>
+        </SettingRow>
+        <SettingRow>
+          <div className="check-row" data-setting="mcp.write">
+            <input
+              id="mcpWrite"
+              type="checkbox"
+              checked={config.write}
+              onChange={(e) => void change({ write: e.target.checked })}
+            />
+            <label htmlFor="mcpWrite">{t("mcp.write")}</label>
+          </div>
+          <SettingHint>{t("mcp.writeHint")}</SettingHint>
+        </SettingRow>
         <div className="field" data-setting="mcp.run">
           <label>{t("mcp.run")}</label>
           <select

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import { shortenPath } from "../lib/format";
 import { changeTotal } from "../lib/gitStage";
@@ -6,6 +6,7 @@ import { tp, useT } from "../lib/i18n";
 import { isLocked } from "../lib/tabs";
 import { sessions, useStore } from "../store/useStore";
 import { BranchIcon, FolderIcon, NodeIcon } from "./Icons";
+import { useCompact } from "./useCompact";
 
 /**
  * Komut satırının başlığı: dizin, dal ve değişiklik sayısı — HER ZAMAN görünür.
@@ -37,20 +38,28 @@ import { BranchIcon, FolderIcon, NodeIcon } from "./Icons";
 const GIT_POLL_MS = 5000;
 
 export function ContextBar() {
-  const t = useT();
+  const { cwd, locked } = useWorkFolder();
+  // Dizin bilinmiyorsa (kabuk henüz bildirmedi, entegrasyon yok) şerit hiç
+  // çizilmiyor ve `auto` ızgara satırı sıfıra iniyor.
+  if (!cwd) return null;
+  return (
+    <div className="context-bar">
+      <ContextChips cwd={cwd} locked={locked} />
+    </div>
+  );
+}
+
+/**
+ * Etkin sekmenin klasörü ve kilidi. Dal ile Node rozetini tazeleyen etkiler de
+ * burada: ekranda tek yerden çağrılıyor (Sıkı'da durum satırından).
+ */
+export function useWorkFolder(): { cwd: string | null; locked: boolean } {
   const groups = useStore((s) => s.groups);
   const activeGroupId = useStore((s) => s.activeGroupId);
-  const allGit = useStore((s) => s.gitInfo);
-  const node = useStore((s) => s.nodeEnv);
-  const setUi = useStore((s) => s.setUi);
-  // Değişiklikler rozeti durum çubuğundaki Geçmiş / Favoriler gibi İKİ DURUMLU:
-  // panel zaten değişikliklerde açıksa ikinci tıklama kapatıyor.
-  const gitPanelOpen = useStore((s) => s.ui.historyOpen && s.ui.panelMode === "git");
 
   const group = groups.find((g) => g.id === activeGroupId);
   const tab = group?.tabs.find((item) => item.id === group.activeTabId) ?? group?.tabs[0];
   const cwd = tab ? (sessions.get(tab.id)?.cwd ?? tab.cwd) : null;
-  const git = cwd ? (allGit[cwd] ?? null) : null;
   const locked = tab ? isLocked(tab) : false;
 
   /*
@@ -115,12 +124,33 @@ export function ContextBar() {
     return () => window.removeEventListener("focus", onFocus);
   }, []);
 
-  // Dizin bilinmiyorsa (kabuk henüz bildirmedi, entegrasyon yok) şerit hiç
-  // çizilmiyor ve `auto` ızgara satırı sıfıra iniyor.
-  if (!cwd) return null;
+  return { cwd, locked };
+}
+
+/** Klasör, dal, değişiklik sayısı ve Node; `children` klasörün hemen sağında. */
+export function ContextChips({
+  cwd,
+  locked,
+  children,
+}: {
+  cwd: string;
+  locked: boolean;
+  children?: ReactNode;
+}) {
+  const t = useT();
+  const git = useStore((s) => s.gitInfo[cwd] ?? null);
+  const node = useStore((s) => s.nodeEnv);
+  const setUi = useStore((s) => s.setUi);
+  // Değişiklikler rozeti durum çubuğundaki Geçmiş / Favoriler gibi İKİ DURUMLU:
+  // panel zaten değişikliklerde açıksa ikinci tıklama kapatıyor.
+  const gitPanelOpen = useStore((s) => s.ui.historyOpen && s.ui.panelMode === "git");
+  // Sıkı'da yazılar kendi öğesinde: yer daralınca üç noktayla kısalıyorlar.
+  const compact = useCompact();
+  const shown = shortenPath(cwd, 3);
+  const last = Math.max(0, shown.search(/[\\/][^\\/]+$/));
 
   return (
-    <div className="context-bar">
+    <>
       {/* Dizin rozeti tıklanabilir: klasör seçici açılıyor.
 
           İpucu iki satır: tam yol (rozet kısaltıyor, uzun yollarda tek ayırt
@@ -139,8 +169,16 @@ ${t(locked ? "dirs.lockedTitle" : "dirs.open")}`}
         onClick={() => setUi({ dirPicker: cwd })}
       >
         <FolderIcon size={11} />
-        {shortenPath(cwd, 3)}
+        {compact ? (
+          <>
+            {last > 0 && <span className="ctx-text">{shown.slice(0, last)}</span>}
+            <span className={last > 0 ? "ctx-last" : "ctx-text"}>{shown.slice(last)}</span>
+          </>
+        ) : (
+          shown
+        )}
       </button>
+      {children}
 
       {git && (
         <>
@@ -154,7 +192,7 @@ ${t(locked ? "dirs.lockedTitle" : "dirs.open")}`}
             onClick={() => setUi({ branchPicker: { cwd, current: git.branch } })}
           >
             <BranchIcon size={11} />
-            {git.branch}
+            {compact ? <span className="ctx-text">{git.branch}</span> : git.branch}
             {git.ahead > 0 && <span className="ctx-num">{`↑${git.ahead}`}</span>}
             {git.behind > 0 && <span className="ctx-num">{`↓${git.behind}`}</span>}
           </button>
@@ -207,6 +245,6 @@ ${t("node.pick")}`}
           {node.current ? `v${node.current}` : t("node.noneInUse")}
         </button>
       )}
-    </div>
+    </>
   );
 }

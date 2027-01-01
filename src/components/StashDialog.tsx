@@ -13,6 +13,7 @@ import {
 import { tp, useT } from "../lib/i18n";
 import { useStore } from "../store/useStore";
 import type { GitChange } from "../types";
+import { CloseMark } from "./CloseMark";
 import { useLabel } from "./gitShared";
 
 /**
@@ -119,7 +120,7 @@ export function StashDialog({ cwd }: { cwd: string }) {
         <div className="modal-head">
           <h2>{t("git.stashTitle")}</h2>
           <button className="icon-btn" disabled={busy} title={t("common.close")} onClick={close}>
-            ×
+            <CloseMark />
           </button>
         </div>
 
@@ -187,7 +188,7 @@ export function StashDialog({ cwd }: { cwd: string }) {
                   title={t("common.close")}
                   onClick={() => setError(null)}
                 >
-                  ×
+                  <CloseMark />
                 </button>
               </div>
               {/* Git'in kendi metni, olduğu gibi (bkz. `GitCommitBox`). */}

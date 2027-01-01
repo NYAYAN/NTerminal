@@ -5,6 +5,7 @@ import { useT } from "../lib/i18n";
 import { api } from "../lib/ipc";
 import { useStore } from "../store/useStore";
 import type { GitInfo, GitStash } from "../types";
+import { CloseMark } from "./CloseMark";
 import { useActiveGit } from "./gitShared";
 import { ChevronIcon, GearIcon, StashIcon, TrashIcon, UnstashIcon } from "./Icons";
 import { RevisionFiles } from "./RevisionFiles";
@@ -287,7 +288,7 @@ function StashList({ cwd, git }: { cwd: string; git: GitInfo }) {
               title={t("common.close")}
               onClick={() => setError(null)}
             >
-              ×
+              <CloseMark />
             </button>
           </div>
           {/* Git'in kendi metni, olduğu gibi (bkz. `GitCommitBox`). */}

@@ -199,3 +199,10 @@ export function healTabProfiles(
   // Kimlik korunuyor: değişiklik yoksa çağıran taraf yeniden çizmesin.
   return touched ? next : groups;
 }
+
+/** Çalışma alanı ilk kurulduğu gibi mi: klasörü olmayan tek grup, en çok bir sekme. */
+export function isFreshWorkspace(
+  groups: readonly { defaultCwd: string | null; tabs: readonly unknown[] }[],
+): boolean {
+  return groups.length === 1 && !groups[0].defaultCwd && groups[0].tabs.length <= 1;
+}

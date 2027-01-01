@@ -69,6 +69,7 @@ const SETTLE_MS = 300;
 interface RowProps {
   item: PortItem;
   wide: boolean;
+  slim: boolean;
   selected: boolean;
   onSelect: (item: PortItem) => void;
   onMenu: (event: MouseEvent, entries: MenuEntry[]) => void;
@@ -79,6 +80,8 @@ interface RowProps {
  * (port ya da "Başlat") bütün bölümlerde onun altında, aynı hizada.
  *
  * `wide` değilse komut adın altına iniyor, erişim ve derleme sütunu kalkıyor.
+ * `slim`: Sıkı'nın dar listesi; satır tek satır kalıyor, yer ve süre sütunu
+ * kalkıyor.
  */
 export function PortTable({
   part,
@@ -101,7 +104,7 @@ export function PortTable({
   onToggle: () => void;
 } & Omit<RowProps, "item" | "selected">) {
   const t = useT();
-  const { wide } = row;
+  const { wide, slim } = row;
   const [name, command, place, state, last] = COLUMNS[part];
   return (
     <table className="ports-table" aria-label={t(PART_LABEL[part])}>
@@ -116,15 +119,17 @@ export function PortTable({
           </th>
           <th scope="col">{open && t(name)}</th>
           {wide && <th scope="col">{open && t(command)}</th>}
-          <th scope="col">{open && t(place)}</th>
+          {!slim && <th scope="col">{open && t(place)}</th>}
           {wide && (
             <th scope="col" className="ports-state">
               {open && t(state)}
             </th>
           )}
-          <th scope="col" className="ports-last">
-            {open && t(last)}
-          </th>
+          {!slim && (
+            <th scope="col" className="ports-last">
+              {open && t(last)}
+            </th>
+          )}
           <th scope="col" className="ports-tools" aria-label={t("ports.actions")} />
         </tr>
       </thead>
@@ -141,7 +146,7 @@ export function PortTable({
           ))}
           {items.length === 0 && (
             <tr>
-              <td colSpan={wide ? 7 : 5} className="ports-empty">
+              <td colSpan={wide && !slim ? 7 : 5} className="ports-empty">
                 {t("ports.none")}
               </td>
             </tr>
@@ -172,7 +177,7 @@ function useSettled(place: number): (event: MouseEvent) => void {
 
 function Row({ place, ...props }: RowProps & { place: number }) {
   const t = useT();
-  const { item, wide, selected, onSelect, onMenu } = props;
+  const { item, wide, slim, selected, onSelect, onMenu } = props;
   const settled = useSettled(place);
   const { tabId, part } = item;
   const { text, mono } = commandText(item, t);
@@ -199,15 +204,19 @@ function Row({ place, ...props }: RowProps & { place: number }) {
         {!wide && command}
       </th>
       {wide && <td>{command}</td>}
-      <td>
-        <Place item={item} />
-      </td>
+      {!slim && (
+        <td>
+          <Place item={item} />
+        </td>
+      )}
       {wide && (
         <td>{part === "projects" ? <LastBuild item={item} /> : <Access item={item} />}</td>
       )}
-      <td className="ports-last">
-        <Last {...props} />
-      </td>
+      {!slim && (
+        <td className="ports-last">
+          <Last {...props} />
+        </td>
+      )}
       {/* Düğmeye basmak satırı seçmiyor: dar sayfada ayrıntı üstüne açılırdı. */}
       <td
         className="ports-tools"
@@ -350,6 +359,7 @@ function Tools({ item, wide, onMenu }: RowProps) {
   if (part === "tabs" && !tabId) {
     return (
       <Tool
+        always
         label={t("ports.ownSettings")}
         icon={<GearIcon size={15} />}
         onClick={openMcpSettings}
@@ -386,7 +396,15 @@ function Tools({ item, wide, onMenu }: RowProps) {
   const stop = stopOf(item);
   if (stop) add(t("ports.stop"), <StopIcon size={13} />, stop.run, stop.disabled);
   if (project) {
-    add(t("ports.more"), <MoreIcon size={15} />, (e) => onMenu(e, itemMenu(item)));
+    tools.push(
+      <Tool
+        key="more"
+        always
+        label={t("ports.more")}
+        icon={<MoreIcon size={15} />}
+        onClick={(e) => onMenu(e, itemMenu(item))}
+      />,
+    );
   }
   return tools;
 }

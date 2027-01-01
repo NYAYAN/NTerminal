@@ -112,6 +112,11 @@ export function SuggestionBar() {
     const el = ref.current;
     if (!el || !tab) return;
 
+    // Sıkı tasarımda kutunun iki yanında boşluk var (`compact.css`), ötekilerde yok.
+    // Genişlikten düşülmezse dar pencerede sağ kenarı ekranın dışına taşıyor.
+    const { marginLeft, marginRight } = getComputedStyle(el);
+    const margins = (parseFloat(marginLeft) || 0) + (parseFloat(marginRight) || 0);
+
     /*
      * Uygulama komut satırı açıkken dayanak İMLEÇ DEĞİL, kutu.
      *
@@ -127,7 +132,7 @@ export function SuggestionBar() {
     if (box) {
       const rect = box.getBoundingClientRect();
       el.style.left = `${rect.left}px`;
-      el.style.width = `${rect.width}px`;
+      el.style.width = `${rect.width - margins}px`;
       el.style.top = `${Math.max(0, rect.top - el.offsetHeight)}px`;
       return;
     }
@@ -136,7 +141,7 @@ export function SuggestionBar() {
     if (!anchor) return;
 
     el.style.left = `${anchor.left}px`;
-    el.style.width = `${anchor.width}px`;
+    el.style.width = `${anchor.width - margins}px`;
 
     el.style.top = `${placeSuggestions({
       anchorTop: anchor.top,

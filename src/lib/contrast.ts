@@ -81,6 +81,13 @@ function mix(color: Rgb, target: Rgb, amount: number): Rgb {
   };
 }
 
+/** CSS'teki `color-mix(in srgb, a yüzde%, b)`: iki opak rengin karışımı. */
+export function mixColors(a: string, b: string, percent: number): string {
+  const from = parseHex(b);
+  const to = parseHex(a);
+  return from && to ? toHex(mix(from, to, percent / 100)) : b;
+}
+
 /**
  * Rengi arka plandan uzaklaştırarak istenen karşıtlığa çıkarır.
  *

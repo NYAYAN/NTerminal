@@ -9,7 +9,6 @@ import {
   runsClaude,
   shellBadge,
   tabLabel,
-  tabSubtitle,
   tabTooltip,
 } from "../lib/labels";
 import { useT } from "../lib/i18n";
@@ -32,6 +31,7 @@ import {
 } from "./Icons";
 import { tabNotices } from "./noticeMenu";
 import { SidebarToggle } from "./SidebarToggle";
+import { profileMenu, tabListMenu } from "./tabLists";
 
 export function TabBar() {
   const groups = useStore((s) => s.groups);
@@ -177,56 +177,6 @@ export function TabBar() {
     const after = event.clientX > rect.left + rect.width / 2;
     setDropAt(dropIndex(index, after));
   };
-
-  /**
-   * Şeride sığmayan sekmelere ulaşmanın yolu.
-   *
-   * Listede GRUBUN TÜMÜ var, yalnızca gizli olanlar değil: "hangileri gizli"
-   * kaydırma konumuna bağlı ve kullanıcı menüyü açtığında aradığı sekmenin o
-   * an ekranın hangi kenarında olduğunu bilmiyor. Tam liste tek ve
-   * öngörülebilir bir cevap veriyor; etkin olan işaretli.
-   *
-   * Seçim sekmeyi etkinleştiriyor, kaydırma da yukarıdaki etkiyle
-   * kendiliğinden geliyor (etkin sekme görünüme çekiliyor).
-   */
-  const tabListMenu = (): MenuEntry[] => [
-    { kind: "header", label: t("tab.allTabs") },
-    ...group.tabs.map((tab) => ({
-      kind: "check" as const,
-      label: tabLabel(tab),
-      // Ayırt edici satır ŞART: kabuk başlığı kullanıcı adı olduğu için sekiz
-      // sekme de "nurullah.yayan" görünebiliyor. `tabSubtitle` çalışan komutu
-      // ya da klasörü veriyor — kenar çubuğunun ikinci satırıyla aynı bilgi.
-      hint: tabSubtitle(tab) || undefined,
-      checked: tab.id === group.activeTabId,
-      run: () => store().setActiveTab(tab.id),
-    })),
-  ];
-
-  const profileMenu = (): MenuEntry[] => [
-    { kind: "header", label: t("menu.newTab") },
-    ...profiles.map((profile) => ({
-      kind: "item" as const,
-      label: profile.name,
-      hint: profile.unavailable ? t("common.missing") : undefined,
-      run: () => {
-        if (profile.unavailable) {
-          store().toast(t("tab.profileUnavailable", { name: profile.name }), "err");
-          return;
-        }
-        store().addTab({ profileId: profile.id });
-      },
-    })),
-    { kind: "separator" },
-    {
-      kind: "item",
-      label: t("menu.editProfiles"),
-      // Bölüm ADLANDIRILIYOR: yalnızca `settingsOpen` açmak pencereyi "Genel"de
-      // bırakıyordu, oysa öğenin sözü profilleri düzenlemek. Kullanıcı açılan
-      // pencerede aradığını bulamayıp kenar çubuğunda arıyordu.
-      run: () => setUi({ settingsOpen: true, settingsSection: "profiles" }),
-    },
-  ];
 
   const entriesFor = (tab: TabState, index: number): MenuEntry[] => {
     const otherGroups = groups.filter((g) => g.id !== group.id);
@@ -476,7 +426,7 @@ export function TabBar() {
             aria-label={t("tab.hiddenTabs", { n: String(gizliSekme) })}
             onClick={(e) => {
               const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-              menu.openAt(rect.right - 8, rect.bottom + 4, tabListMenu());
+              menu.openAt(rect.right - 8, rect.bottom + 4, tabListMenu(group));
             }}
           >
             {/* Ok AŞAĞI, sağa değil: gizli sekmeler şeridin İKİ yanında da
@@ -502,7 +452,7 @@ export function TabBar() {
             // Menuyu dugmenin altina konumluyoruz; ContextMenu fixed oldugu
             // icin sekme cubugunun tasma kirpmasindan etkilenmiyor.
             const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-            menu.openAt(rect.right - 8, rect.bottom + 4, profileMenu());
+            menu.openAt(rect.right - 8, rect.bottom + 4, profileMenu(profiles));
           }}
         >
           <ChevronIcon open size={13} />

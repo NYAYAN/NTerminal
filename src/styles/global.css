@@ -12,6 +12,12 @@
  * iki kuraldan Kokpit'inki kazanmalı.
  */
 @import "./kokpit.css";
+/*
+ * Sıkı tasarım: yalnızca `:root[data-design="compact"]` altında kurallar.
+ * Premium gibi bu dosyanın (klasiğin) üstüne biniyor; ikisi aynı anda hiç
+ * geçerli değil, sırası bu yüzden önemsiz.
+ */
+@import "./compact.css";
 
 :root {
   /* themes.ts bu değişkenleri çalışma anında yazar; buradakiler ilk boyama içindir. */
@@ -9441,7 +9447,8 @@ button.pop-group {
  * kartı yine yuvarlak ve gölgeli görünüyor (yoksa ne seçtiğini göremezdin). */
 .design-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  /* Ayarlar penceresinde dört kart yan yana. */
+  grid-template-columns: repeat(auto-fill, minmax(8.4rem, 1fr));
   gap: 8px;
   max-width: 40rem;
 }
@@ -9720,6 +9727,36 @@ button.pop-group {
   width: 24%;
   background: var(--dp-chrome);
   border-left: 1px solid var(--dp-line);
+}
+
+/* Sıkı şeması: solda grup ve sekme satırları olan tek ağaç, sekme şeridi yok,
+   dipte komut satırı ve ince durum satırı. */
+.design-card[data-design="compact"] .dp-tabs {
+  display: none;
+}
+
+.design-card[data-design="compact"] .dp-side {
+  width: 30%;
+  background: color-mix(in srgb, var(--surface-alt) 60%, var(--surface));
+}
+
+.design-card[data-design="compact"] .dp-side::before {
+  content: "";
+  position: absolute;
+  inset: 5px 4px auto;
+  height: 6px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--accent) 34%, transparent);
+  box-shadow:
+    0 9px 0 color-mix(in srgb, var(--text) 13%, transparent),
+    0 18px 0 color-mix(in srgb, var(--text) 13%, transparent),
+    0 27px 0 color-mix(in srgb, var(--text) 13%, transparent);
+}
+
+.design-card[data-design="compact"] .dp-input {
+  left: 30%;
+  height: 21%;
+  background: linear-gradient(var(--term-bg) 55%, var(--dp-chrome) 55%);
 }
 
 /* ------------------------------------------------------- ayarlar › yedekleme

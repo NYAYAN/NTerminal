@@ -1,6 +1,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { useT } from "../lib/i18n";
+import { useCompact } from "./useCompact";
 
 /**
  * Ayarlar penceresinin kaydırıcısı: [−] ━━━●━━ [+].
@@ -33,6 +34,11 @@ type Props = {
   step?: number;
   /** Etiket; görünen (henüz uygulanmamış olabilir) değerle çiziliyor. */
   label: (shown: number) => ReactNode;
+  /** Sıkı'da değer adın içinde değil, iki düğmenin arasında: yalın ad ve değer. */
+  name?: string;
+  text?: (shown: number) => string;
+  /** Sıkı'da düğmelerin sağında duran ek bilgi. */
+  after?: ReactNode;
   onCommit: (value: number) => void;
   /** Değer pencereyi de ölçekliyorsa: sürüklerken değil, bırakınca uygula. */
   deferred?: boolean;
@@ -46,11 +52,15 @@ export function RangeStepper({
   max,
   step = 1,
   label,
+  name,
+  text = String,
+  after,
   onCommit,
   deferred = false,
   fill,
 }: Props) {
   const t = useT();
+  const compact = useCompact();
   const [draft, setDraft] = useState<number | null>(null);
   const dragging = useRef(false);
   const timer = useRef<number | null>(null);
@@ -112,20 +122,52 @@ export function RangeStepper({
     if (draft !== null) commit(draft);
   };
 
+  const down = (
+    <button
+      type="button"
+      className="range-step"
+      aria-label={t("settings.stepDown")}
+      title={t("settings.stepDown")}
+      disabled={shown <= min}
+      onClick={() => set(shown - step, false)}
+    >
+      −
+    </button>
+  );
+  const up = (
+    <button
+      type="button"
+      className="range-step"
+      aria-label={t("settings.stepUp")}
+      title={t("settings.stepUp")}
+      disabled={shown >= max}
+      onClick={() => set(shown + step, false)}
+    >
+      +
+    </button>
+  );
+
+  if (compact) {
+    return (
+      <>
+        <label>{name ?? label(shown)}</label>
+        <div className="set-ctl">
+          <span className="range-stepper" role="group" aria-label={name}>
+            {down}
+            <output>{text(shown)}</output>
+            {up}
+          </span>
+          {after}
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <label>{label(shown)}</label>
       <div className="range-stepper">
-        <button
-          type="button"
-          className="range-step"
-          aria-label={t("settings.stepDown")}
-          title={t("settings.stepDown")}
-          disabled={shown <= min}
-          onClick={() => set(shown - step, false)}
-        >
-          −
-        </button>
+        {down}
         <input
           type="range"
           min={min}
@@ -144,16 +186,7 @@ export function RangeStepper({
           onBlur={release}
           onChange={(e) => set(Number(e.target.value), dragging.current)}
         />
-        <button
-          type="button"
-          className="range-step"
-          aria-label={t("settings.stepUp")}
-          title={t("settings.stepUp")}
-          disabled={shown >= max}
-          onClick={() => set(shown + step, false)}
-        >
-          +
-        </button>
+        {up}
       </div>
     </>
   );

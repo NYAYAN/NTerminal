@@ -7,9 +7,13 @@ import { DEFAULT_LANG, setLanguage, t } from "./i18n";
 import { setPlatform } from "./platform";
 import { MESSAGES } from "./messages";
 import {
+  COMPACT_SECTIONS,
   SECTIONS,
   SETTINGS_INDEX,
+  compactSection,
   fold,
+  matchAt,
+  nameAndNote,
   searchSettings,
   settingLabel,
   softened,
@@ -34,10 +38,13 @@ const SOURCE = readFileSync(
 function keysFromSource(): Map<Section, Set<string>> {
   const out = new Map<Section, Set<string>>();
   // Bölüm blokları `{section === "x" && (` ile başlıyor; sıradaki bloğa kadar
-  // olan aralık o bölüme ait.
-  const guards = [...SOURCE.matchAll(/\{section === "(\w+)" && \(/g)];
+  // olan aralık o bölüme ait. Oturum ve Geçmiş Sıkı tasarımda Genel'in içinde
+  // de çizildiği için `{showsSession && (` biçiminde.
+  const guards = [
+    ...SOURCE.matchAll(/\{(?:section === "(\w+)"|shows(Session|History)) && \(/g),
+  ];
   for (let i = 0; i < guards.length; i++) {
-    const section = guards[i][1] as Section;
+    const section = (guards[i][1] ?? guards[i][2].toLowerCase()) as Section;
     const start = guards[i].index!;
     const end = i + 1 < guards.length ? guards[i + 1].index! : SOURCE.length;
     const region = SOURCE.slice(start, end);
@@ -327,5 +334,44 @@ describe("ünsüz yumuşaması", () => {
     expect(softened("ip")).toBe(null);
     expect(softened("ctrl+c")).toBe(null);
     expect(softened("tema")).toBe(null);
+  });
+});
+
+describe("Sıkı tasarımın sayfası", () => {
+  it("her bölüm bir sayfada açılıyor; birleşen ikisi Genel'de", () => {
+    const pages = COMPACT_SECTIONS.map((s) => s.id);
+    for (const { id } of SECTIONS) expect(pages, id).toContain(compactSection(id));
+    expect(SECTIONS.filter((s) => !pages.includes(s.id)).map((s) => s.id).sort()).toEqual([
+      "history",
+      "session",
+    ]);
+  });
+
+  it("aramada aynı ayarlar çıkıyor, yalnızca bölümü gittiği sayfa", () => {
+    const plain = searchSettings("geçmiş", t);
+    const compact = searchSettings("geçmiş", t, true);
+    for (const hit of plain.filter((x) => x.section === "history")) {
+      const same = compact.find((x) => x.key === hit.key)!;
+      expect([same.section, same.sectionLabel]).toEqual(["general", "Genel"]);
+    }
+    expect(compact.every((hit) => COMPACT_SECTIONS.some((s) => s.id === hit.section))).toBe(true);
+  });
+
+  it("eşleşen yer özgün metinde: Türkçe harf ve yumuşayan ünsüz kaydırmıyor", () => {
+    const part = (text: string, query: string) => {
+      const at = matchAt(text, query);
+      return at && text.slice(...at);
+    };
+    expect(part("İmleç biçimi", "imlec")).toBe("İmleç");
+    expect(part("Satır yüksekliği", "YÜKSEK")).toBe("yüksek");
+    expect(part("Harf aralığı", "aralık")).toBe("aralı");
+    expect(part("Yazı tipi", "renk")).toBe(null);
+    expect(part("Yazı tipi", "  ")).toBe(null);
+  });
+
+  it("adın açıklaması ayrılıyor, açıklaması olmayan ad bölünmüyor", () => {
+    expect(nameAndNote("Ayarlar — tema, yazı tipi")).toEqual(["Ayarlar", "tema, yazı tipi"]);
+    expect(nameAndNote("Geçmiş (komutlar)")).toEqual(["Geçmiş", "komutlar"]);
+    expect(nameAndNote("Kalın yazı")).toEqual(["Kalın yazı", null]);
   });
 });

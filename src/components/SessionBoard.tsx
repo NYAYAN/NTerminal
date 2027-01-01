@@ -29,7 +29,7 @@ import {
   type GroupSection,
 } from "../lib/agentSessions";
 import { importBoard } from "../lib/boardImport";
-import { formatShortAgo } from "../lib/format";
+import { formatShortAgo, shortenPath } from "../lib/format";
 import { localeTag, useT } from "../lib/i18n";
 import { api } from "../lib/ipc";
 import { deleteGroupMessage } from "../lib/labels";
@@ -51,6 +51,7 @@ import { giveJob } from "../store/useJobs";
 import { newId, useStore } from "../store/useStore";
 import type { AgentSession } from "../types";
 import { ColumnPanel, PanelSearch } from "./ColumnPanel";
+import { CompactBoard } from "./CompactBoard";
 import { ContextMenu, useContextMenu, type MenuEntry } from "./ContextMenu";
 import { GroupColorPicker } from "./GroupColorPicker";
 import {
@@ -81,6 +82,7 @@ import {
 } from "./sessionShared";
 import { useBoardDrag } from "./useBoardDrag";
 import { isPicking, useBoardPick } from "./useBoardPick";
+import { useCompact } from "./useCompact";
 
 /** Son çalıştırılanlarda ilk görünen ve "Daha fazla"nın eklediği. */
 const RECENT_STEP = 5;
@@ -103,9 +105,13 @@ const NONE: AgentSession[] = [];
  *
  * Sürükleme `useBoardDrag`da, çoklu seçim `useBoardPick`te. Sürüklenebilen her
  * şey sağ tık menüsünden de yapılıyor.
+ *
+ * Sıkı'da sütun değil tam sayfa (`CompactBoard`): liste aynı, satırlarında dal ve
+ * durum sütunları var, ayrıntı sağında.
  */
 export function SessionBoard() {
   const t = useT();
+  const compact = useCompact();
   const scan = useAgents((s) => s.scan);
   const meta = useAgents((s) => s.meta);
   const runs = useAgents((s) => s.runs);
@@ -116,6 +122,10 @@ export function SessionBoard() {
   const { setUi } = useStore.getState();
 
   const [query, setQuery] = useState("");
+  /** Sıkı'da: yalnızca bu durumdakiler. */
+  const [activity, setActivity] = useState<AgentSession["activity"]>(null);
+  /** Sıkı'da, dar pencerede: ayrıntı listenin üstünde açık. */
+  const [detailOpen, setDetailOpen] = useState(false);
   const [recentCount, setRecentCount] = useState(RECENT_STEP);
   /** Bölüm → çizilen satır sayısı; yoksa `LIST_STEP`. */
   const [limits, setLimits] = useState<Record<string, number>>({});
@@ -130,7 +140,7 @@ export function SessionBoard() {
     pick.clear();
     changeMeta(change);
   };
-  const dnd = useBoardDrag(scan?.sessions ?? NONE, meta, query, arrange);
+  const dnd = useBoardDrag(scan?.sessions ?? NONE, meta, query, arrange, activity);
   useMinuteTick();
 
   useEffect(() => {
@@ -141,9 +151,18 @@ export function SessionBoard() {
     return () => window.clearInterval(timer);
   }, [refresh]);
 
-  const { nodes, folders, order, recent, hidden } = dnd.view;
+  const { nodes, folders, order, recent, matched, hidden } = dnd.view;
   const many = pick.count > 1;
-  const searching = query.trim() !== "";
+  // Durum süzgeci de arama gibi: bulunanlar açık, sıra değiştirilemiyor.
+  const searching = query.trim() !== "" || activity !== null;
+  const showAll = () => {
+    setQuery("");
+    setActivity(null);
+  };
+  /** Sıkı'da ayrıntı hep yanda: başlığa basmak tek seçimi bırakmıyor. */
+  const unpick = () => {
+    if (!compact || many) pick.clear();
+  };
   const labels = new Map(folders.map((folder) => [folder.key, folder.label]));
   const here = new Set(
     Object.values(runs).flatMap((run) =>
@@ -200,7 +219,7 @@ export function SessionBoard() {
       return main ? updateMainGroup(opened, main, { collapsed: false }) : opened;
     });
     // Aramada boş grup çizilmiyor, ad kutusu görünmezdi.
-    if (keys.length === 0) setQuery("");
+    if (keys.length === 0) showAll();
     setEditing(id);
   };
 
@@ -208,7 +227,7 @@ export function SessionBoard() {
     const id = newId("sgr");
     const kids = siblings.filter((other) => other.parent === group.id).length;
     arrange((m) => addSubgroup(m, group.id, { id, name: t("group.newName", { n: kids + 1 }) }));
-    setQuery("");
+    showAll();
     setEditing(id);
   };
 
@@ -227,7 +246,7 @@ export function SessionBoard() {
     const id = newId("mgr");
     const name = t("board.newMainName", { n: meta.mainGroups.length + 1 });
     arrange((m) => addMainGroup(m, { id, name, collapsed: false }, keys));
-    setQuery("");
+    showAll();
     setEditing(id);
   };
 
@@ -305,6 +324,17 @@ export function SessionBoard() {
       checked: board.showRecent,
       run: () => changeMeta((m) => setBoard(m, { showRecent: !m.board.showRecent })),
     },
+    // Öteki tasarımlarda "Son çalıştırılanlar"ın kendi satırında.
+    ...(compact
+      ? [
+          {
+            kind: "check" as const,
+            label: t("board.groupTitle"),
+            checked: board.grouped,
+            run: () => changeMeta((m) => setBoard(m, { grouped: !m.board.grouped })),
+          },
+        ]
+      : []),
     {
       kind: "check",
       label: t("board.showHidden"),
@@ -568,6 +598,10 @@ export function SessionBoard() {
         actions={actionsOf(session, t("board.resume"), place)}
         renaming={editing === place}
         onRename={(next) => rename(session, next)}
+        onMenu={(e) => {
+          const { left, bottom } = e.currentTarget.getBoundingClientRect();
+          menu.openAt(left, bottom + 4, menuOf(session, place));
+        }}
       />
     );
   };
@@ -580,42 +614,9 @@ export function SessionBoard() {
     const renaming = editing === rowId;
     const folder = boardKey(session);
     const actions = actionsOf(session, t("agents.resume"), rowId);
-    return (
-      <div
-        key={rowId}
-        className={dnd.isDragged(key) ? "board-row dragging" : "board-row"}
-        role="button"
-        tabIndex={renaming ? -1 : 0}
-        aria-pressed={pick.has(rowId)}
-        data-row={rowId}
-        data-key={key}
-        data-scope={folder}
-        title={renaming ? undefined : sessionTooltip(t, session, label, at, stateOf(session))}
-        // Ad yazarken sürükleme kapalı: metin seçmek satırı taşımasın.
-        {...(!renaming &&
-          dnd.source({ kind: "session", ids: pick.keysWith(rowId, key), folder }, label))}
-        onClick={(e) => {
-          pick.click(e);
-          // Düğmeler terminali açabiliyor; ayrıntı onun üstüne gelmesin.
-          if (!(e.target as Element).closest(".board-actions")) setUi({ page: "session" });
-        }}
-        onDoubleClick={() => {
-          if (!renaming) openSession(session);
-        }}
-        onKeyDown={(e) => {
-          if (e.target !== e.currentTarget) return;
-          if (e.key === "Delete") removeSessions(pick.keysWith(rowId, key));
-          if (e.key !== "Enter" && e.key !== " ") return;
-          e.preventDefault();
-          pick.only(e.currentTarget);
-          if (e.key === "Enter") openSession(session);
-          else setUi({ page: "session" });
-        }}
-        onContextMenu={(e) => {
-          if (!pick.has(rowId)) pick.only(e.currentTarget);
-          menu.open(e, menuOf(session, rowId));
-        }}
-      >
+    const state = stateOf(session);
+    const who = (
+      <>
         <ActivityDot activity={session.activity} />
         {renaming ? (
           <RenameInput
@@ -626,8 +627,63 @@ export function SessionBoard() {
         ) : (
           <>
             <span className="board-name">{label}</span>
+            {compact && session.tool !== "claude" && (
+              <span className="board-tool">{AGENT_TOOLS[session.tool].name}</span>
+            )}
             <JobMark session={session} />
             {place && <span className="board-place">{place}</span>}
+          </>
+        )}
+      </>
+    );
+    return (
+      <div
+        key={rowId}
+        className={dnd.isDragged(key) ? "board-row dragging" : "board-row"}
+        role="button"
+        tabIndex={renaming ? -1 : 0}
+        aria-pressed={pick.has(rowId)}
+        data-row={rowId}
+        data-key={key}
+        data-scope={folder}
+        title={renaming ? undefined : sessionTooltip(t, session, label, at, state)}
+        // Ad yazarken sürükleme kapalı: metin seçmek satırı taşımasın.
+        {...(!renaming &&
+          dnd.source({ kind: "session", ids: pick.keysWith(rowId, key), folder }, label))}
+        onClick={(e) => {
+          pick.click(e);
+          // Düğmeler terminali açabiliyor; ayrıntı onun üstüne gelmesin.
+          if ((e.target as Element).closest(".board-actions")) return;
+          setUi({ page: "session" });
+          if (!isPicking(e)) setDetailOpen(true);
+        }}
+        onDoubleClick={() => {
+          if (!renaming) openSession(session);
+        }}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "Delete") removeSessions(pick.keysWith(rowId, key));
+          if (e.key !== "Enter" && e.key !== " ") return;
+          e.preventDefault();
+          pick.only(e.currentTarget);
+          if (e.key === "Enter") return openSession(session);
+          setUi({ page: "session" });
+          setDetailOpen(true);
+        }}
+        onContextMenu={(e) => {
+          if (!pick.has(rowId)) pick.only(e.currentTarget);
+          menu.open(e, menuOf(session, rowId));
+        }}
+      >
+        {compact ? <span className="board-who">{who}</span> : who}
+        {!renaming && (
+          <>
+            {compact && (
+              <>
+                <span className="board-branch">{session.branch}</span>
+                <span className={`board-state ${session.activity ?? ""}`}>{state}</span>
+              </>
+            )}
             <span className="board-time">{formatShortAgo(at)}</span>
             <span className="board-actions" onDoubleClick={(e) => e.stopPropagation()}>
               {actions.map(({ label: title, icon, run }) => (
@@ -673,7 +729,11 @@ export function SessionBoard() {
   };
 
   /** Bir klasördeki session grubu, alt gruplarıyla; `null`: gruplanmamışlar. */
-  const groupView = (folder: BoardFolderView, item: GroupSection | null): ReactNode => {
+  const groupView = (
+    folder: BoardFolderView,
+    item: GroupSection | null,
+    depth = 0,
+  ): ReactNode => {
     const loose = `${folder.key}/loose`;
     const group = item?.group;
     const id = group?.id ?? loose;
@@ -688,6 +748,7 @@ export function SessionBoard() {
         role="group"
         aria-label={name}
         className={dnd.isDragged(id) ? "board-sub dragging" : "board-sub"}
+        style={{ ["--depth" as string]: depth }}
         {...dnd.mark(id)}
         onDragOver={dnd.overGroup(folder, group?.id ?? null, loose)}
       >
@@ -709,14 +770,14 @@ export function SessionBoard() {
           }}
           sessions={item?.all ?? sessions}
           color={group?.color}
-          onClick={pick.clear}
+          onClick={unpick}
           onContextMenu={item ? (e) => menu.open(e, groupMenu(item, folder)) : undefined}
           {...(movable && dnd.source({ kind: "group", ids: [id], folder: folder.key }, name))}
         />
         {colorPicker(id, group?.color, (color) =>
           changeMeta((m) => updateSessionGroup(m, id, { color })),
         )}
-        {isOpen && kids.map((kid) => groupView(folder, kid))}
+        {isOpen && kids.map((kid) => groupView(folder, kid, depth + 1))}
         {isOpen &&
           (sessions.length > 0
             ? rows(sessions, id)
@@ -764,9 +825,9 @@ export function SessionBoard() {
           place={parent}
           color={prefs.color}
           favorite={prefs.favorite}
-          onClick={(e) => (isPicking(e) ? pick.click(e) : pick.clear())}
+          onClick={(e) => (isPicking(e) ? pick.click(e) : unpick())}
           onContextMenu={(e) => {
-            if (!pick.has(key)) pick.clear();
+            if (!pick.has(key)) unpick();
             menu.open(e, folderMenu(folder));
           }}
           {...(movable &&
@@ -814,7 +875,7 @@ export function SessionBoard() {
           }}
           sessions={inside.flatMap((folder) => folder.sessions)}
           color={main.color}
-          onClick={pick.clear}
+          onClick={unpick}
           onContextMenu={(e) => menu.open(e, mainMenu(main))}
           {...(movable && dnd.source({ kind: "main", ids: [id], folder: null }, name))}
         />
@@ -834,79 +895,76 @@ export function SessionBoard() {
   const shownRecent = recent.slice(0, recentCount);
   const foldLabel = t(anyOpen ? "board.collapseAll" : "board.expandAll");
 
-  return (
-    <ColumnPanel
-      label={t("board.title")}
-      beside={detailShown && <SessionDetail>{detail()}</SessionDetail>}
-      data-multi={many ? "" : undefined}
-      // Esc önce çoklu seçimi bırakıyor, sonra paneli kapatıyor.
-      data-owns-escape={many ? "" : undefined}
-      onKeyDown={(e) => {
-        if (e.key !== "Escape" || !many) return;
-        e.stopPropagation();
-        pick.clear();
-      }}
-      bar={
-        <>
-          <PanelSearch
-            label={t("board.search")}
-            value={query}
-            onChange={(value) => {
-              setQuery(value);
-              pick.clear();
-            }}
-          />
-          <button
-            type="button"
-            className={board.onlyFavorites ? "icon-btn on" : "icon-btn"}
-            title={t("board.onlyFavorites")}
-            aria-label={t("board.onlyFavorites")}
-            aria-pressed={board.onlyFavorites}
-            onClick={() => changeMeta((m) => setBoard(m, { onlyFavorites: !m.board.onlyFavorites }))}
-          >
-            <StarIcon filled={board.onlyFavorites} size={14} />
-          </button>
-          {/* Tek düğme: biri bile açıksa hepsini daraltıyor. */}
-          <button
-            type="button"
-            className="icon-btn"
-            title={foldLabel}
-            aria-label={foldLabel}
-            disabled={searching || folders.length === 0}
-            onClick={() =>
-              changeMeta((m) => {
-                const keys = folders.map((folder) => folder.key);
-                const next = setBoardFolders(m, keys, { open: !anyOpen });
-                if (anyOpen) return next;
-                // Kapalı ana grubun içindeki klasörler genişlese de görünmezdi.
-                const mainGroups = next.mainGroups.map((main) => ({ ...main, collapsed: false }));
-                return { ...next, mainGroups };
-              })
-            }
-          >
-            {anyOpen ? <CollapseAllIcon size={14} /> : <ExpandAllIcon size={14} />}
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            title={t("board.refresh")}
-            aria-label={t("board.refresh")}
-            onClick={() => void refresh()}
-          >
-            <RefreshIcon size={14} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            title={t("agents.menuTitle")}
-            aria-label={t("agents.menuTitle")}
-            onClick={(e) => menu.open(e, panelMenu())}
-          >
-            ⋯
-          </button>
-        </>
-      }
-    >
+  const noMatch =
+    query.trim() === "" && activity
+      ? activity === "busy"
+        ? "board.noneBusy"
+        : "board.noneWaiting"
+      : "board.noMatch";
+
+  const tools = (
+    <>
+      <PanelSearch
+        label={t("board.search")}
+        value={query}
+        onChange={(value) => {
+          setQuery(value);
+          unpick();
+        }}
+      />
+      <button
+        type="button"
+        className={board.onlyFavorites ? "icon-btn on" : "icon-btn"}
+        title={t("board.onlyFavorites")}
+        aria-label={t("board.onlyFavorites")}
+        aria-pressed={board.onlyFavorites}
+        onClick={() => changeMeta((m) => setBoard(m, { onlyFavorites: !m.board.onlyFavorites }))}
+      >
+        <StarIcon filled={board.onlyFavorites} size={14} />
+      </button>
+      {/* Tek düğme: biri bile açıksa hepsini daraltıyor. */}
+      <button
+        type="button"
+        className="icon-btn"
+        title={foldLabel}
+        aria-label={foldLabel}
+        disabled={searching || folders.length === 0}
+        onClick={() =>
+          changeMeta((m) => {
+            const keys = folders.map((folder) => folder.key);
+            const next = setBoardFolders(m, keys, { open: !anyOpen });
+            if (anyOpen) return next;
+            // Kapalı ana grubun içindeki klasörler genişlese de görünmezdi.
+            const mainGroups = next.mainGroups.map((main) => ({ ...main, collapsed: false }));
+            return { ...next, mainGroups };
+          })
+        }
+      >
+        {anyOpen ? <CollapseAllIcon size={14} /> : <ExpandAllIcon size={14} />}
+      </button>
+      <button
+        type="button"
+        className="icon-btn"
+        title={t("board.refresh")}
+        aria-label={t("board.refresh")}
+        onClick={() => void refresh()}
+      >
+        <RefreshIcon size={14} />
+      </button>
+      <button
+        type="button"
+        className="icon-btn"
+        title={t("agents.menuTitle")}
+        aria-label={t("agents.menuTitle")}
+        onClick={(e) => menu.open(e, panelMenu())}
+      >
+        ⋯
+      </button>
+    </>
+  );
+
+  const list = (
+    <>
       {board.showRecent && !searching && recent.length > 0 && (
         <section className="board-recent" aria-label={t("agents.recent")}>
           <div className="board-head">
@@ -920,7 +978,7 @@ export function SessionBoard() {
               <ClockIcon size={13} />
               <span className="board-label">{t("agents.recent")}</span>
             </button>
-            {board.recent && (
+            {!compact && board.recent && (
               <button
                 type="button"
                 className="board-text-btn"
@@ -984,7 +1042,7 @@ export function SessionBoard() {
                 ? // Açılıştan sonraki ilk okuma yüzlerce dosyada saniyeler sürüyor.
                   "board.reading"
                 : searching
-                  ? "board.noMatch"
+                  ? noMatch
                   : board.onlyFavorites
                     ? "board.noFavorites"
                     : "agents.empty",
@@ -992,26 +1050,32 @@ export function SessionBoard() {
           </p>
         )}
       </div>
+    </>
+  );
 
-      <footer className="board-foot">
-        {scan && (
-          <span>
-            {t("board.count", { n: recent.length, m: folders.length })}
-            {hidden > 0 && ` · ${t("board.hiddenCount", { n: hidden })}`}
-          </span>
-        )}
-        {refreshedAt > 0 && (
-          <span>
-            {t("board.updated", {
-              time: new Date(refreshedAt).toLocaleTimeString(localeTag(), {
-                hour: "2-digit",
-                minute: "2-digit",
-              }),
-            })}
-          </span>
-        )}
-      </footer>
+  const foot = (
+    <footer className="board-foot">
+      {scan && (
+        <span>
+          {t("board.count", { n: recent.length, m: folders.length })}
+          {hidden > 0 && ` · ${t("board.hiddenCount", { n: hidden })}`}
+        </span>
+      )}
+      {refreshedAt > 0 && (
+        <span>
+          {t("board.updated", {
+            time: new Date(refreshedAt).toLocaleTimeString(localeTag(), {
+              hour: "2-digit",
+              minute: "2-digit",
+            }),
+          })}
+        </span>
+      )}
+    </footer>
+  );
 
+  const floating = (
+    <>
       {menu.state && <ContextMenu state={menu.state} onClose={menu.close} />}
       {many && (
         <div ref={dnd.ghost} className="board-ghost" aria-hidden="true">
@@ -1020,6 +1084,54 @@ export function SessionBoard() {
           })}
         </div>
       )}
+    </>
+  );
+
+  if (compact) {
+    return (
+      <>
+        <CompactBoard
+          pick={pick}
+          activity={activity}
+          onActivity={setActivity}
+          matched={matched}
+          tools={tools}
+          foot={foot}
+          detail={detail()}
+          detailOpen={detailOpen}
+          onDetail={setDetailOpen}
+        >
+          {folders.length > 0 && (
+            <div className="board-cols" aria-hidden="true">
+              <span>{t("git.branch")}</span>
+              <span>{t("board.colState")}</span>
+              <span>{t("board.lastRun")}</span>
+            </div>
+          )}
+          {list}
+        </CompactBoard>
+        {floating}
+      </>
+    );
+  }
+
+  return (
+    <ColumnPanel
+      label={t("board.title")}
+      beside={detailShown && <SessionDetail>{detail()}</SessionDetail>}
+      data-multi={many ? "" : undefined}
+      // Esc önce çoklu seçimi bırakıyor, sonra paneli kapatıyor.
+      data-owns-escape={many ? "" : undefined}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !many) return;
+        e.stopPropagation();
+        pick.clear();
+      }}
+      bar={tools}
+    >
+      {list}
+      {foot}
+      {floating}
     </ColumnPanel>
   );
 }
@@ -1055,8 +1167,17 @@ function BoardHead({
   favorite?: boolean;
 } & HTMLAttributes<HTMLDivElement>) {
   const themeId = useStore((s) => s.settings.appearance.theme);
+  const compact = useCompact();
+  const ink = readableAccent(color, themeId);
+  const marks = (
+    <>
+      {!isOpen && <ActivityDot activity={activityOf(sessions)} />}
+      {favorite && <StarIcon size={11} className="board-star" />}
+      <span className="board-count">{sessions.length}</span>
+    </>
+  );
   return (
-    <div {...head} style={{ ["--ink" as string]: readableAccent(color, themeId) }}>
+    <div {...head} style={{ ["--ink" as string]: ink }}>
       {renaming ? (
         <RenameInput initial={name} placeholder={placeholder} onDone={onRename} />
       ) : (
@@ -1068,14 +1189,16 @@ function BoardHead({
           onClick={toggle}
         >
           <ChevronIcon open={isOpen} size={11} />
-          {icon}
+          {icon ?? (compact && ink && <i className="group-sq" style={{ background: ink }} />)}
           <span className="board-label">{name}</span>
           {place && <span className="board-place">{place}</span>}
+          {compact && marks}
+          {compact && path && !place && (
+            <span className="board-path">{shortenPath(path, 3)}</span>
+          )}
         </button>
       )}
-      {!isOpen && <ActivityDot activity={activityOf(sessions)} />}
-      {favorite && <StarIcon size={11} className="board-star" />}
-      <span className="board-count">{sessions.length}</span>
+      {!compact && marks}
     </div>
   );
 }

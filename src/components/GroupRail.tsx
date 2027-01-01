@@ -1,16 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { railTree } from "../lib/design";
 import { useT } from "../lib/i18n";
 import { prettyCombo } from "../lib/keys";
 import { groupInitials, resolveProfile, runsClaude, tabLabel, tabTooltip } from "../lib/labels";
-import { portLabel } from "../lib/serverLinks";
 import { isLocked, visibleGroups } from "../lib/tabs";
 import { readableAccent } from "../lib/themes";
 import { useAgents } from "../store/useAgents";
 import { useJobsWaiting } from "../store/useJobs";
 import { usePorts } from "../store/usePorts";
-import { isFullPage, sessions, useStore } from "../store/useStore";
+import { sessions, useStore } from "../store/useStore";
 import type { Group, TabState } from "../types";
 import { AgentSessions } from "./AgentSessions";
 import { ContextMenu, useContextMenu, type MenuEntry } from "./ContextMenu";
@@ -32,8 +31,11 @@ import {
   StarIcon,
   TreeIcon,
 } from "./Icons";
+import { RailPopover, RailRename, RailTabPort, useRailTip } from "./railParts";
 import { SidebarToggle } from "./SidebarToggle";
 import { tabMenu } from "./tabMenu";
+import { usePanels } from "./usePanels";
+import { useRailDrag } from "./useRailDrag";
 
 /**
  * Rayın yanında açık olan kutu: grubun adı ya da rengi, ağaçtaki sekmenin
@@ -41,18 +43,12 @@ import { tabMenu } from "./tabMenu";
  */
 type RailEdit = { kind: "rename" | "color" | "renameTab"; id: string; anchor: HTMLElement } | null;
 
-/** Rayın kendi ipucu: metni ve dayanağın sağ-orta noktası. */
-type RailTip = { text: string; left: number; top: number } | null;
-
 /**
  * Geniş rayın inebileceği ve çıkabileceği genişlik (px); `kokpit.css` ile aynı.
  * Alt sınırda dipteki araçlar hâlâ yan yana, üst sınır kenar çubuğununki.
  */
 const MIN_WIDTH = 200;
 const MAX_WIDTH = 480;
-
-/** Ağaçta sürüklenen sekmenin bırakılacağı yer: grup ve o gruptaki sıra. */
-type TabDrop = { groupId: string; index: number } | null;
 
 /**
  * Kokpit yerleşiminin grup rayı: her grup bir düğme, baş harfleri ve rengiyle.
@@ -151,8 +147,6 @@ export function GroupRail() {
   const tree = useStore((s) => railTree(s.settings.appearance));
   const onlyFavorites = useStore((s) => s.settings.behavior.showOnlyFavoriteGroups);
   const keybindings = useStore((s) => s.settings.keybindings);
-  const historyOpen = useStore((s) => s.ui.historyOpen);
-  const panelMode = useStore((s) => s.ui.panelMode);
   const column = useStore((s) => s.ui.column);
   const page = useStore((s) => s.ui.page);
   const shared = usePorts((s) => !!s.lan?.open.length);
@@ -164,12 +158,8 @@ export function GroupRail() {
   const menu = useContextMenu();
   const [edit, setEdit] = useState<RailEdit>(null);
   const closeEdit = useCallback(() => setEdit(null), []);
-  const [dragGroupId, setDragGroupId] = useState<string | null>(null);
-  const [dropAt, setDropAt] = useState<number | null>(null);
-  const [dragTabId, setDragTabId] = useState<string | null>(null);
-  const [tabDrop, setTabDrop] = useState<TabDrop>(null);
-  const [tip, setTip] = useState<RailTip>(null);
-  const groupsRef = useRef<HTMLDivElement | null>(null);
+  const { hideTip, tipProps, tipBox } = useRailTip();
+  const { panelOn, togglePanel, boardOn } = usePanels();
   const navRef = useRef<HTMLElement | null>(null);
   const resize = useRef<{ startX: number; startWidth: number; moved: boolean } | null>(null);
 
@@ -216,35 +206,8 @@ export function GroupRail() {
   const shown = visibleGroups(groups, onlyFavorites);
   const favoriteCount = groups.filter((g) => g.favorite).length;
 
-  // Tam sayfanın altında kalan panel açık sayılmıyor: düğmesi onu gösteriyor.
-  const panelOn = (mode: string) => !page && historyOpen && panelMode === mode;
-  const boardOn = !isFullPage(page) && column === "sessions";
-  const togglePanel = (mode: "history" | "favorites" | "git") =>
-    setUi(panelOn(mode) ? { historyOpen: false } : { historyOpen: true, panelMode: mode });
-
-  // ------------------------------------------------------------------ ipucu
-
-  /** İpucunu dayanağın sağına, ortasına hizalı açar — beklemeden. */
-  const showTip = (anchor: HTMLElement, text: string) => {
-    const rect = anchor.getBoundingClientRect();
-    setTip({ text, left: rect.right + 10, top: rect.top + rect.height / 2 });
-  };
-  const hideTip = () => setTip(null);
-
-  /**
-   * Bir düğmeye ipucu bağlar: fareyle de klavyeyle de (odak) açılıyor.
-   * `when` false ise hiç açılmıyor — geniş rayda ad zaten yazılı.
-   */
-  const tipProps = (text: string, when = true) => ({
-    onMouseEnter: (e: React.MouseEvent<HTMLElement>) => {
-      if (when) showTip(e.currentTarget, text);
-    },
-    onMouseLeave: hideTip,
-    onFocus: (e: React.FocusEvent<HTMLElement>) => {
-      if (when) showTip(e.currentTarget, text);
-    },
-    onBlur: hideTip,
-  });
+  // Ağaçta grup karosuyla ve sekmeleriyle TEK parça: ortası bütününün ortası.
+  const drag = useRailDrag(shown, tree ? ".grail-node" : ".grail-item", hideTip);
 
   const tileMenu = (group: Group, tile: HTMLElement): MenuEntry[] =>
     group.ungrouped
@@ -263,105 +226,6 @@ export function GroupRail() {
           changeColor: () => setEdit({ kind: "color", id: group.id, anchor: tile }),
           doubleClickRenames: false,
         });
-
-  // ----------------------------------------------------------- sürükle-bırak
-
-  const endDrag = () => {
-    setDragGroupId(null);
-    setDropAt(null);
-    setDragTabId(null);
-    setTabDrop(null);
-  };
-
-  /**
-   * İmlecin bıraktığı yerin sırası: ortası imlecin altında kalan ilk grup.
-   * Ağaçta grup karosuyla ve sekmeleriyle TEK parça: ortası bütününün ortası.
-   */
-  const dropIndexAt = (clientY: number): number => {
-    const items = [
-      ...(groupsRef.current?.querySelectorAll<HTMLElement>(tree ? ".grail-node" : ".grail-item") ?? []),
-    ];
-    const below = items.findIndex((el) => {
-      const rect = el.getBoundingClientRect();
-      return clientY < rect.top + rect.height / 2;
-    });
-    const index = below === -1 ? items.length : below;
-    // Kovanın önüne bırakılan grup onun arkasına düşüyor; çizgi de orada.
-    return shown[0]?.ungrouped && index === 0 ? 1 : index;
-  };
-
-  /**
-   * Görünen sıradaki yeri BÜTÜN listedeki yere çevirir. Süzgeç açıkken liste
-   * kısa; görünen sırayla taşımak grubu gizli grupların arasında yanlış yere
-   * koyardı (kenar çubuğundaki aynı gerekçe, `GroupSidebar`).
-   */
-  const fullIndex = (at: number): number =>
-    at < shown.length
-      ? groups.indexOf(shown[at])
-      : groups.indexOf(shown[shown.length - 1]) + 1;
-
-  // Bırakınca hiçbir şey değişmeyecekse çizgi yok: grubun kendi yerinin iki yanı.
-  const from = dragGroupId ? shown.findIndex((g) => g.id === dragGroupId) : -1;
-  const dropShown =
-    dropAt !== null && from !== -1 && dropAt !== from && dropAt !== from + 1 ? dropAt : null;
-
-  /** Sekmenin hedefini yazar; aynı yerse yeniden çizdirmiyor. */
-  const aimTab = (groupId: string, index: number) =>
-    setTabDrop((prev) =>
-      prev && prev.groupId === groupId && prev.index === index ? prev : { groupId, index },
-    );
-
-  /** Sekme satırının üstünde: imleç üst yarıdaysa öncesine, alt yarıdaysa sonrasına. */
-  const overTab = (e: React.DragEvent<HTMLElement>, groupId: string, index: number) => {
-    if (!dragTabId) return;
-    e.preventDefault();
-    e.stopPropagation();
-    e.dataTransfer.dropEffect = "move";
-    const rect = e.currentTarget.getBoundingClientRect();
-    aimTab(groupId, e.clientY > rect.top + rect.height / 2 ? index + 1 : index);
-  };
-
-  /** Grubun karosu ya da "Sekme ekle" satırı: sekme o grubun sonuna. */
-  const overGroupEnd = (e: React.DragEvent<HTMLElement>, group: Group) => {
-    if (!dragTabId) return;
-    e.preventDefault();
-    e.stopPropagation();
-    e.dataTransfer.dropEffect = "move";
-    aimTab(group.id, group.tabs.length);
-  };
-
-  // Sekme için de aynısı: kendi yerinin iki yanı hiçbir şey değiştirmiyor.
-  const tabFrom = dragTabId
-    ? groups
-        .map((g) => ({ groupId: g.id, index: g.tabs.findIndex((x) => x.id === dragTabId) }))
-        .find((at) => at.index !== -1)
-    : undefined;
-  const tabDropShown =
-    tabDrop &&
-    tabFrom &&
-    !(
-      tabDrop.groupId === tabFrom.groupId &&
-      (tabDrop.index === tabFrom.index || tabDrop.index === tabFrom.index + 1)
-    )
-      ? tabDrop
-      : null;
-
-  const dropTab = (e: React.DragEvent) => {
-    if (!dragTabId) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (tabDropShown) store().moveTabTo(dragTabId, tabDropShown.groupId, tabDropShown.index);
-    endDrag();
-  };
-
-  /** Satırdaki çizgi: hedefin önündeki satırın üstünde, sondaysa son satırın altında. */
-  const tabMark = (group: Group, index: number): "before" | "after" | undefined => {
-    if (tabDropShown?.groupId !== group.id) return undefined;
-    if (tabDropShown.index === index) return "before";
-    return tabDropShown.index === group.tabs.length && index === group.tabs.length - 1
-      ? "after"
-      : undefined;
-  };
 
   const editGroup =
     edit && edit.kind !== "renameTab" ? groups.find((g) => g.id === edit.id) : undefined;
@@ -407,13 +271,13 @@ export function GroupRail() {
         return (
           <div
             key={tab.id}
-            className={`grail-tab${active ? " on" : ""}${dragTabId === tab.id ? " dragging" : ""}${
+            className={`grail-tab${active ? " on" : ""}${drag.dragging(tab.id) ? " dragging" : ""}${
               editingTab(tab) ? " editing" : ""
             }`}
             aria-current={active ? "true" : undefined}
             title={tabTooltip(tab, profile, false)}
-            data-drop={tabMark(group, tabIndex)}
             draggable={!editingTab(tab)}
+            {...drag.tab(group, tab, tabIndex)}
             onClick={() => store().setActiveTab(tab.id)}
             onContextMenu={(e) => {
               hideTip();
@@ -432,14 +296,6 @@ export function GroupRail() {
               e.preventDefault();
               if (!isLocked(tab)) void store().closeTab(tab.id);
             }}
-            onDragStart={(e) => {
-              hideTip();
-              e.dataTransfer.effectAllowed = "move";
-              e.dataTransfer.setData("text/plain", tab.id);
-              setDragTabId(tab.id);
-            }}
-            onDragOver={(e) => overTab(e, group.id, tabIndex)}
-            onDrop={dropTab}
           >
             <RailTabState tab={tab} running={!!running[tab.id]} exited={!!exited[tab.id]} />
             <span className="grail-tab-name">{tabLabel(tab)}</span>
@@ -476,8 +332,7 @@ export function GroupRail() {
           if (group.ungrouped) store().addLooseTab();
           else store().addTab({ groupId: group.id });
         }}
-        onDragOver={(e) => overGroupEnd(e, group)}
-        onDrop={dropTab}
+        {...drag.end(group)}
       >
         <PlusIcon size={11} />
         <span>{t("group.addTab")}</span>
@@ -527,23 +382,9 @@ export function GroupRail() {
 
       <div
         className="grail-groups"
-        ref={groupsRef}
         // Liste kayınca ipucu yerinde kalırdı; karosuyla birlikte gitmeli.
         onScroll={hideTip}
-        onDragOver={(e) => {
-          if (!dragGroupId) return;
-          e.preventDefault();
-          e.dataTransfer.dropEffect = "move";
-          const at = dropIndexAt(e.clientY);
-          setDropAt((prev) => (prev === at ? prev : at));
-        }}
-        onDrop={(e) => {
-          if (!dragGroupId) return;
-          e.preventDefault();
-          if (dropShown !== null) store().moveGroupTo(dragGroupId, fullIndex(dropShown));
-          endDrag();
-        }}
-        onDragEnd={endDrag}
+        {...drag.list}
       >
         {shown.map((group, index) => {
           // Tam sayfa açıkken vurgu onun düğmesinde: iki yer birden "buradasın" demesin.
@@ -553,18 +394,8 @@ export function GroupRail() {
           // Baş harfler grup renginde; koyu bir grup rengi koyu temada metin
           // olarak okunmuyordu (gerekçe `readableAccent` içinde).
           const ink = readableAccent(group.color, themeId);
-          // Çizgi bir öğe değil, özniteliğe bağlı sözde öğe: sürüklerken
-          // eklenen öğe karoları kaydırırdı (bkz. `GroupSidebar` testi).
           // Ağaçta karonun değil grubun bütününün (karo + sekmeler) üstünde.
-          const drop =
-            dropShown === index
-              ? "before"
-              : dropShown === shown.length && index === shown.length - 1
-                ? "after"
-                : undefined;
-          // Sekme bu grubun sonuna gidecek ve sekmeleri görünmüyor: karo halkalı.
-          const into =
-            tabDropShown?.groupId === group.id && (group.collapsed || group.tabs.length === 0);
+          const drop = drag.groupMark(index);
           const colors = {
             ["--group-color" as string]: group.color ?? "var(--accent)",
             ["--group-ink" as string]: ink ?? "var(--accent)",
@@ -574,14 +405,14 @@ export function GroupRail() {
               key={group.id}
               type="button"
               className={`grail-item${active ? " on" : ""}${
-                !tree && dragGroupId === group.id ? " dragging" : ""
+                !tree && drag.dragging(group.id) ? " dragging" : ""
               }${editGroup?.id === group.id ? " editing" : ""}`}
               aria-current={active ? "true" : undefined}
               aria-label={name}
               style={colors}
               data-drop={tree ? undefined : drop}
-              data-into={tree && into ? "" : undefined}
-              draggable={!group.ungrouped}
+              data-into={tree && drag.into(group) ? "" : undefined}
+              {...drag.group(group)}
               {...tipProps(name, !expanded)}
               onClick={() => {
                 store().setActiveGroup(group.id);
@@ -593,14 +424,6 @@ export function GroupRail() {
                 hideTip();
                 menu.open(e, tileMenu(group, e.currentTarget));
               }}
-              onDragStart={(e) => {
-                hideTip();
-                e.dataTransfer.effectAllowed = "move";
-                e.dataTransfer.setData("text/plain", group.id);
-                setDragGroupId(group.id);
-              }}
-              onDragOver={(e) => overGroupEnd(e, group)}
-              onDrop={dropTab}
             >
               <span className="grail-initials">
                 {group.ungrouped ? <LayersIcon size={15} /> : groupInitials(group)}
@@ -626,7 +449,7 @@ export function GroupRail() {
           return (
             <div
               key={group.id}
-              className={`grail-node${active ? " on" : ""}${dragGroupId === group.id ? " dragging" : ""}`}
+              className={`grail-node${active ? " on" : ""}${drag.dragging(group.id) ? " dragging" : ""}`}
               style={colors}
               data-drop={drop}
             >
@@ -758,11 +581,7 @@ export function GroupRail() {
         />
       )}
 
-      {tip && (
-        <div className="grail-tip" role="tooltip" style={{ left: tip.left, top: tip.top }}>
-          {tip.text}
-        </div>
-      )}
+      {tipBox}
       {edit && editGroup && edit.kind === "rename" && (
         <RailRename
           anchor={edit.anchor}
@@ -824,176 +643,4 @@ function RailTabState({ tab, running, exited }: { tab: TabState; running: boolea
     return <span className="tab-row-idle" title={t("tab.notStarted")} />;
   }
   return <span className="tab-dot grail-tab-dot" />;
-}
-
-/**
- * Çalışan komutun sunucu portu. Kartla aynı kaynak — OTURUMDAN okunuyor, komut
- * bitince gösterilmiyor (gerekçeler `KokpitLines` ve `RunningLinks` içinde).
- */
-function RailTabPort({ tab }: { tab: TabState }) {
-  // Yeniden çizim tetikleyicisi; değer oturumdan okunuyor (bkz. RunningLinks).
-  useStore((s) => s.runLinks[tab.id]);
-  const url = sessions.get(tab.id)?.runUrls()[0];
-  if (!url) return null;
-  return (
-    <span className="grail-tab-port" title={url}>
-      {portLabel(url)}
-    </span>
-  );
-}
-
-/**
- * Karonun yanında açılan küçük kutu.
- *
- * Ray 60px; ad kutusu da renk seçici de oraya sığmıyor. Kutu karonun SAĞINDA,
- * ortası karonun ortasına hizalı açılıyor, ekranın altına taşarsa yukarı
- * çekiliyor. Konum `fixed`: grup listesi kendi içinde kayıyor, karonun içine
- * konan bir kutu kaydırma kabında kırpılırdı.
- *
- * `onDismiss` verilirse dışarı tıklamak ve Esc kutuyu kapatıyor (renk seçici).
- * Adlandırmada bunu kutunun kendi odak kaybı ve Esc'si yapıyor.
- */
-function RailPopover({
-  anchor,
-  label,
-  onDismiss,
-  children,
-}: {
-  anchor: HTMLElement;
-  label: string;
-  onDismiss?: () => void;
-  children: React.ReactNode;
-}) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [pos, setPos] = useState({ left: 0, top: 0 });
-
-  useLayoutEffect(() => {
-    const a = anchor.getBoundingClientRect();
-    const height = ref.current?.offsetHeight ?? 0;
-    const margin = 8;
-    setPos({
-      left: a.right + 12,
-      top: Math.max(
-        margin,
-        Math.min(a.top + a.height / 2 - height / 2, window.innerHeight - height - margin),
-      ),
-    });
-  }, [anchor]);
-
-  // İçerik büyüyünce (renk kutusunda özel renk seçicisi açılınca) kutu
-  // ekranın altına taşmasın: yalnızca gerektiği kadar yukarı kayıyor.
-  // Yeniden ortalamak, tıklanan düğmeyi imlecin altından kaydırırdı.
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      const margin = 8;
-      const height = el.offsetHeight;
-      setPos((pos) => {
-        const top = Math.max(margin, Math.min(pos.top, window.innerHeight - height - margin));
-        return top === pos.top ? pos : { ...pos, top };
-      });
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (!onDismiss) return;
-    const down = (event: MouseEvent) => {
-      if (!ref.current?.contains(event.target as Node)) onDismiss();
-    };
-    const keydown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onDismiss();
-    };
-    document.addEventListener("mousedown", down, true);
-    window.addEventListener("keydown", keydown, true);
-    return () => {
-      document.removeEventListener("mousedown", down, true);
-      window.removeEventListener("keydown", keydown, true);
-    };
-  }, [onDismiss]);
-
-  return (
-    // Esc kutunun: uygulamanın genel Esc'si arkadaki örtüleri kapatmasın.
-    <div
-      ref={ref}
-      className="grail-pop"
-      role="dialog"
-      aria-label={label}
-      data-owns-escape=""
-      style={{ left: pos.left, top: pos.top }}
-    >
-      {children}
-    </div>
-  );
-}
-
-/**
- * Ad kutusu, karonun ya da ağaçtaki sekme satırının yanında. Enter ve odak
- * kaybı kaydediyor, Esc vazgeçiyor. Değişmeyen ad kaydedilmiyor: adı
- * klasörden gelen bir sekmede o ad özel ada dönüşüp sabitlenirdi.
- */
-function RailRename({
-  anchor,
-  initial,
-  placeholder,
-  save,
-  onDone,
-}: {
-  anchor: HTMLElement;
-  initial: string;
-  placeholder: string;
-  /** Kırpılmış ve `initial`dan FARKLI ad; boş da olabilir. */
-  save: (name: string) => void;
-  onDone: () => void;
-}) {
-  const t = useT();
-  // Kutu açılırkenki ad: sekmenin klasörden gelen adı kutu açıkken
-  // değişse de yazılan metin ve karşılaştırma ilk hâle göre.
-  const [start] = useState(initial);
-  const [draft, setDraft] = useState(initial);
-  const input = useRef<HTMLInputElement | null>(null);
-  // Kutu bir kez kapanıyor: Esc'den ya da Enter'dan sonra sökülen kutunun
-  // odak kaybı ikinci kez kaydetmesin (Esc vazgeçmeyi kaydetmeye çevirirdi).
-  const finished = useRef(false);
-
-  /*
-   * Odak ETKİDE veriliyor, `autoFocus` ile değil: kutu sağ tık menüsünden
-   * açılıyor ve menü kapanırken odağı açıldığı yere — karoya — geri veriyor
-   * (bkz. `ContextMenu`). `autoFocus` kutuyu bundan ÖNCE odaklıyordu; odak
-   * karoya dönünce kutu "odak kaçtı" sayılıp hemen kapanıyordu. React aynı
-   * işlemedeki etkilerde önce sökülenleri temizliyor, sonra yenileri kuruyor:
-   * bu odak menününkinden SONRA geliyor.
-   */
-  useEffect(() => {
-    input.current?.focus();
-    input.current?.select();
-  }, []);
-
-  const finish = (ok: boolean) => {
-    if (finished.current) return;
-    finished.current = true;
-    const name = draft.trim();
-    if (ok && name !== start) save(name);
-    onDone();
-  };
-
-  return (
-    <RailPopover anchor={anchor} label={t("common.rename")}>
-      <input
-        ref={input}
-        className="rename-input"
-        value={draft}
-        placeholder={placeholder}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => finish(true)}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (e.key === "Enter") finish(true);
-          if (e.key === "Escape") finish(false);
-        }}
-      />
-    </RailPopover>
-  );
 }

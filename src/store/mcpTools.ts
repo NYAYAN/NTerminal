@@ -95,7 +95,7 @@ const BEHAVIOR: readonly (keyof Behavior)[] = [
   "promptDirColor", "macOptionIsMeta",
 ];
 const CHOICES: Record<string, readonly string[]> = {
-  design: ["classic", "premium", "kokpit"],
+  design: ["classic", "premium", "kokpit", "compact"],
   cursorStyle: ["block", "bar", "underline"],
   viewMode: ["tabs", "panes"],
   rightClickAction: ["menu", "paste", "copyPaste"],

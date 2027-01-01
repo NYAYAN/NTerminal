@@ -35,6 +35,7 @@ export function useBoardDrag(
   meta: AgentMeta,
   query: string,
   arrange: (change: (meta: AgentMeta) => AgentMeta) => void,
+  activity: AgentSession["activity"] = null,
 ) {
   const [drag, setDrag] = useState<(BoardDrag & { held: readonly AgentSession[] }) | null>(null);
   const [drop, setDrop] = useState<BoardDrop | null>(null);
@@ -43,7 +44,10 @@ export function useBoardDrag(
   // Sürerken liste bekletiliyor: 20 sn'lik tazeleme tutulan satırı kaldırırsa
   // tarayıcı sürüklemeyi yarıda bırakıyor.
   const listed = drag?.held ?? sessions;
-  const view = useMemo(() => buildBoard(listed, meta, query), [listed, meta, query]);
+  const view = useMemo(
+    () => buildBoard(listed, meta, query, activity),
+    [listed, meta, query, activity],
+  );
 
   const apply = (m: AgentMeta) => (drag && drop ? dropOnBoard(m, view, drag, drop) : m);
   // Bırakınca bir şey değişmeyecekse işaret yok.

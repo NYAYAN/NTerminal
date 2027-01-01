@@ -18,7 +18,7 @@ import {
 import type { Killed, LanStatus, OpenPort } from "../types";
 import type { TerminalSession } from "../terminal/TerminalSession";
 import { launch, launchIn } from "./useAgents";
-import { sessions as terminals, useStore } from "./useStore";
+import { markFinished, sessions as terminals, useStore } from "./useStore";
 
 /** Projenin son derlemesi. */
 export interface Build {
@@ -256,6 +256,8 @@ async function halt(tabId: string, waiting: Waiting): Promise<boolean> {
   opening.get(tabId)?.();
   setWaiting(tabId, waiting);
   const stopped = await interrupt(tabId);
+  // Ctrl+C çoğu sunucuyu hata koduyla bitiriyor; durduran kullanıcı, haber değil.
+  if (stopped) markFinished(tabId, null);
   if (waiting.kind === "stopping") {
     // Süren okuma durmadan önce başladı; kapanan portla satır yine "Çalışıyor" olurdu.
     await reading;

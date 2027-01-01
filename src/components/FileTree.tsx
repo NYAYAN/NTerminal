@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { joinDir, sameDir } from "../lib/dirs";
-import { baseName } from "../lib/format";
+import { baseName, shortenPath } from "../lib/format";
 import { useT } from "../lib/i18n";
 import { api } from "../lib/ipc";
 import { NO_MARKS, treeMarks, type TreeMarks } from "../lib/treeMarks";
@@ -10,6 +10,7 @@ import { fileKind } from "../lib/images";
 import { GitMark, statusTone } from "./gitLabel";
 import { useActiveGit } from "./gitShared";
 import { ChevronIcon, FileKindIcon, FolderIcon } from "./Icons";
+import { useCompact } from "./useCompact";
 import type { DirEntry } from "../types";
 
 /**
@@ -70,6 +71,7 @@ export function useActiveCwd(): string | null {
 export function FileTree() {
   const t = useT();
   const cwd = useActiveCwd();
+  const compact = useCompact();
 
   /*
    * Açık klasörler DEPODAN ve tek yerden okunuyor.
@@ -135,9 +137,9 @@ export function FileTree() {
   return (
     <div className="panel-list file-tree">
       <div className="tree-root">
-        <FolderIcon size={12} />
+        {!compact && <FolderIcon size={12} />}
         <span className="tree-root-name" title={cwd}>
-          {baseName(cwd) || cwd}
+          {compact ? shortenPath(cwd) : baseName(cwd) || cwd}
         </span>
       </div>
       {/* `key` dizinle: sekme değişip dizin değişince ağaç sıfırdan kurulmalı,

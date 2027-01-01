@@ -899,6 +899,16 @@ export function MoreIcon(props: IconProps) {
   );
 }
 
+/** Kilitli sekme (Sıkı'nın ağacında; öbür tasarımlarda 🔒). */
+export function LockIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="3.4" y="7" width="9.2" height="6.4" rx="1.2" />
+      <path d="M5.4 7V5.2a2.6 2.6 0 0 1 5.2 0V7" />
+    </Svg>
+  );
+}
+
 /** Başlat. */
 export function PlayIcon(props: IconProps) {
   return (

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   canCloseTab,
   dropIndex,
+  isFreshWorkspace,
   nextCollapsedAll,
   reorder,
   visibleGroups,
@@ -224,5 +225,17 @@ describe("grup gorunumu", () => {
   it("hic favori yoksa liste bos", () => {
     // Kenar cubugu bu durumda "favori yok" ipucunu gosteriyor.
     expect(visibleGroups([g("a"), g("b")], true)).toEqual([]);
+  });
+});
+
+describe("ilk açılış", () => {
+  it("klasörü olmayan tek grup, en çok bir sekme: henüz proje eklenmemiş", () => {
+    const own = { ...group([tab("a")]), defaultCwd: "C:\\Projeler" };
+    expect(isFreshWorkspace([group([])])).toBe(true);
+    expect(isFreshWorkspace([group([tab("a")])])).toBe(true);
+    expect(isFreshWorkspace([group([tab("a"), tab("b")])])).toBe(false);
+    expect(isFreshWorkspace([own])).toBe(false);
+    expect(isFreshWorkspace([group([]), group([])])).toBe(false);
+    expect(isFreshWorkspace([])).toBe(false);
   });
 });

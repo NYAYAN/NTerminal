@@ -625,6 +625,33 @@ describe("satır", () => {
     ]);
   });
 
+  it("Sıkı'da nokta çalışanı ve sizi bekleyeni de söylüyor; öteki tasarımlarda değişmiyor", () => {
+    const dots = (design: "compact" | "kokpit") => {
+      const { settings } = useStore.getState();
+      useStore.setState({
+        settings: { ...settings, appearance: { ...settings.appearance, design } },
+      });
+      seed([
+        session("s1", { open: "elsewhere", activity: "busy" }),
+        session("s2", { open: "elsewhere", activity: "waiting", updatedAt: NOW - 200 * MIN }),
+      ]);
+      const { unmount } = render(<AgentSessions showGroup={false} />);
+      const found = ["s1", "s2"].map((id) => {
+        const dot = rowOf(part("Son çalıştırılanlar"), `Başlık ${id}`).querySelector(".agent-dot")!;
+        return [dot.className, dot.getAttribute("title")];
+      });
+      unmount();
+      return found;
+    };
+    const plain = dots("kokpit");
+    expect(plain.map(([name]) => name)).toEqual(["agent-dot there", "agent-dot there"]);
+    const [[busy, busyTitle], [waiting, waitingTitle]] = dots("compact");
+    expect([busy, waiting]).toEqual(["agent-dot there busy", "agent-dot there waiting"]);
+    // Nerede açık olduğu da duruyor, önüne durumu geliyor.
+    expect(busyTitle).toBe(`Çalışıyor · ${plain[0][1]}`);
+    expect(waitingTitle).toBe(`Sizi bekliyor · ${plain[1][1]}`);
+  });
+
   it("sağ tıktan iş veriliyor; yalnızca Claude'a", () => {
     seed([session("s1"), session("s2", { tool: "codex" })]);
     render(<AgentSessions showGroup={false} />);

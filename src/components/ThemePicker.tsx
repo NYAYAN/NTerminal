@@ -58,7 +58,7 @@ export function ThemePicker({
 function Sample({ theme }: { theme: TerminalTheme }) {
   const x = theme.xterm;
   return (
-    <span className="theme-sample" style={{ background: x.background }}>
+    <span className="theme-sample" style={{ background: x.background, color: x.foreground }}>
       <span className="theme-line">
         <i style={{ background: theme.ui.accent, width: "28%" }} />
         <i style={{ background: x.foreground, width: "46%" }} />

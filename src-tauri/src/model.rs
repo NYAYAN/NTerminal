@@ -135,7 +135,7 @@ pub struct Appearance {
     pub ui_font_size: u16,
     /// Arayuzde tanimli palet anahtari.
     pub theme: String,
-    /// Arayuz tasarimi: "classic" | "premium" | "kokpit".
+    /// Arayuz tasarimi: "classic" | "premium" | "kokpit" | "compact".
     ///
     /// Renk temasindan AYRI bir eksen: tema renkleri, tasarim bicimi (kose,
     /// golge, katman, cam etkisi) soyluyor. Dogrulama ve uygulama arayuzde
