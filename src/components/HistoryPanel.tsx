@@ -295,6 +295,7 @@ export function HistoryPanel() {
   if (compact) {
     const [one] = selectedEntries;
     const single = selectedEntries.length === 1;
+    const many = selectedEntries.length > 1;
     const days: { day: string; items: HistoryEntry[] }[] = [];
     for (const entry of entries) {
       const day = formatDay(entry.startedAt);
@@ -379,7 +380,6 @@ export function HistoryPanel() {
                 return (
                   <div
                     key={entry.id}
-                    ref={single && one.id === entry.id ? keepInView : undefined}
                     className={selected.has(entry.id) ? "nav-row on" : "nav-row"}
                     title={tooltip(entry)}
                     onClick={(e) => toggleSelect(entry.id, e.ctrlKey || e.metaKey || e.shiftKey)}
@@ -402,24 +402,29 @@ export function HistoryPanel() {
           ))}
         </div>
 
-        {one && (
+        {/* Seçim yokken de yerinde ve hep aynı boyda. Seçince açılsa, dipteki satıra
+            çift tıklamanın ikinci tıkı "Çalıştır"a düşüyor, komut sormadan koşuyor. */}
+        {entries.length > 0 && (
           <div className="panel-detail">
             <p className="dim" title={single ? tooltip(one) : undefined}>
-              {single
-                ? [
-                    one.cwd && shortenPath(one.cwd, 3),
-                    formatDuration(one.durationMs),
-                    one.exitCode !== null && t("history.exitCode", { code: one.exitCode }),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")
-                : t("history.selected", { n: selectedEntries.length })}
+              {many
+                ? t("history.selected", { n: selectedEntries.length })
+                : single
+                  ? [
+                      one.cwd && shortenPath(one.cwd, 3),
+                      formatDuration(one.durationMs),
+                      one.exitCode !== null && t("history.exitCode", { code: one.exitCode }),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : t("history.pickOne")}
             </p>
             <div className="panel-acts">
-              {single && (
+              {!many && (
                 <button
                   className="outline"
                   title={t("history.insertTitle")}
+                  disabled={!one}
                   onClick={() => insert(one.command, false)}
                 >
                   {t("history.btnInsert")}
@@ -428,6 +433,7 @@ export function HistoryPanel() {
               <button
                 className="primary"
                 title={t("history.runTitle")}
+                disabled={!one}
                 onClick={() => void runSelected()}
               >
                 {t("history.btnRun")}
@@ -435,6 +441,7 @@ export function HistoryPanel() {
               <button
                 className="outline"
                 title={t("history.copyTitle")}
+                disabled={!one}
                 onClick={() => void copy(selectedEntries.map((e) => e.command))}
               >
                 {t("history.btnCopy")}
@@ -451,6 +458,7 @@ export function HistoryPanel() {
                 className="icon-btn danger"
                 title={t("history.deleteTitle")}
                 aria-label={t("history.deleteTitle")}
+                disabled={!one}
                 onClick={() => void deleteSelected()}
               >
                 <TrashIcon size={14} />
@@ -610,11 +618,6 @@ export function HistoryPanel() {
       {menu.state && <ContextMenu state={menu.state} onClose={menu.close} />}
     </>
   );
-}
-
-/** Seçilen kayıt, panelin dibinde ayrıntısı açılınca altında kalmıyor. */
-function keepInView(row: HTMLElement | null) {
-  row?.scrollIntoView?.({ block: "nearest" });
 }
 
 function FavoriteToggle({ on, run }: { on: boolean; run: () => void }) {

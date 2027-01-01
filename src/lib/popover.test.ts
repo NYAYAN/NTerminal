@@ -64,6 +64,15 @@ describe("dayanağın üstüne yerleşme", () => {
     expect(left + 380).toBeLessThanOrEqual(window.innerWidth);
   });
 
+  it("gizli dayanağı atlıyor, sıradakinin üstünde açılıyor", () => {
+    // Görünmeyen öğenin yeri ve boyu sıfır: pencere sol üst köşeye düşerdi.
+    kur({}, {});
+    const { panel } = kur({ top: 500, left: 120, height: 16 }, { width: 380, height: 300 });
+    anchorAbove(panel, ".hedef");
+    expect(panel.style.top).toBe("194px");
+    expect(panel.style.left).toBe("120px");
+  });
+
   it("dayanak yoksa dokunmuyor", () => {
     // Pencere CSS'teki yerinde kalmalı; sıfırlamak onu köşeye atardı.
     const panel = el({ width: 380, height: 200 });

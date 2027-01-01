@@ -268,6 +268,17 @@ describe("ağaç", () => {
     expect(container.querySelector(".hint")).not.toBeNull();
   });
 
+  it("dosya ağacı açıkken altta kalan ağaç gizli", () => {
+    seed([group("Web", [tab("dev")])]);
+    const { container } = render(<CompactSidebar />);
+    const covered = () => container.querySelector(".nav-tree")!.matches(".covered");
+    expect(covered()).toBe(false);
+    act(() => state().setUi({ treeOpen: true }));
+    expect(covered()).toBe(true);
+    act(() => state().setUi({ treeOpen: false }));
+    expect(covered()).toBe(false);
+  });
+
   it("kapatılınca yerinde baş harfli ray kalıyor, işaretler orada da var", () => {
     opened("a");
     seed([group("Mağaza Web", [tab("a")]), group("Servis", [tab("b")])], {
@@ -284,6 +295,22 @@ describe("ağaç", () => {
     // Adı ve menüsü karoda da var.
     fireEvent.contextMenu(tiles[1]);
     expect(menuItem("Adı değiştir…")).toBeDefined();
+  });
+
+  it("rayda grup sona, \"+\"nın üstüne bırakılabiliyor; çizgi son grubun altında", () => {
+    seed([group("A", []), group("B", []), group("C", [])], {
+      appearance: { sidebarCollapsed: true },
+    });
+    const { container } = render(<CompactSidebar />);
+    const tiles = [...container.querySelectorAll<HTMLElement>(".nav-tile")];
+    layOut(tiles, 30);
+    const add = tiles[3];
+    const dt = dataTransfer();
+    act(() => void fireEvent.dragStart(tiles[0], { dataTransfer: dt }));
+    act(() => void dragOverAt(add, dt, 3 * 30 + 25));
+    expect(tiles[2].dataset.drop).toBe("after");
+    fireEvent.drop(add, { dataTransfer: dt });
+    expect(state().groups.map((g) => g.id)).toEqual(["B", "C", "A"]);
   });
 });
 
@@ -356,6 +383,28 @@ describe("durum satırı", () => {
     expect(dir.querySelector(".ctx-last")!.textContent).toBe("\\web");
     expect(container.querySelector(".copy-cwd")).not.toBeNull();
     expect(container.querySelector(".statusbar")!.lastElementChild!.className).toContain("status-bell");
+  });
+
+  it("satır daralınca gizlenen Node sürümü ⋯ menüsünde", () => {
+    const at = (width: number, uiFontSize = 14) => {
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+      seed([group("Web", [tab("dev", { cwd: "C:\\Projeler\\web" })])], {
+        appearance: { uiFontSize },
+        state: { nodeEnv: { manager: "nvm", current: "24.1.0", installed: ["24.1.0", "22.9.0"] } },
+      });
+      const { container, unmount } = render(<CompactStatus />);
+      const narrow = container.querySelector(".statusbar")!.matches("[data-narrow]");
+      fireEvent.click(container.querySelector(".status-more")!);
+      const item = menuItem("Node sürümü (nvm)");
+      if (item) fireEvent.click(item);
+      unmount();
+      return [narrow, !!item, state().ui.nodePicker];
+    };
+    // 48 rem; küçük yazıda en az 670 piksel.
+    expect(at(673)).toEqual([false, false, false]);
+    expect(at(672)).toEqual([true, true, true]);
+    expect(at(800, 20)).toEqual([true, true, true]);
+    expect(at(670, 12)).toEqual([true, true, true]);
   });
 });
 

@@ -259,7 +259,8 @@ silinebilir. `Ctrl+R` ile hızlı geri çağırma: iki üç harf yaz, Enter'a ba
 sağ panel, Dosyalar paneli gibi terminalin **üstünde**, sağ kenarında açılır:
 terminal daralmaz, kabuk ekranı yeniden çizilmez; bağlam çubuğu ve komut satırı
 tam genişlikte kalır. İkisi birden açıkken Dosyalar sağ panelin soluna kadar
-uzanır, birbirlerinin üstüne binmezler.
+uzanır, birbirlerinin üstüne binmezler. Kokpit ve Sıkı tasarımda panel kendi
+sütunundadır, terminal onun kadar daralır; Sıkı'da dar pencerede o da üstte açılır.
 
 **Değişiklikler.** Sağ panelin *Değişiklikler* sekmesi bulunulan dizin bir git
 deposuysa değişen dosyaları listeliyor; farklar **yerinde**, listeyi
@@ -598,12 +599,13 @@ sekme başına tek satır: başında durumu (● çalışıyor, ◆ sizi bekliyo
 bakılmadı, × hata verdi, ○ daha açılmadı), yanında son komutu, sonunda portu. Sekme
 şeridi yok: bulunduğunuz "grup › sekme" ve bütün ekranların düğmeleri başlık çubuğunda;
 klasör, dal, değişiklik sayısı, Node sürümü ve çalışan sunucunun adresi en altta tek
-satırda. Ayarlar ve *Tüm sessionlar* da Portlar gibi tam sayfa açılır, arkadaki
-terminalin ölçüsü değişmez. Geçmiş ve favorilerde kayıtlar tek satırdır; klasörü, süresi
-ve düğmeleri seçilen kayıt için panelin dibinde. Ayarlar'da Oturum ve Geçmiş bölümleri
-Genel'in içindedir, tasarım orada kart yerine açılır listeyle seçilir ve Görünüm'de renk
-ile yazının canlı önizlemesi vardır. Aynı pencerede (1440×900) terminal Kokpit'teki
-138×28 yerine 145×32 karakter, listede aynı anda 9 yerine 32 sekme görünür.
+satırda (satır daralınca Node sürümü "⋯" menüsünde). Ayarlar ve *Tüm sessionlar* da
+Portlar gibi tam sayfa açılır, arkadaki terminalin ölçüsü değişmez. Geçmiş ve
+favorilerde kayıtlar tek satırdır; klasörü, süresi ve düğmeleri seçilen kayıt için
+panelin dibinde. Ayarlar'da Oturum ve Geçmiş bölümleri Genel'in içindedir, tasarım orada
+kart yerine açılır listeyle seçilir ve Görünüm'de renk ile yazının canlı önizlemesi
+vardır. Aynı pencerede (1440×900) terminal Kokpit'teki 138×28 yerine 145×32 karakter,
+listede aynı anda 9 yerine 32 sekme görünür.
 Terminalin ızgarası dördünde de aynı ölçülerde çizilir; geçiş anında uygulanır,
 yeniden başlatma gerekmez. Gerekçe `src/lib/design.ts` ile `src/styles/` altındaki
 `premium.css`, `kokpit.css` ve `compact.css` başlarında.

@@ -242,4 +242,55 @@ describe("compact.css kapsamı", () => {
   it("pencere eşiklerini kapsayıcıya soruyor", () => {
     expect(css).not.toMatch(/@media[^{]*width/);
   });
+
+  /*
+   * Panel geniş pencerede sütununda, dar pencerede terminalin üstünde. Payı orada
+   * da sıfırlanınca arama kutusu ve blok düğmeleri panelin altında kalıyordu.
+   */
+  it("panelin payını yalnız panel kendi sütunundayken sıfırlıyor", () => {
+    const column = /@container app \(width > (\w+)\)\s*\{[^}]*\.main\s*\{[^}]*--side-panel-w:\s*0px/.exec(css);
+    const over = /@container app \(max-width: (\w+)\)\s*\{[^}]*\.side-panel\s*\{/.exec(css);
+    expect(column?.[1]).toBe("72em");
+    expect(over?.[1]).toBe(column?.[1]);
+    expect(css.match(/--side-panel-w:/g)).toHaveLength(1);
+  });
+
+  /*
+   * Eski WebKit (macOS 15'e kadar) sabit konumlu menüyü kapsayıcısına göre
+   * yerleştiriyor: `.main` kapsayıcıyken menü tıklanan yerden kenar çubuğunun eni
+   * kadar sağda açılırdı. `.app` pencerenin kendisi, `.board-list`te menü yok.
+   */
+  it("içinden menü açılan bir öğeyi kapsayıcı yapmıyor", () => {
+    const holders = [...css.matchAll(/([^{}]+)\{[^{}]*\bcontainer(?:-type)?\s*:/g)].map((m) =>
+      m[1].trim().replace(`${COMPACT} `, ""),
+    );
+    expect(holders).toEqual([".app", ".board-list"]);
+  });
+});
+
+/**
+ * Bütün arayüzü izleten `:has()` hiçbir dosyada yok.
+ *
+ * Tarayıcı `.app:has(…)` sorusunu kökteki `data-design`dan ÖNCE soruyor: seçili
+ * olmayan tasarımın kuralı da içerideki her değişiklikte arayüzün tamamının
+ * stilini yeniden hesaplatıyor. ÖLÇÜLDÜ: Kokpit'te 62 harf yazarken stil süresi
+ * 26 yerine 126 ms; sebebi `compact.css`teki tek kuraldı. Yalnızca doğrudan
+ * çocuğa bakan (`:has(> …)`) ucuz.
+ */
+describe("bütün arayüzü izleyen :has", () => {
+  const WIDE = /(?:^|[\s>+~(])(?:html|body|:root|#root|\.app|\.main)(?![\w-])[^\s>+~]*:has\((?!\s*>)/;
+
+  it("kalıp yakalıyor", () => {
+    expect(WIDE.test(':root[data-design="compact"] .app:has(.in-column) .sidebar')).toBe(true);
+    expect(WIDE.test(".main:has(> .side-panel) .find-bar")).toBe(false);
+    expect(WIDE.test(':root[data-design="compact"] .nav-row:has(.nav-acts)')).toBe(false);
+  });
+
+  it.each(["global", "premium", "kokpit", "compact"])("%s.css", (name) => {
+    const css = readFileSync(join(process.cwd(), `src/styles/${name}.css`), "utf8").replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+    expect(selectors(css).filter((s) => WIDE.test(s))).toEqual([]);
+  });
 });

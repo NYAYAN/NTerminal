@@ -323,12 +323,13 @@
 :root[data-design="compact"] .main {
   position: relative;
   grid-template-rows: minmax(0, 1fr) auto auto;
-  grid-template-columns: minmax(0, 1fr) auto;
+  /* Panel en çok yarısı kadar. Oran ızgarada: `.main` kapsayıcı olamıyor
+     (gerekçesi `CompactStatus`). */
+  grid-template-columns: minmax(50%, 1fr) minmax(0, auto);
   grid-template-areas:
     "terminal panel"
     "input panel"
     "status panel";
-  container: main / inline-size;
 }
 
 /* -------------------------------------------------------------- başlık çubuğu */
@@ -1457,41 +1458,32 @@
   }
 }
 
-/* Dar satırda klasörün yalnız son adı ve sunucunun yalnız portu yazıyor. */
-@container main ((max-width: 48em) or (max-width: 670px)) {
-  :root[data-design="compact"] .statusbar :is(.ctx-chip.node, .run-host, .ctx-text:has(+ .ctx-last)) {
-    display: none;
-  }
-
-  :root[data-design="compact"] .ctx-last::before {
-    content: "…";
-  }
+/* Dar satırda klasörün yalnız son adı ve sunucunun yalnız portu yazıyor; Node
+   sürümü "⋯" menüsünde. Darlığı `CompactStatus` ölçüyor. */
+:root[data-design="compact"] .statusbar[data-narrow] :is(.ctx-chip.node, .run-host, .ctx-text:has(+ .ctx-last)) {
+  display: none;
 }
 
-/* Yan panel açıkken satır panel kadar daha dar. */
-@container main ((max-width: 75em) or (max-width: 1050px)) {
-  :root[data-design="compact"] .side-panel ~ .statusbar :is(.ctx-chip.node, .run-host, .ctx-text:has(+ .ctx-last)) {
-    display: none;
-  }
-
-  :root[data-design="compact"] .side-panel ~ .statusbar .ctx-last::before {
-    content: "…";
-  }
+:root[data-design="compact"] .statusbar[data-narrow] .ctx-last::before {
+  content: "…";
 }
+
 /* -------------------------------------------------------------- yan panel */
 
 /*
  * Panel kendi sütununda: terminalin üstüne binmiyor, daraltıyor. O yüzden
  * terminalin üstündeki düğmelerin panel payı (`--side-panel-w`, `SidePanel`
- * satır içi yazıyor) sıfır.
+ * satır içi yazıyor) sıfır. Dar pencerede bindiği için pay duruyor (aşağıda).
  */
-:root[data-design="compact"] .main {
-  --side-panel-w: 0px !important;
+@container app (width > 72em) {
+  :root[data-design="compact"] .main {
+    --side-panel-w: 0px !important;
+  }
 }
 
 :root[data-design="compact"] .side-panel {
   grid-area: panel;
-  max-width: 50cqw;
+  max-width: 100%;
   border-left: 1px solid var(--border);
   background: var(--c-side);
   box-shadow: none;
@@ -1602,10 +1594,13 @@
   border-top: 1px solid var(--border);
 }
 
+/* Satırı boşken de yer tutuyor: seçim değişince çubuğun boyu oynamıyor. */
 :root[data-design="compact"] .panel-detail > p {
+  min-height: var(--c-small-h);
   margin: 0;
   overflow: hidden;
   font-size: var(--c-small);
+  line-height: var(--c-small-h);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2015,7 +2010,8 @@
   font-size: 1rem;
 }
 
-/* Dar pencerede panel terminalin üstünde; payı yine `SidePanel` yazıyor. */
+/* Dar pencerede panel terminalin üstünde; terminalin ölçüsü değişmiyor. Durum
+   satırı, açık dosya ve arama kutusu panelin solunda kalan yere sığıyor. */
 @container app (max-width: 72em) {
   :root[data-design="compact"] .side-panel {
     grid-row: 1 / -1;
@@ -2024,6 +2020,18 @@
     max-width: calc(100% - 60px);
     border-color: var(--c-line);
     box-shadow: var(--c-shadow);
+  }
+
+  :root[data-design="compact"] :is(.statusbar, .in-column .file-viewer-pane) {
+    margin-right: var(--side-panel-w, 0px);
+  }
+
+  :root[data-design="compact"] .find-bar {
+    max-width: calc(100% - var(--side-panel-w, 0px) - 24px);
+  }
+
+  :root[data-design="compact"] .find-bar input {
+    min-width: 0;
   }
 }
 /* --------------------------------------------------------------- dosyalar */
@@ -2063,8 +2071,10 @@
   grid-area: terminal;
 }
 
-/* Altta kalan sekme ağacına klavyeyle girilmiyor. */
-:root[data-design="compact"] .app:has(.in-column) .column-slot > .sidebar {
+/* Altta kalan sekme ağacına klavyeyle girilmiyor. Sınıf bileşenden: aynısını
+   `.app:has(.in-column)` ile sormak öteki tasarımlarda da her tuşta bütün
+   arayüzün stilini yeniden hesaplattı (62 harfte 126 ms, böyle 26). */
+:root[data-design="compact"] .nav-tree.covered {
   visibility: hidden;
 }
 

@@ -17,7 +17,10 @@ const KENAR = 8;
 const ARALIK = 6;
 
 /**
- * Pencereyi `selector` ile bulunan ögenin ÜSTÜNE yerleştirir.
+ * Pencereyi `selector`e uyan ilk GÖRÜNEN ögenin ÜSTÜNE yerleştirir.
+ *
+ * Görünmeyen ögenin yeri sıfır, pencereyi köşeye atardı: Sıkı'nın dar durum
+ * satırında Node düğmesi gizli, seçici "⋯" menüsünden açılıyor.
  *
  * Dayanak yoksa hiçbir şey yapmıyor: pencere CSS'teki yerinde kalıyor.
  * Ekrandan taşma iki uçtan da içeri çekiliyor — dar pencerede liste
@@ -25,10 +28,11 @@ const ARALIK = 6;
  */
 export function anchorAbove(panel: HTMLElement | null, selector: string): void {
   if (!panel) return;
-  const anchor = document.querySelector<HTMLElement>(selector);
-  if (!anchor) return;
+  const a = [...document.querySelectorAll(selector)]
+    .map((anchor) => anchor.getBoundingClientRect())
+    .find((rect) => rect.height > 0);
+  if (!a) return;
 
-  const a = anchor.getBoundingClientRect();
   const p = panel.getBoundingClientRect();
 
   const top = Math.max(KENAR, a.top - ARALIK - p.height);

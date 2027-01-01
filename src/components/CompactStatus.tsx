@@ -1,3 +1,5 @@
+import { useRef } from "react";
+
 import { shortenPath } from "../lib/format";
 import { useT } from "../lib/i18n";
 import { api } from "../lib/ipc";
@@ -5,13 +7,21 @@ import { shortUrl } from "../lib/serverLinks";
 import { sessions, useStore } from "../store/useStore";
 import { ContextChips, useWorkFolder } from "./ContextBar";
 import { ContextMenu, useContextMenu, type MenuEntry } from "./ContextMenu";
+import { useWidth } from "./FullPage";
 import { MoreIcon } from "./Icons";
 import { CopyPathButton, NoticesButton, UpdateButton, useStatusEntries } from "./statusParts";
+
+/** Bundan dar satırda Node, sunucunun adı ve klasörün başı yok: 48 rem, en az 670 px. */
+const NARROW_REM = 48;
+const NARROW_PX = 670;
 
 /**
  * Sıkı'nın tek durum satırı. Bağlam çubuğu, çalışan sunucu şeridi ve durum
  * çubuğu öbür tasarımlarda üç ayrı satır: klasör orada iki kez yazıyor. Burada
  * bir kez; solda bulunduğunuz yer, sağda okumalar ve zil.
+ *
+ * Darlığı burası ölçüyor, kapsayıcı sorgusu değil: kapsayıcı, eski WebKit'te
+ * (macOS 15'e kadar) içindeki sabit konumlu menüleri kendine göre yerleştiriyor.
  */
 export function CompactStatus() {
   const t = useT();
@@ -21,28 +31,41 @@ export function CompactStatus() {
   const tab = group?.tabs.find((item) => item.id === group.activeTabId) ?? group?.tabs[0];
   const { cwd, locked } = useWorkFolder();
   const statusEntries = useStatusEntries(tab);
+  const node = useStore((s) => s.nodeEnv);
   const menu = useContextMenu();
+  const bar = useRef<HTMLDivElement | null>(null);
+  const width = useWidth(bar);
+  const rem = useStore((s) => s.settings.appearance.uiFontSize);
+  const narrow = width !== null && width <= Math.max(NARROW_PX, NARROW_REM * rem);
 
   const openMore = (event: React.MouseEvent<HTMLButtonElement>) => {
-    const entries: MenuEntry[] = statusEntries();
-    if (cwd) {
-      entries.push(
-        { kind: "separator" },
-        {
-          kind: "item",
-          label: t("common.revealFolder"),
-          hint: shortenPath(cwd, 2),
-          run: () => void api.revealInExplorer(cwd).catch(() => {}),
-        },
-      );
+    const actions: MenuEntry[] = [];
+    // Dar satırda düğmesi yok; sürüm seçiciyi başka açan da yok.
+    if (narrow && node && node.installed.length > 0) {
+      actions.push({
+        kind: "item",
+        label: t("node.version", { manager: node.manager }),
+        hint: node.current ? `v${node.current}` : t("node.noneInUse"),
+        run: () => useStore.getState().setUi({ nodePicker: true }),
+      });
     }
+    if (cwd) {
+      actions.push({
+        kind: "item",
+        label: t("common.revealFolder"),
+        hint: shortenPath(cwd, 2),
+        run: () => void api.revealInExplorer(cwd).catch(() => {}),
+      });
+    }
+    const entries = statusEntries();
+    if (actions.length > 0) entries.push({ kind: "separator" }, ...actions);
     const rect = event.currentTarget.getBoundingClientRect();
     menu.openAt(rect.left, rect.top - 4, entries);
   };
 
   return (
     <>
-      <div className="statusbar">
+      <div className="statusbar" ref={bar} data-narrow={narrow ? "" : undefined}>
         {cwd && (
           <ContextChips cwd={cwd} locked={locked}>
             <CopyPathButton path={cwd} />

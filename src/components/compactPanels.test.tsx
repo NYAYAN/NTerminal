@@ -52,7 +52,7 @@ vi.mock("../lib/pickFolder", () => ({
 
 const { emptyMeta } = await import("../lib/agentMeta");
 const { setLanguage } = await import("../lib/i18n");
-const { useStore } = await import("../store/useStore");
+const { sessions, useStore } = await import("../store/useStore");
 const { useAgents } = await import("../store/useAgents");
 const { usePorts } = await import("../store/usePorts");
 const { BackupPanel } = await import("./BackupPanel");
@@ -121,6 +121,11 @@ const choose = (name: string) =>
     )!,
   );
 
+/** Seçilenin düğmeleri: panelin dibindeki çubuk. */
+const acts = (root: ParentNode) => [
+  ...root.querySelectorAll<HTMLButtonElement>(".panel-detail .panel-acts button"),
+];
+
 /** jsdom ölçü vermiyor; sayfanın genişliği buradan (14 px yazıyla rem'e bölünüyor). */
 function widthOf(px: number) {
   vi.stubGlobal(
@@ -158,6 +163,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  sessions.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   useStore.setState({ ...initial }, true);
@@ -281,10 +287,10 @@ describe("geçmiş", () => {
   it("klasör, süre ve düğmeler yalnızca seçilenin ayrıntısında; çoklu seçimde tek kayıtlık işler yok", async () => {
     const c = await panel("history");
     const rows = c.querySelectorAll<HTMLElement>(".nav-row");
-    expect(c.querySelector(".panel-detail")).toBe(null);
+    const detail = c.querySelector(".panel-detail")!;
+    expect(detail.textContent).not.toContain("web");
 
     fireEvent.click(rows[0]);
-    const detail = c.querySelector(".panel-detail")!;
     expect(detail.textContent).toContain("web");
     expect(texts(detail.querySelectorAll(".panel-acts button:not(.icon-btn)"))).toEqual([
       "Yaz",
@@ -298,6 +304,24 @@ describe("geçmiş", () => {
       "Çalıştır",
       "Kopyala",
     ]);
+  });
+
+  /* Çubuk seçince açılsa dipteki satırın yerine "Çalıştır" geliyor: çift tıkın
+     ikinci tıkı ona düşüyor ve komut koşuyordu. */
+  it("düğmelerin çubuğu seçimden önce de yerinde ama basılmıyor; çift tık yalnız yazıyor", async () => {
+    const insertCommand = vi.fn();
+    useStore.setState({ insertCommand });
+    sessions.set("t1", {} as never);
+    const c = await panel("history");
+    const bar = c.querySelector(".panel-detail");
+    expect(acts(c).map((b) => b.disabled)).toEqual([true, true, true, true]);
+
+    const last = c.querySelectorAll<HTMLElement>(".nav-row")[2];
+    fireEvent.click(last);
+    expect(c.querySelector(".panel-detail")).toBe(bar);
+    expect(acts(c).some((b) => b.disabled)).toBe(false);
+    fireEvent.doubleClick(last);
+    expect(insertCommand.mock.calls).toEqual([["npm run build", false]]);
   });
 
   it("seyrek üç iş ⋯ menüsünde; tekrarları gizleme orada açılıp kapanıyor", async () => {
@@ -345,10 +369,13 @@ describe("favoriler", () => {
       "npm run dev",
     ]);
     expect(texts(rows[1].querySelectorAll(".nav-name, .nav-note"))).toEqual(["git pull"]);
-    expect(c.querySelector(".panel-detail, .panel-foot")).toBe(null);
+    expect(c.querySelector(".panel-foot")).toBe(null);
+    // Geçmişteki gibi: çubuk baştan yerinde, seçene kadar basılmıyor.
+    const detail = c.querySelector<HTMLElement>(".panel-detail")!;
+    expect(acts(c).map((b) => b.disabled)).toEqual([true, true, true, true]);
 
     fireEvent.click(rows[0]);
-    const detail = c.querySelector<HTMLElement>(".panel-detail")!;
+    expect(acts(c).some((b) => b.disabled)).toBe(false);
     for (const text of ["npm run dev", "web", "3×", "5173"]) {
       expect(detail.textContent).toContain(text);
     }

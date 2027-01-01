@@ -3052,7 +3052,10 @@ Yalnız Tüm sessionlar üç satır kaybediyor: satırı öteki listelerle aynı
 - Ayarlar ve Tüm sessionlar Portlar gibi tam sayfa, terminalin üstünde açılıyor. Oturum ve
   Geçmiş bölümleri Genel'in içinde; o bölümleri açan yerler oraya gidiyor.
 - Geçmiş ve favoride satır yalnız komutu taşıyor. Klasör, süre, not ve düğmeler seçilenin
-  ayrıntısında, panelin dibinde.
+  ayrıntısında, panelin dibinde. O çubuk seçim yokken de yerinde: seçince açılırken dipteki
+  satıra çift tıklamanın ikinci tıkı "Çalıştır"a düşüyor, komut sormadan koşuyordu.
+- Yan panel terminalin yanında; pencere 72 rem'den darsa üstünde. O zaman durum satırı, açık
+  dosya ve terminalde arama kutusu panelin solunda kalan yere sığıyor.
 - Kenar çubuğu kapatılınca grupların baş harfleriyle 44 px'lik şerit kalıyor, işaretler
   orada da duruyor.
 - Proje eklenmemişken ilk açılış kutusu: klasör ekle, yedekten geri yükle, tema.
@@ -3062,9 +3065,14 @@ Yalnız Tüm sessionlar üç satır kaybediyor: satırı öteki listelerle aynı
 - `useCompact()`i yalnız öğelerinin YERİ değişen bileşenler soruyor, renk ve ölçü
   `compact.css`te. İki yerleşimin ortak parçaları ayrı dosyada (`railParts`, `statusParts`,
   `tabLists`, `usePanels`, `useRailDrag`): davranışın ikinci kopyası yok.
-- Pencere eşikleri `@container app | main | list` ve em. `@media` kullanıcının yazı boyunu
-  ve kenar çubuğunun enini bilmiyor. `.statusbar` container DEĞİL: WebKit içindeki
-  `position: fixed` menüleri ona göre yerleştirir.
+- Pencere eşikleri `@container app | list` ve em. `@media` kullanıcının yazı boyunu
+  bilmiyor. İçinden menü açılan öğe (`.main`, `.statusbar`) container DEĞİL: eski WebKit
+  (macOS 15'e kadar) içindeki `position: fixed` menüleri ona göre yerleştiriyor. Durum
+  satırının darlığını o yüzden `CompactStatus` ölçüyor.
+- `.app:has(…)` yok. Tarayıcı onu kökteki `data-design`dan önce soruyor, yani seçili olmayan
+  tasarımın kuralı da işliyor. ÖLÇÜLDÜ: Kokpit'te 62 harf yazarken stil hesabı 126 ms, kural
+  sınıfa çevrilince 26. Kokpit böylece eski sürümle eşit: yazarken 212 / 204 ms, sekme
+  değiştirirken 144 / 144 ms (yeni / eski, iki örnek yan yana). Bekçisi `premium.test.ts`.
 - Yüzeyler ve yazı tonları `themes.ts` `compactColors`ta, yazının geldiği her zeminde 4,5
   karşıtlıkla. CSS'te sabit yüzdeyle karıştırılınca Solarized Açık'ta soluk yazı 3,64'e,
   One Half Dark'ta seçili satırdaki kırmızı 3,46'ya düşüyordu. Kökte satır içi stil olan

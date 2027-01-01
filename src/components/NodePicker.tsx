@@ -32,7 +32,7 @@ export function NodePicker({ env, onClose }: { env: NodeEnv; onClose: () => void
     inputRef.current?.focus();
   }, []);
 
-  useEffect(() => anchorAbove(boxRef.current, ".ctx-chip.node"), []);
+  useEffect(() => anchorAbove(boxRef.current, ".ctx-chip.node, .status-more"), []);
 
   const rows = useMemo(() => filterVersions(env.installed, query), [env.installed, query]);
 

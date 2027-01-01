@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLanguage } from "../lib/i18n";
@@ -33,7 +33,10 @@ beforeEach(() => {
   });
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("yeni sürüm rozeti", () => {
   it("güncelleme yokken ÇİZİLMİYOR", () => {
@@ -58,6 +61,21 @@ describe("yeni sürüm rozeti", () => {
     const ui = useStore.getState().ui;
     expect(ui.settingsOpen).toBe(true);
     expect(ui.settingsSection, "yanlış bölümde açılıyor").toBe("about");
+  });
+
+  it("sonradan gelince çubuk yeniden sığdırılıyor, sağdaki düğmeler kırpılmıyor", () => {
+    // jsdom ölçmüyor: her öğe 100, çubuk tam dolu (grup, ⋯, Geçmiş, Favoriler, zil).
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(500);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      width: 100,
+    } as DOMRect);
+    const group = { id: "g", name: "Web", color: null, activeTabId: null, tabs: [] };
+    useStore.setState({ groups: [group as never], activeGroupId: "g" });
+    const { container } = render(<StatusBar />);
+    const name = container.querySelector<HTMLElement>('[data-status="group"]')!;
+    expect(name.dataset.out).toBe(undefined);
+    act(() => useStore.setState({ update: YENI }));
+    expect(name.dataset.out, "rozet geldi, yer açılmadı").toBe("");
   });
 
   it("tarayıcı KENDİLİĞİNDEN açılmıyor", () => {

@@ -52,6 +52,8 @@ export function CompactSidebar() {
   const width = useStore((s) => s.settings.appearance.sidebarWidth);
   const onlyFavorites = useStore((s) => s.settings.behavior.showOnlyFavoriteGroups);
   const panes = useStore((s) => s.settings.appearance.viewMode === "panes");
+  // Açık dosya ağacı bu sütunun üstünde (bkz. `FilePanel`).
+  const underFiles = useStore((s) => s.ui.treeOpen);
   const profiles = useStore((s) => s.settings.profiles);
   const keybindings = useStore((s) => s.settings.keybindings);
   const store = useStore.getState;
@@ -63,7 +65,7 @@ export function CompactSidebar() {
   const closeEdit = useCallback(() => setEdit(null), []);
 
   const shown = visibleGroups(groups, onlyFavorites);
-  const drag = useRailDrag(shown, collapsed ? ".nav-tile" : ".nav-group", hideTip);
+  const drag = useRailDrag(shown, collapsed ? ".nav-tile:not(.add)" : ".nav-group", hideTip);
   const favoriteCount = groups.filter((g) => g.favorite).length;
   const allCollapsed = groups.length > 0 && !nextCollapsedAll(groups);
 
@@ -197,7 +199,7 @@ export function CompactSidebar() {
 
   return (
     <aside
-      className="sidebar nav-tree"
+      className={underFiles ? "sidebar nav-tree covered" : "sidebar nav-tree"}
       style={{ width }}
       aria-label={t("group.heading")}
       onContextMenu={(e) =>

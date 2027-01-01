@@ -66,6 +66,9 @@ export function StatusBar() {
   const panelMode = useStore((s) => s.ui.panelMode);
   const setUi = useStore((s) => s.setUi);
   const keybindings = useStore((s) => s.settings.keybindings);
+  // Yeni sürüm düğmesi kendini çiziyor ama çubuğun yerini daraltıyor: sığdırma
+  // hesabı onunla birlikte yeniden koşmalı.
+  useStore((s) => s.update);
 
   const group = groups.find((g) => g.id === activeGroupId);
   const tab = group?.tabs.find((t) => t.id === group.activeTabId) ?? group?.tabs[0];

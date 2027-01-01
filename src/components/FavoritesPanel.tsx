@@ -748,31 +748,38 @@ export function FavoritesPanel() {
         ))}
       </div>
 
-      {chosen && (
+      {/* Seçim yokken de yerinde (gerekçesi `HistoryPanel`de). */}
+      {compact && visible.length > 0 && (
         <div className="panel-detail">
-          <p className="mono" title={chosen.command}>
-            {chosen.command}
+          <p className={chosen ? "mono" : "dim"} title={chosen?.command}>
+            {chosen?.command ?? t("fav.pickOne")}
           </p>
           <p className="dim">
-            {[
-              chosenGroup && groupLabel(chosenGroup),
-              chosen.cwd && shortenPath(chosen.cwd, 2),
-              chosen.usedCount > 0 && `${chosen.usedCount}×`,
-              chosen.lastUsedAt && t("fav.lastUsed", { when: formatWhen(chosen.lastUsedAt) }),
-              chosen.note,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
+            {chosen &&
+              [
+                chosenGroup && groupLabel(chosenGroup),
+                chosen.cwd && shortenPath(chosen.cwd, 2),
+                chosen.usedCount > 0 && `${chosen.usedCount}×`,
+                chosen.lastUsedAt && t("fav.lastUsed", { when: formatWhen(chosen.lastUsedAt) }),
+                chosen.note,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
           </p>
           <div className="panel-acts">
             <button
               className="outline"
               title={t("history.insertTitle")}
-              onClick={() => void store().runFavorite(chosen.id, false)}
+              disabled={!chosen}
+              onClick={() => chosen && void store().runFavorite(chosen.id, false)}
             >
               {t("history.btnInsert")}
             </button>
-            <button className="primary" onClick={() => launch(chosen)}>
+            <button
+              className="primary"
+              disabled={!chosen}
+              onClick={() => chosen && launch(chosen)}
+            >
               {t("common.run")}
             </button>
             <span className="spacer" />
@@ -781,7 +788,8 @@ export function FavoritesPanel() {
               className="icon-btn"
               title={t("common.edit")}
               aria-label={t("common.edit")}
-              onClick={() => openForm(toDraft(chosen))}
+              disabled={!chosen}
+              onClick={() => chosen && openForm(toDraft(chosen))}
             >
               <PencilIcon size={14} />
             </button>
@@ -790,7 +798,8 @@ export function FavoritesPanel() {
               className="icon-btn danger"
               title={t("menu.removeFavorite")}
               aria-label={t("menu.removeFavorite")}
-              onClick={() => void store().removeFavorite(chosen.id)}
+              disabled={!chosen}
+              onClick={() => chosen && void store().removeFavorite(chosen.id)}
             >
               <TrashIcon size={14} />
             </button>
