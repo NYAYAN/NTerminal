@@ -77,11 +77,19 @@ describe("yayın işi", () => {
   const yayin = WORKFLOW.slice(WORKFLOW.indexOf("\n  yayin:"));
 
   it("imza anahtarı sırdan geliyor ve güncelleme paketlerini yalnızca o açıyor", () => {
-    expect(paket).toContain("TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}");
-    expect(paket).toContain(
-      "TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}",
-    );
+    expect(paket).toContain("secrets.TAURI_SIGNING_PRIVATE_KEY");
+    expect(paket).toContain("secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD");
     expect(paket).toContain(`--config '{"bundle":{"createUpdaterArtifacts":true}}'`);
+  });
+
+  it("imza anahtarı YALNIZCA yayın referanslarında (etiket/main) ortama giriyor", () => {
+    // Yayın çıkarmayan bir dalın derlemesi anahtara hiç dokunmamalı.
+    for (const name of ["TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"]) {
+      const satir = paket.split("\n").find((l) => l.includes(`${name}:`)) ?? "";
+      expect(satir, `${name} koşulsuz veriliyor`).toContain("startsWith(github.ref, 'refs/tags/v')");
+      expect(satir).toContain("github.ref == 'refs/heads/main'");
+      expect(satir).toContain(`secrets.${name}`);
+    }
   });
 
   it("imzalar ve macOS güncelleme paketi de yükleniyor", () => {
