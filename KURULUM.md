@@ -79,7 +79,9 @@ ama Başlat menüsüne kısayol koymaz.
 ## 3. Kur
 
 `N-Terminal_0.1.0_x64-setup.exe` dosyasına çift tıkla, ileri de. Kurulum
-kullanıcı klasörüne yapılır, yönetici hakkı istemez.
+kullanıcı klasörüne yapılır, yönetici hakkı istemez. Daha eski bir sürüm
+kuruluysa yenisi üstüne kurulur; önce kaldırma, kaldırmak görev çubuğundaki
+sabitlemeyi de siliyor.
 
 Kurulduğu yer:
 

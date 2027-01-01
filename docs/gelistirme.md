@@ -54,23 +54,31 @@ altında: Windows'ta `bundle/nsis/*.exe` ve `bundle/msi/*.msi`, macOS'ta
 macOS paketi bir Mac'te üretilmek zorunda: Apple SDK'sı olmadan çapraz derleme
 mümkün değil. Windows kurucusu da aynı şekilde Windows'ta üretiliyor.
 
-**MSI şablonu projede, ama elle yazılmıyor.** `src-tauri/wix/main.wxs`
-Tauri'nin kendi şablonu, tek bir satır eksik: Başlat menüsü kısayolunun
-`Icon="ProductIcon"` satırı. O simge Windows Installer'ın ürün koduna bağlı
-önbelleğinde duruyor, ürün kodu her derlemede değişiyor ve güncelleme eski
-klasörü siliyor. Kısayoldan görev çubuğuna sabitlenen düğmenin resmi her MSI
-güncellemesinden sonra boşalıyordu; simgesiz kısayol exe'nin simgesini
-gösteriyor. Şablon kurulu CLI'den üretiliyor:
+**Windows kurucularının şablonları projede, ama elle yazılmıyor.** İkisi de
+Tauri'nin kendi şablonu, birer değişiklikle; ikisi de görev çubuğundaki düğme
+için:
+
+- `src-tauri/wix/main.wxs` (MSI): Başlat menüsü kısayolunun
+  `Icon="ProductIcon"` satırı yok. O simge Windows Installer'ın ürün koduna
+  bağlı önbelleğinde duruyor, ürün kodu her derlemede değişiyor ve güncelleme
+  eski klasörü siliyor. Kısayoldan sabitlenen düğmenin resmi her MSI
+  güncellemesinden sonra boşalıyordu; simgesiz kısayol exe'nin simgesini
+  gösteriyor.
+- `src-tauri/nsis/installer.nsi` (setup.exe): kurulu sürüm daha eskiyse "önce
+  kaldır" sorulmuyor, yenisi üstüne kuruluyor. Tauri'de seçili gelen kaldırma
+  sabitlemeyi ve kısayolları siliyordu.
+
+Şablonlar kurulu CLI'den üretiliyor:
 
 ```bash
 node scripts/wix-template.mjs
+node scripts/nsis-template.mjs
 ```
 
-Tauri güncellendiğinde bu komut yeniden koşulmalı; unutulursa `npm test`
-(CI'da Windows paket işi) şablonun CLI'dekinden kaydığını söylüyor. İkisi
-de yalnızca Windows'ta iş görüyor: WiX şablonu CLI'nin Windows derlemesinde
-var, macOS'takinde yok. macOS'ta komut "uygulanamaz" diyor, test de
-atlanıyor.
+Tauri güncellendiğinde bu komutlar yeniden koşulmalı; unutulursa `npm test`
+(CI'da Windows paket işi) şablonun CLI'dekinden kaydığını söylüyor. Yalnızca
+Windows'ta iş görüyorlar: şablonlar CLI'nin Windows derlemesinden okunuyor.
+macOS'ta komut "uygulanamaz" diyor, test de atlanıyor.
 
 ### Tauri'yi yükseltmek
 
@@ -88,6 +96,7 @@ cd ..
 npm install @tauri-apps/api@^2.13.0 @tauri-apps/plugin-dialog@^2.9.0
 npm install -D @tauri-apps/cli@^2.13.1
 node scripts/wix-template.mjs
+node scripts/nsis-template.mjs
 ```
 
 npm sürümleri `cargo update`in seçtiği crate'lerden okunuyor (`Cargo.lock`):

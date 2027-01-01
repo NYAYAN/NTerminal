@@ -136,9 +136,11 @@ etmez. macOS uygulamayı açmıyor, "hasarlı" diyor ya da **Yine de Aç** düğ
 (kurumsal dağıtım için aynı sürümün `.msi` paketi de var). Paket imzasız olduğu
 için Windows "Windows bilgisayarınızı korudu" (*Windows protected your PC*)
 diyebilir: **Ek bilgi** (*More info*) › **Yine de çalıştır** (*Run anyway*).
-Daha önce `.msi` ile kurduysanız `setup.exe` onu kaldırıp uygulamayı kullanıcı
-klasörüne taşır; görev çubuğuna sabitlenmiş düğmeyi bir kez kaldırıp yeniden
-sabitleyin ([KURULUM.md](KURULUM.md)).
+Yeni sürümün `setup.exe`'si eskisinin üstüne kurulur: önce kaldırmanız
+gerekmez, görev çubuğuna sabitlediğiniz düğme yerinde kalır. Daha önce `.msi`
+ile kurduysanız `setup.exe` onu kaldırıp uygulamayı kullanıcı klasörüne taşır;
+sabitlenmiş düğmeyi bir kez kaldırıp yeniden sabitleyin
+([KURULUM.md](KURULUM.md)).
 
 ## macOS: ilk açılış
 

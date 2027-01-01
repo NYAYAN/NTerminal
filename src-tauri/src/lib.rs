@@ -28,6 +28,8 @@ mod session_end;
 mod shellint;
 mod shells;
 mod store;
+#[cfg(windows)]
+mod taskbar_icon;
 mod transfer;
 mod update;
 mod tray;
@@ -1921,6 +1923,9 @@ pub fn run() {
         );
         return;
     };
+
+    #[cfg(windows)]
+    taskbar_icon::refresh_after_update(&data_paths.root);
 
     let integration = match shellint::install(&data_paths) {
         Ok(installed) => installed.dir,

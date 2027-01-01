@@ -54,6 +54,9 @@
       "minimumSystemVersion": "11.0"
     },
     "windows": {
+      "nsis": {
+        "template": "nsis/installer.nsi"
+      },
       "wix": {
         "template": "wix/main.wxs"
       }

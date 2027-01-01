@@ -24,7 +24,6 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const OUT = join(ROOT, "src-tauri", "wix", "main.wxs");
 
 // Kurulu CLI Windows derlemesi degil: burada ne denetlenebiliyor ne
 // uretilebiliyor. Kaymanin (1) kodu olamaz - o "sablon eskidi" demek, bu
@@ -130,8 +129,12 @@ function cliVersion() {
   }
 }
 
-function main() {
-  const check = process.argv.includes("--check");
+/**
+ * Sablonu kurulu CLI'den `build` ile uretip `out`a yazar; `--check` ile yazmak
+ * yerine kayitli dosyayla karsilastirir (farkliysa cikis 1). nsis-template.mjs
+ * de kullaniyor.
+ */
+export function generate(out, script, build) {
   const binary = findCliBinary();
   if (!binary) {
     console.error("Tauri CLI ikilisi bulunamadi (node_modules/@tauri-apps/cli-*). Once npm install.");
@@ -140,28 +143,30 @@ function main() {
   if (!isWindowsBuild(binary)) {
     console.error(
       `uygulanamaz: kurulu Tauri CLI (${basename(dirname(binary))}) Windows derlemesi degil; ` +
-        "WiX sablonu yalnizca cli-win32-* paketlerinde var. Sablon Windows'ta uretilip denetleniyor.",
+        "kurucu sablonlari yalnizca cli-win32-* paketlerinden uretilip denetleniyor.",
     );
     process.exit(NOT_APPLICABLE);
   }
-  const wanted = patchTemplate(extractTemplate(binary));
+  const wanted = build(binary);
+  const file = join(ROOT, out);
 
-  if (check) {
-    const current = existsSync(OUT) ? readFileSync(OUT, "utf8").replace(/\r\n/g, "\n") : null;
+  if (process.argv.includes("--check")) {
+    const current = existsSync(file) ? readFileSync(file, "utf8").replace(/\r\n/g, "\n") : null;
     if (current === wanted) {
-      console.log(`src-tauri/wix/main.wxs guncel (Tauri CLI ${cliVersion()})`);
+      console.log(`${out} guncel (Tauri CLI ${cliVersion()})`);
       return;
     }
     console.error(
-      `src-tauri/wix/main.wxs kurulu Tauri CLI ${cliVersion()} sablonundan farkli. ` +
-        "Yeniden uret: node scripts/wix-template.mjs",
+      `${out} kurulu Tauri CLI ${cliVersion()} sablonundan farkli. Yeniden uret: node scripts/${script}`,
     );
     process.exit(1);
   }
 
-  mkdirSync(dirname(OUT), { recursive: true });
-  writeFileSync(OUT, wanted);
-  console.log(`yazildi: src-tauri/wix/main.wxs (Tauri CLI ${cliVersion()})`);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, wanted);
+  console.log(`yazildi: ${out} (Tauri CLI ${cliVersion()})`);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  generate("src-tauri/wix/main.wxs", "wix-template.mjs", (binary) => patchTemplate(extractTemplate(binary)));
+}

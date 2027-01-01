@@ -1465,7 +1465,8 @@ klasöre koyuyor; Tauri her derlemede yeni ürün kodu üretiyor, güncelleme de
 eski ürünü kaldırırken klasörü siliyor. Kısayoldan sabitlenen düğme yolu
 kopyaladığı için her güncellemeden sonra silinmiş bir dosyayı gösteriyordu.
 Simge önbelleği eski resmi bir süre tuttuğu için belirti "bir süre sonra"
-geliyordu. NSIS kurucusu kısayola simge vermiyor (exe'ninki), orada sorun yok.
+geliyordu. NSIS kurucusu kısayola simge vermiyor (exe'ninki); orada simge başka bir
+yoldan boşalıyor (§1.49).
 
 **Çözüm.** Projenin kendi WiX şablonu (`src-tauri/wix/main.wxs`,
 `bundle.windows.wix.template`): Tauri'nin şablonu, o tek satır eksik. Elle
@@ -3014,6 +3015,52 @@ yanıtlama, sekmede izin, işin sekmesinde `/clear` yazıp durdurmak ve sürdür
 sırasında açtığı worktree'nin kalması, uygulama ölünce süren iş (tam başlarken ölünce de),
 yazılamayan ve daha yeni sürümden kalan `jobs.json`, dar pencere, açık ve koyu tema, üç
 tasarım, zil ve sessiz grup, güncelleme gibi kapatılıp açılınca işe bağlı sekme.
+
+### 1.49 Elle güncellemeden sonra görev çubuğunda boş simge
+
+**Bildirilen (0.4.35):** "son sürümü kurdum taskbarda iconu görünmüyor", ardından: "bu
+sorun diğer kullanıcılarda olursa çözemeyebilir. Bunu doğrudan çözecek bir şey
+yapamıyor muyuz". Program da kısayollar da doğru simgeyi gösteriyordu; düğmede boş bir
+sayfa vardı, uygulamayı yeniden açmak düzeltmiyordu.
+
+**Kök neden, iki parça.**
+
+- Görev çubuğu simgeyi Başlat menüsü kısayolundan, o da exe'den alıyor ve gezgin sonucu
+  önbellekte tutuyor. Exe yokken simgeler tazelenirse boş sayfa önbelleğe giriyor, exe
+  geri gelince de oradan okunuyor.
+- Tauri'nin `setup.exe`'si eski sürümü bulunca "Uninstall before installing" seçili bir
+  sayfa gösteriyor. Kaldırıcı exe'yi, kısayolları ve görev çubuğu sabitlemesini siliyor;
+  kurucu sabitlemeyi geri koyamıyor. Uygulamanın içinden güncellemede bu yok, orada
+  kurucu zaten üstüne yazıyor.
+
+ÖLÇÜLDÜ (Windows 11 26200; düğmenin resmi `PrintWindow` ile, deneme programları kendi
+kimliğiyle): exe yokken `SHCNE_ASSOCCHANGED` gönderilince boş sayfa kalıcı oluyor. Exe'yi,
+klasörünü ya da kısayolu bildirmek, kısayola dokunmak, düğmeyi silip yeniden eklemek onu
+düzeltmiyor. `SHCNE_ASSOCCHANGED` düzeltiyor ama var olan düğmede değil, sonra
+açılanda. Kullanıcının kurulumunda önbelleği o anda kimin tazelettiği görülmedi: aynı
+kurucuyla sabitlemesiz denemelerde simge hiç boşalmadı, programdan sabitlemeyi ise Windows
+sessizce yok sayıyor.
+
+**Çözüm.**
+
+- `taskbar_icon.rs`: kurulum değiştiyse (exe ile `uninstall.exe`nin boyu ve tarihi, kayıt
+  `taskbar-icon.txt`te) ilk açılışta, pencere kurulmadan önce tek `SHCNE_ASSOCCHANGED`.
+  0,15 sn sürüyor; gezgin yanıt vermezse en çok 2 sn beklenip açılışa devam ediliyor. Her
+  açılışta gönderilmiyor: masaüstündeki bütün simgeleri tazeletiyor.
+- `src-tauri/nsis/installer.nsi`: kurulu sürüm daha eskiyse o sayfa da klasör sayfası da
+  atlanıyor, yenisi aynı klasöre üstüne yazılıyor. Aynı sürüm (onar / kaldır), eski sürüme
+  dönüş ve MSI'dan geçiş Tauri'deki gibi. Şablon MSI'daki gibi üretiliyor
+  (`scripts/nsis-template.mjs`).
+
+Denenip bırakılan: pencerenin kendi simgesini bildirmesi (`RelaunchIconResource`,
+`WM_SETICON`). Başlat menüsünde kısayol varken Windows ikisini de yok sayıyor.
+
+**Doğrulama.** Gerçek uygulama, kalıcı boş simge üç kez üretilip üstüne açıldı: üçünde de
+logo geldi. Kurulum değişmemişken (bildirim yok) boş kaldı, `uninstall.exe` değişince
+düzeldi. Şablonla derlenen deneme kurucusu on durumda koşuldu: program açıkken elle
+güncelleme, aynı sürüm, eskiye dönüş, `/P /UPDATE`, `/S` iki yönde, ilk kurulum, başka
+klasördeki kurulum. Sabitlenmiş düğmeyle denenemedi. Testler: `taskbar_icon_tests.rs`,
+`tauriConfig.test.ts`.
 
 ## 2. Açık işler
 

@@ -1277,6 +1277,7 @@ Varsayılan konum `%APPDATA%\NTerminal`:
 | `scrollback/<sekme>.ansi` | Sekme başına kaydedilmiş ekran çıktısı |
 | `shell-integration/` | Kabuğa yüklenen betikler |
 | `notify-icon.png` | Windows bildirimindeki simge |
+| `taskbar-icon.txt` | Windows'ta simgelerin en son hangi kurulumda yenilendiği; güncellemeden sonraki ilk açılışta bir kez yenileniyor |
 
 Ayar bolumleri (`appearance`, `behavior`) kapsayici duzeyinde
 `serde(default)` tasiyor: yeni bir alan eklendiginde diskte duran eski dosya

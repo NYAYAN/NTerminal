@@ -36,7 +36,7 @@ const CONFIG = JSON.parse(
     targets: string | string[];
     icon: string[];
     macOS?: { minimumSystemVersion?: string };
-    windows?: { wix?: { template?: string } };
+    windows?: { wix?: { template?: string }; nsis?: { template?: string } };
   };
 };
 
@@ -243,14 +243,6 @@ describe("tauri yapılandırması", () => {
  */
 describe("MSI kısayolları", () => {
   const TEMPLATE = join(process.cwd(), "src-tauri", "wix", "main.wxs");
-  const scope = join(process.cwd(), "node_modules", "@tauri-apps");
-  // Şablon kurulu CLI'nin ikilisinden okunuyor; CLI'nin yerel paketi her
-  // platformda farklı adla geliyor.
-  const cliKurulu =
-    existsSync(scope) && readdirSync(scope).some((name) => name.startsWith("cli-"));
-  // `wix-template.mjs`in "kurulu CLI Windows derlemesi değil" çıkışı
-  // (betikte `NOT_APPLICABLE`); kaymanın kodu 1.
-  const UYGULANAMAZ = 3;
 
   it("yapılandırma projenin WiX şablonunu kullanıyor", () => {
     expect(CONFIG.bundle.windows?.wix?.template, "şablon bağlanmamış").toBe("wix/main.wxs");
@@ -266,11 +258,39 @@ describe("MSI kısayolları", () => {
     // Kimlik düşerse sabitlenen düğme çalışan pencereyle aynı gruba girmez.
     expect(element, "AppUserModelID kaybolmuş").toContain('Key="System.AppUserModel.ID"');
   });
+});
 
-  it.skipIf(!cliKurulu)("şablon kurulu Tauri CLI'nin şablonundan kaymamış", (ctx) => {
-    // Elle kopyalanmış şablon Tauri güncellenince sessizce eskir. Düşerse:
-    // `node scripts/wix-template.mjs` şablonu yeniden üretiyor.
-    const run = spawnSync(process.execPath, ["scripts/wix-template.mjs", "--check"], {
+/**
+ * Elle güncelleme ve görev çubuğu.
+ *
+ * BİLDİRİLEN: "son sürümü kurdum taskbarda iconu görünmüyor". Tauri'nin kurucusu
+ * eski sürümü bulunca "önce kaldır"ı seçili getiriyor; kaldırıcı sabitlemeyi ve
+ * kısayolları siliyor, exe'nin olmadığı arada görev çubuğu boş simge alıyordu.
+ * Tam gerekçe şablonun başında.
+ */
+describe("NSIS kurucusu", () => {
+  it("eski sürümün üstüne, kaldırmadan kuruyor", () => {
+    expect(CONFIG.bundle.windows?.nsis?.template, "şablon bağlanmamış").toBe("nsis/installer.nsi");
+    const text = readFileSync(join(process.cwd(), "src-tauri", "nsis", "installer.nsi"), "utf8");
+    expect(text).toContain("Page custom NtermPageReinstall PageLeaveReinstall");
+    expect(text, "Tauri'nin kaldırma sorusu yine doğrudan bağlı").not.toContain("Page custom PageReinstall");
+  });
+});
+
+describe("kurucu şablonları", () => {
+  const scope = join(process.cwd(), "node_modules", "@tauri-apps");
+  // Şablon kurulu CLI'nin ikilisinden okunuyor; CLI'nin yerel paketi her
+  // platformda farklı adla geliyor.
+  const cliKurulu =
+    existsSync(scope) && readdirSync(scope).some((name) => name.startsWith("cli-"));
+  // `wix-template.mjs`in "kurulu CLI Windows derlemesi değil" çıkışı
+  // (betikte `NOT_APPLICABLE`); kaymanın kodu 1.
+  const UYGULANAMAZ = 3;
+
+  it.skipIf(!cliKurulu).for(["wix-template.mjs", "nsis-template.mjs"])("%s: kurulu Tauri CLI'den kaymamış", (betik, ctx) => {
+    // Elle kopyalanmış şablon Tauri güncellenince sessizce eskir. Düşerse
+    // betik `--check`siz koşulunca şablonu yeniden üretiyor.
+    const run = spawnSync(process.execPath, [`scripts/${betik}`, "--check"], {
       cwd: process.cwd(),
       encoding: "utf8",
     });

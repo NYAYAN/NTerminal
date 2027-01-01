@@ -147,15 +147,20 @@ jobs:
       - name: Bağımlılıklar
         run: npm ci
 
-      # MSI, Tauri'nin şablonundan değil projenin src-tauri/wix/main.wxs
-      # dosyasından üretiliyor; Tauri güncellenip dosya yeniden üretilmezse
-      # yeni sürümün şablon düzeltmeleri MSI'a girmez. Aynı denetim vitest'te
-      # var ama yukarıdaki arayüz işinde atlanıyor: o iş Linux'ta, WiX
-      # şablonu ise yalnızca CLI'nin Windows derlemesinde. Saniyeler sürüyor;
-      # uzun Rust adımlarından önce.
-      - name: MSI şablonu güncel mi
+      # Windows kurucuları Tauri'nin şablonundan değil projenin
+      # src-tauri/wix/main.wxs ve src-tauri/nsis/installer.nsi dosyalarından
+      # üretiliyor; Tauri güncellenip dosyalar yeniden üretilmezse yeni
+      # sürümün şablon düzeltmeleri kuruculara girmez. Aynı denetim vitest'te
+      # var ama yukarıdaki arayüz işinde atlanıyor: o iş Linux'ta, şablonlar
+      # ise CLI'nin Windows derlemesinden okunuyor. Saniyeler sürüyor; uzun
+      # Rust adımlarından önce. bash: pwsh yalnızca son komutun çıkış koduna
+      # bakıyor, ilk şablonun kayması yeşil geçerdi.
+      - name: Kurucu şablonları güncel mi
         if: runner.os == 'Windows'
-        run: node scripts/wix-template.mjs --check
+        shell: bash
+        run: |
+          node scripts/wix-template.mjs --check
+          node scripts/nsis-template.mjs --check
 
       # PTY, kabuk entegrasyonu ve git okuması platforma bağlı; testler bu
       # yüzden paketlemeden ÖNCE ve her iki platformda koşuyor. Entegrasyon
